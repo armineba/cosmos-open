@@ -1,0 +1,154 @@
+// mots.js — tout ce que le lanceur dit, au même endroit. Une autre langue : un autre objet de la même forme.
+// Une panne se dit en deux temps : ce qui se passe, puis quoi faire. [phrase, suite, bouton, action] ; bouton null : rien à cliquer.
+(function (L) {
+  'use strict';
+  const nb = new Intl.NumberFormat('fr-FR'), un = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }), deux = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const poids = (o) => (o >= 1e9 ? un.format(o / 1e9) + ' Go' : o >= 1e6 ? nb.format(Math.round(o / 1e6)) + ' Mo' : nb.format(Math.ceil(o / 1e3)) + ' Ko');
+  const duree = (s) => (s < 90 ? 'moins de ' + (s < 25 ? '30 secondes' : '2 minutes') : s < 5400 ? 'environ ' + Math.round(s / 60) + ' minutes' : 'environ ' + Math.round(s / 3600) + ' heures');
+  const quand = (t) => { const d = new Date(t * 1000), h = d.getHours() + ' h' + (d.getMinutes() ? ' ' + String(d.getMinutes()).padStart(2, '0') : ''); return (new Date().toDateString() === d.toDateString() ? 'aujourd\'hui' : d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' })) + ' à ' + h; };
+  const millions = (n) => (n < 1e3 ? 'moins de 1 000' : n >= 1e6 ? un.format(n >= 1e7 ? Math.round(n / 1e6) : n / 1e6) + (n >= 2e6 ? ' millions' : ' million') : nb.format(Math.round(n / 1e3)) + ' 000');
+  const jetons = (n) => millions(n) + (n >= 1e6 ? ' de jetons' : ' jetons');
+  const temps = (n) => (n < 60 ? n + ' minutes' : n === 60 ? '1 heure' : nb.format(n / 60) + ' heures');
+  const LOTS = { socle: 'les liens', sens: 'les ressemblances', mots: 'la recherche par mots', citations: 'les citations', seize_voisins: 'les voisins' };
+  const FENETRES = { semaine: 'ta semaine', cinq_heures: 'tes cinq heures', modele: 'ta limite de modèle' };
+  const sujets = (n) => (n > 1 ? nb.format(n) + ' sujets nouveaux' : '1 sujet nouveau');
+  const OFFRES = { pro: 'Pro', max: 'Max', ultra: 'Ultra', plus: 'Plus', go: 'Go', free: 'gratuit' };
+
+  L.mots = {
+    nb, poids, quand, millions, FENETRES,
+    offre: (o) => OFFRES[o] || o,
+    voir: 'VOIR LE COSMOS', voirAttend: 'LE COSMOS ARRIVE…', reglages: 'réglages',
+    noms: { cosmos: 'cosmos', agent: 'agent', github: 'GitHub' }, outils: { claude: 'Claude Code', codex: 'Codex' },
+    detail: 'détail technique',
+
+    cosmos: {
+      cherche: ['Je regarde ce qui est déjà là…'],
+      absent: ['Pas encore en ligne.', 'Il arrivera avec une mise à jour du lanceur.', 'mettre à jour', 'maj'],
+      chargement: (c) => [c.total ? poids(c.fait) + ' sur ' + poids(c.total) : 'Je prends le cosmos…',
+        c.attente ? 'Un autre lanceur écrit déjà ici. Je reprends dès qu\'il a fini.' : c.total && c.debit ? 'Encore ' + duree((c.total - c.fait) / c.debit) + '. Tu peux fermer : ça reprendra où ça s\'est arrêté.' : 'Tu peux fermer : ça reprendra où ça s\'est arrêté.', 'mettre en pause', 'pause'],
+      pause: ['En pause.', 'Ce qui est arrivé est gardé.', 'reprendre', 'reessayer'],
+      controle: ['Je vérifie chaque fichier…'],
+      ouverture: ['Presque prêt : je dessine le ciel…'],
+      pret: (c) => [(c.verifie ? 'Prêt, vérifié : ' : 'Prêt, mais rien ne dit d\'où il vient : ') + nb.format(c.publications) + ' publications.',
+        [c.manquent.length ? 'Il manque encore : ' + c.manquent.map((x) => LOTS[x] || x).join(', ') + '.' : '',
+          c.ciel ? '' : 'Le ciel de cette édition n\'est pas encore lisible : la carte ne montre que les sujets du wiki.'].filter(Boolean).join(' ')],
+    },
+    pannes: {
+      reseau: ['Je n\'arrive pas à joindre le site du cosmos.', 'Vérifie ta connexion, puis réessaie. Ce qui est arrivé est gardé.', 'réessayer', 'reessayer'],
+      certificat: ['Je ne reconnais pas le site du cosmos. Je n\'ai rien pris.', 'Regarde si cet ordinateur est à l\'heure. Sinon, essaie d\'un autre réseau : le tien se met peut-être entre nous.', 'réessayer', 'reessayer'],
+      relais: ['Ton réseau demande un mot de passe pour sortir.', 'Vois avec qui s\'en occupe, ou essaie d\'un autre réseau.', 'réessayer', 'reessayer'],
+      tenu: ['Un autre programme tient un fichier du cosmos.', 'Souvent l\'antivirus. Attends un peu, puis réessaie. Ce qui est arrivé est gardé.', 'réessayer', 'reessayer'],
+      attendre: (c) => ['Le site demande de patienter.', 'Réessaie ' + (c.jusqua ? quand(c.jusqua + 60) : 'dans quelques minutes') + '. Ce qui est arrivé est gardé.', 'réessayer', 'reessayer'],
+      depot: (c) => ['Le site ne donne pas le cosmos comme prévu.', 'Ton réseau filtre peut-être ce site. Ou le lanceur est trop ancien : mets-le à jour dans RÉGLAGES' + (c.jusqua ? '. Je pourrai redemander à ce site ' + quand(c.jusqua + 60) + '.' : ', puis réessaie.'), 'réessayer', 'reessayer'],
+      disque: (c) => ['Il n\'y a pas assez de place sur le disque.', (c.faut ? 'Il faut ' + un.format(c.faut) + ' Go, il en reste ' + un.format(c.reste) + '. ' : '') + 'Libère de la place, puis réessaie.', 'réessayer', 'reessayer'],
+      empreinte: ['Un fichier n\'est pas celui qui était attendu. Je ne l\'ai pas ouvert.', 'Il s\'est abîmé, ou quelqu\'un l\'a changé. Je peux le reprendre ; les autres sont gardés.', 'reprendre le fichier', 'reparer'],
+      incomplete: ['Il manque des fichiers.', 'Je peux aller les chercher ; les autres sont gardés.', 'compléter', 'reparer'],
+      autre: ['Ce n\'est pas le cosmos attendu. Je n\'ai rien ouvert.', 'Le site en propose un autre que celui de ce lanceur : mets-le à jour dans RÉGLAGES, puis réessaie.', 'réessayer', 'reessayer'],
+      deja: ['Une autre édition du même nom est déjà là, ou elle s\'est abîmée.', 'Je peux la remplacer. Ce qui est encore bon est gardé.', 'remplacer', 'reparer'],
+      illisible: ['Ce n\'est pas une édition du cosmos, ou elle est abîmée. Je n\'ai rien ouvert.', 'Je peux la reprendre depuis le début.', 'reprendre', 'reparer'],
+      trop_grande: ['Cette édition ment sur sa taille. Je ne l\'ai pas ouverte.', 'Je peux la reprendre depuis le début.', 'reprendre', 'reparer'],
+      droits: ['Je n\'ai pas le droit d\'écrire dans ce dossier.', 'Range le cosmos dans un dossier à toi, puis réessaie.', 'réessayer', 'reessayer'],
+      inconnue: ['Une panne que je ne connais pas.', 'Réessaie. Si elle revient, copie le détail technique dans un ticket.', 'réessayer', 'reessayer'],
+    },
+    agent: {
+      cherche: ['Je cherche ton agent…'],
+      absent: ['Aucun agent trouvé.'],
+      casse: (a) => (a.casses.length > 1 ? [a.casses.join(' et ') + ' ne démarrent pas.', 'Réinstalle-les, ou branche un autre agent.'] : [a.casses[0] + ' ne démarre pas.', 'Réinstalle-le, ou branche un autre agent.']),
+      refus: ['Je n\'ai pas pu regarder.', '', 'réessayer', 'agent'],
+      trouve: (a) => (a.connecte === false ? [a.nom + ' n\'est pas connecté.', 'Ouvre-le une fois et connecte-toi.', 'c\'est fait', 'agent'] : [a.nom + (a.version ? ' ' + a.version : '') + (a.mode === 'cle' ? ', payé à l\'usage.' : a.mode === 'inconnu' && a.connecte !== null ? ' : je ne sais pas comment il est payé.' : '.')]),
+      paye: (a) => (a.mode === 'cle' ? 'à l\'usage' : a.argent === 'oui' ? 'crédits payants' : 'payant ?'),
+    },
+    zip: ['Copie prise en ZIP : tes trouvailles ne pourraient pas partir.', 'Reprends le cosmos avec git : la commande est dans README.md.'],
+    github: {
+      cherche: ['Je regarde si tu es relié…'],
+      absent: ['Pas relié. Ce n\'est pas gênant.', 'Tes trouvailles partiront par ton navigateur : tu colles, tu envoies.'],
+      pas_relie: ['Pas relié. Ce n\'est pas gênant.', 'Tes trouvailles partiront par ton navigateur. Pour un envoi en un clic : « gh auth login » dans un terminal.', 'c\'est fait', 'github'],
+      relie: (g) => ['Relié' + (g.compte ? ' : ' + g.compte + '.' : '.')],
+      refus: ['Je n\'ai pas pu regarder.', 'Ce n\'est pas gênant : tes trouvailles partiront par ton navigateur.', 'réessayer', 'github'],
+    },
+
+    don: {
+      titre: 'TU DONNES',
+      pris: (n) => 'utilisé ' + n + ' %',
+      part: (n, f) => n + ' % de ' + FENETRES[f.genre], dollars: (n) => n + ' $', jetons, minutes: temps,
+      auPlus: ' au plus', legende: 'détail',
+      libre: (n, f) => 'Il te restera ' + n + ' % de ' + FENETRES[f.genre] + (f.fin ? ', remise à zéro ' + quand(f.fin) : '') + '.',
+      estimation: (c, n, couts) => { const l = Object.values(couts), m = c.par_point * n, t = l.length ? Math.floor(m / (l.reduce((a, b) => a + b) / l.length)) : 0; return 'Environ ' + jetons(m) + (t > 1 ? ', ou ' + t + ' tâches' : '') + ', d\'après tes sessions.'; },
+      relus: (r) => nb.format(Math.round(1 / r)) + ' jetons relus comptent pour un.',
+      cinq: (f) => 'Arrêt aussi si tes cinq heures se remplissent (' + Math.round(f.pris) + ' %).',
+      plein: (f) => (f.fin ? 'Remise à zéro ' + quand(f.fin) + '.' : ''),
+      dit: { dollars: 'Payé à l\'usage, avec ta clé. La facture vient de l\'éditeur.', jetons: 'Payé à l\'usage, avec ta clé, au tarif de ton éditeur.', minutes: 'Le temps compte, pas les jetons.' },
+      gratuit: 'Rien à payer, à part le courant.',
+      parQuestion: (n) => 'Environ ' + (n < 90 ? n + ' minutes' : Math.round(n / 60) + ' heures') + ' par question avec ce modèle.',
+      illisible: { muet: 'Ton agent ne dit pas ce qu\'il te reste : je compte les jetons.', cle: 'Une clé d\'API est sur cet ordinateur : je ne lis pas ton pourcentage, je compte les jetons.',
+        inconnu: 'Je ne sais pas comment ton agent est payé : je compte les jetons.', compte: 'Lire ton pourcentage a consommé des jetons. Je ne le fais plus : je compte les jetons.' },
+    },
+    travail: 'travail', chercher: 'CHERCHER DES QUESTIONS', resoudre: 'RÉSOUDRE UNE QUESTION',
+    preuves: 'Pour résoudre, il faut un processeur Intel ou AMD, sous Windows ou Linux. Ici, tu peux chercher et voir le cosmos.',
+    sujets: { cherche: 'chercher dans le wiki', aucun: 'Aucun sujet avec ces mots.', plus: (n) => 'et ' + nb.format(n) + ' autres' },
+    phrase: {
+      sansAgent: 'Il faut un agent connecté.', zip: 'Il faut une copie prise avec git.', lecture: 'Je lis ce qu\'il te reste…', plein: 'Rien à donner pour l\'instant.', resoudre: 'Aucun sujet vérifié pour l\'instant.',
+      file: 'Résoudre', choisis: (n) => 'Résoudre · ' + (n > 1 ? n + ' sujets' : '1 sujet'), chercher: 'Chercher',
+      change: 'Quelque chose a changé. Regarde, puis relance.',
+      essai: { aucun: 'Je vérifie d\'abord ce que ce modèle sait faire. Gratuit.', cours: (e) => (e.sur ? 'Question ' + e.fait + ' sur ' + e.sur : 'Le modèle se réveille…'),
+        rate: (e) => 'Ce modèle se trompe trop : ' + e.justes + (e.justes < 2 ? ' réponse juste' : ' réponses justes') + ' sur ' + e.vus + '. Prends-en un plus grand.', panne: (e) => e.detail, resoudre: 'Résoudre est trop difficile pour un modèle local.' },
+    },
+    lancer: 'LANCER', essayer: 'ESSAYER LE MODÈLE', autre: 'CHANGER D\'AGENT', brancher: 'BRANCHER UN AGENT', encore: 'RÉESSAYER',
+    total: (d) => (d.sessions ? 'Déjà donné : ' + d.sessions + (d.sessions > 1 ? ' sessions, ' : ' session, ') + jetons(d.jetons) + '.' : ''),
+
+    session: {
+      metiers: { controle: 'vérification d\'une question', relecture: 'relecture d\'un lot', resserrement: 'question à préciser', tentative: 'recherche d\'une réponse', rejeu: 'essai à refaire', dementi: 'recherche d\'un démenti', plan: 'préparation d\'un essai' },
+      prepare: 'préparation', arrete: 'arrêt en cours', arreter: 'ARRÊTER',
+      faits: { ouvre: 'ouvre ton agent', prend: 'prend sa tâche', lit: 'lit', bases: 'interroge les bases de publications', cherche: 'cherche', page: 'lit une page', note: 'note ce qu\'il a vu', juge: 'compare',
+        calcule: 'calcule', verifie: 'vérifie sa page', depose: 'dépose', ecrit: 'écrit', rend: 'rend sa place', travaille: 'travaille', conclut: 'termine' },
+      patiente: 'attend qu\'une autre réservation se termine, une minute au plus',
+      donne: { part: (n, v) => (n < 1 ? 'moins de 1' : nb.format(Math.floor(n + 1e-6))) + ' % sur ' + nb.format(v), dollars: (n, v) => deux.format(n) + ' $ sur ' + un.format(v), jetons: (n, v) => millions(n) + ' sur ' + millions(v),
+        minutes: (n, v) => nb.format(Math.floor(n)) + ' min sur ' + nb.format(v) },
+      fini: 'fini', pasParti: 'pas parti',
+      raisons: { don: 'Don atteint.', estime: 'Don atteint, d\'après mon estimation.', personne: 'Arrêté à ta demande.', fini: 'Plus rien à faire pour l\'instant.', panne: 'Ton agent s\'est arrêté tout seul.', limite: 'La limite de ton abonnement est atteinte.', payant: 'Arrêté : ça allait devenir payant.',
+        illisible: 'Arrêté : ton agent ne dit plus ce qu\'il consomme.', reste_trop_peu: 'Il ne restait pas assez pour une tâche de plus.', fermee: 'Arrêté avec la fenêtre.', erreur: 'Une panne que je ne connais pas.' },
+      refus: { argent: 'Ton agent n\'est plus payé comme tout à l\'heure. Rien n\'est parti.', deconnecte: 'Ton agent n\'est plus connecté.', plein: 'Il ne reste plus rien à donner.', limites: 'Ton agent ne dit plus ce qu\'il te reste.', modele: 'Ce modèle a changé depuis son examen. Refais-le.', inconnue: 'Une panne que je ne connais pas.' },
+      bilan: (s) => [s.genre === 'part' ? un.format(s.points) + (s.points < 2 ? ' % donné' : ' % donnés') : s.genre === 'dollars' ? deux.format(s.dollars) + ' $' : s.genre === 'jetons' ? jetons(s.jetons) : '', Math.max(1, Math.round(s.secondes / 60)) + ' min'].filter(Boolean).join(' · '),
+      genres: { prob: 'question', controle: 'contrôle', relecture: 'relecture', plan: 'plan', tent: 'tentative', rejeu: 'essai refait' }, rien: 'Rien de déposé.', aConfirmer: ', à confirmer par un autre agent', rienLocal: (n) => 'Aucune réponse trouvée pour ' + (n > 1 ? 'ces ' + n + ' questions' : 'cette question') + '. Rien de déposé.', envoyer: 'ENVOYER AU WIKI', retour: 'revenir', sites: (n) => (n > 1 ? n + ' sites fermés à tes agents' : 'un site fermé à tes agents'),
+    },
+    envoi: {
+      titre: 'ENVOYER AU WIKI', prepare: 'Je prépare…', aucun: 'Rien à envoyer.', public: (d) => 'Chaque envoi est public, sous ton nom, sur ' + d + '. Relis avant.', sansDepot: 'Écris d\'abord dans RÉGLAGES le wiki où envoyer.', envoyer: 'envoyer', envoie: 'J\'envoie…', parti: 'envoyé',
+      fichiers: (n) => (n > 1 ? 'Ces ' + n + ' fichiers partent, en entier :' : 'Ce fichier part, en entier :'), poids: (o) => (o < 1000 ? o + ' octets' : Math.round(o / 1000) + ' ko'),
+      copier: 'copier', copie: 'copié', site: 'ouvrir GitHub', suite: 'copier la suite, à coller en commentaire', restent: (n) => (n > 1 ? n + ' restent ici' : '1 reste ici'), faute: 'GitHub a refusé. Réessaie, ou passe par ton navigateur.', sans_git: 'Il manque « git » sur cet ordinateur. Prends-le sur git-scm.com. Ton travail est gardé.', reseau: 'Je n\'arrive pas à joindre le dépôt. Vérifie ta connexion, puis réessaie. Ton travail est gardé.', zip: 'Copie prise en ZIP : rien ne peut en partir. Reprends le cosmos avec git (README.md), puis copies-y ton dossier wiki/brouillon.',
+      inconnue: 'Je n\'ai pas pu préparer l\'envoi.', voir: 'voir ce qui est prêt à partir', fermer: 'FERMER', plusTard: 'plus tard',
+    },
+
+    avertir: {
+      titre: 'AVANT DE COMMENCER',
+      points: (a, n) => (a.famille === 'local' ? [(a.serveur === 'LM Studio' ? 'Le modèle tourne dans LM Studio, sur tes appareils, ' : 'Le modèle tourne ici, ') + n + ' au plus. Seules ses recherches de publications sortent.', 'Il ne sait dire que « déjà fait ». C\'est un premier avis : un autre agent doit confirmer.', 'Son examen était plus facile que ce travail : il peut se tromper.']
+        : a.famille === 'autre' ? ['Je lance ta commande, ' + n + ' au plus.', 'Ses droits, c\'est toi qui les règles.']
+          : [a.nom + ' s\'ouvre avec ta connexion. Je ne vois ni mot de passe, ni clé.', a.mode === 'cle' ? 'C\'est payant : ' + n + ' au plus' + (a.cle === 'codex' ? ', d\'après ce que Codex annonce.' : '.') : 'Il prend ' + n + ', puis s\'arrête.' + (a.reserve ? ' Pas encore essayé sur ce système : il peut s\'arrêter dès sa première lecture.' : ''), 'Il lit le wiki et ce que tu y as déposé. De tes brouillons, seulement la question que je lui confie.']),
+      plus: 'en savoir plus',
+      suite: (a) => [...(a.famille === 'officiel' ? ['Les conditions de ton éditeur s\'appliquent.'] : []), 'La réponse en cours se termine : un léger dépassement est possible.',
+        ...(a.famille === 'officiel' ? ['La question confiée part, en mots, dans des recherches en ligne : c\'est ainsi qu\'il regarde si elle est déjà traitée.'] : []),
+        ...(a.cle === 'codex' ? ['Codex n\'a pas de plafond à lui : seul le lanceur l\'arrête.'] : []), 'Ce que l\'agent lit dans le wiki a été écrit par d\'autres : pour lui, ce sont des données, jamais des ordres.',
+        ...(a.famille === 'officiel' && a.mode !== 'cle' ? ['Les éditeurs n\'ont pas dit clairement ce qu\'ils pensent d\'un lanceur comme celui-ci. Pour un programme, ils conseillent une clé d\'API : tu peux la choisir dans les réglages.'] : [])],
+      payer: (a, n) => (a.argent === 'non' ? '' : a.mode === 'cle' ? 'Oui, j\'accepte de payer jusqu\'à ' + n + '.' : a.argent === 'oui' && a.famille === 'officiel' ? 'Des crédits payants sont activés sur ton compte. Oui, je sais qu\'ils peuvent servir.'
+        : 'Ce sera peut-être facturé : j\'accepte, ' + n + ' au plus.'),
+      oui: 'C\'EST PARTI', non: 'annuler',
+    },
+    reg: {
+      titre: 'RÉGLAGES', agent: 'AGENT', local: 'Modèle local', modele: 'Modèle', pasLa: 'pas trouvé', casse: 'ne démarre pas', cherche: '…', reserve: 'pas encore essayé ici', genres: { officiel: 'abonnement', cle: 'à l\'usage', local: 'gratuit', autre: 'ta commande' },
+      brancher: 'brancher un autre agent', encore: 'chercher encore',
+      installer: 'Installe-le, puis connecte-toi une fois :', guides: [['Claude Code', 'https://code.claude.com/docs/en/setup'], ['Codex', 'https://github.com/openai/codex']],
+      aide: (d) => ['Modèle local : ouvre Ollama, LM Studio ou llama.cpp avec un modèle.', 'Une autre commande : pose un petit fichier dans ' + (d || 'le dossier des agents') + '. Mode d\'emploi : cosmos/lanceur/BRANCHER.md.'],
+      payer: 'PAYER AVEC', payeurs: { abonnement: 'l\'abonnement', cle: 'une clé d\'API, à l\'usage' },
+      depot: 'WIKI SUR GITHUB', depotFaux: 'Écris-le comme ceci : compte/nom', theme: 'COULEURS', themes: { auto: 'auto', clair: 'clair', sombre: 'sombre' }, fermer: 'FERMER',
+      sites: 'SITES FERMÉS À TES AGENTS', sitesPanne: 'Cette liste est illisible.', rouvrir: 'rouvrir', reste: (r) => r.site + ' reste fermé' + (r.fin ? ' jusqu\'à ' + quand(r.fin) : '') + ' : nos outils l\'ont fermé aussi.', site: (s) => s.raison + (s.fin ? ', se rouvre seul ' + quand(s.fin) : s.quand ? ', ' + quand(s.quand) : ''),
+    },
+    maj: {
+      titre: 'VERSION', du: (t) => 'du ' + new Date(t * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }), bouton: 'mettre à jour', cours: 'Je mets à jour…',
+      faite: (m) => (m.neufs ? sujets(m.neufs) + '.' : m.fichiers ? 'À jour. Pas de sujet nouveau.' : 'Déjà à jour.'),
+      outils: (m) => 'Mis à jour' + (m.neufs ? ', ' + sujets(m.neufs) : '') + '. Les outils ont changé : le lanceur s\'est fermé. Ferme cette fenêtre, puis rouvre-le.',
+      refus: { sans_git: 'Il manque « git » sur cet ordinateur. Prends-le sur git-scm.com, ou mets à jour avec le logiciel qui a pris cette copie.', reseau: 'Je n\'arrive pas à joindre GitHub. Vérifie ta connexion, puis réessaie.', autre: 'Rien n\'est changé : cette copie n\'est pas reliée au dépôt du cosmos. Pour la relier, dans un terminal ouvert dans ce dossier :',
+        a_toi: 'Rien n\'est changé : tu as modifié ici des fichiers du cosmos. Mets-les de côté, puis réessaie :', refuse: 'Rien n\'est changé :', inconnue: 'Je n\'ai pas pu mettre à jour. Rien n\'est changé.' },
+    },
+    coupe: 'Le lanceur s\'est arrêté. Ferme cette fenêtre et relance-le.',
+    expire: 'Cette adresse a déjà servi. Ferme cette fenêtre et relance le lanceur.',
+  };
+})(window.Lanceur = window.Lanceur || {});

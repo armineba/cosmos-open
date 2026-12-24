@@ -1,0 +1,5 @@
+.verrou
+__pycache__/
+/champs*.json
+/envoi-*/
+/essaim-*/

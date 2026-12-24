@@ -1,0 +1,68 @@
+# -*- coding: utf-8 -*-
+"""Du travail déposé sur cette machine à un ticket public : « wiki.py envoyer » prépare les textes, la personne les relit, puis décide.
+
+  preparer(depot)               les colis prêts, et ce qui reste ici avec la raison ; n'envoie rien
+  deposer(colis, vers, …)       un colis : un ticket, par l'outil « gh » de la personne, avec sa connexion à elle ; il lit le texte sur son entrée, pas dans un fichier
+Sans « gh », la page ouvre le formulaire du site dans le navigateur, et la personne colle le texte.
+"""
+import os
+import re
+import subprocess
+
+import agents
+import conduite
+import droits
+import session
+
+COMMANDE = re.compile(r'^  gh issue create --repo \S+ --title "(Wiki : [\w ,-]{1,200})" --body-file "(brouillon/colis/(colis-[0-9a-f]{4,64})\.md)"$')
+RESTE = re.compile(r'^reste sur ta machine : ((?:prob|lot)-%s)(?:, \S+)? : (.{1,400})' % droits.SIGNES)      # un sujet, et parfois ce qui a été écrit dessus
+REFUSE = re.compile(r'^Wiki : [\w ,-]{1,200}, ((?:prob|lot)-%s) : (.{1,400})' % droits.SIGNES)                    # un colis que l'outil n'a pas voulu faire
+
+
+class Envoi(RuntimeError):
+    pass
+
+
+def preparer(depot):
+    ici = os.path.join(depot, 'wiki')
+    env = dict(conduite.sans_python(os.environ), PYTHONIOENCODING='utf-8', PYTHONDONTWRITEBYTECODE='1')
+    try:
+        r = subprocess.run([agents.python(), os.path.join('outils', 'wiki.py'), 'envoyer'], cwd=ici, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=120, **agents._SANS_FENETRE)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise Envoi(type(e).__name__)
+    lignes = r.stdout.decode('utf-8', 'replace').splitlines()
+    colis, restent = [], [{'id': m[1], 'pourquoi': m[2]} for l in lignes for m in [RESTE.match(l) or REFUSE.match(l)] if m]
+    W = session.wiki(depot)
+    for m in filter(None, map(COMMANDE.match, lignes)):
+        textes = []
+        for f in (m[2], m[2][:-3] + '-suite.md'):
+            if os.path.isfile(os.path.join(ici, f)):
+                with open(os.path.join(ici, f), encoding='utf-8', newline='') as x:
+                    textes.append(x.read())
+        fichiers, faute = W.ouvrir_colis('\n'.join(textes))
+        if faute or m[3] != 'colis-' + W.empreinte('\n'.join(textes)):      # le nom d'un colis est l'empreinte de son texte : quelqu'un a retouché celui-ci depuis
+            restent.append({'id': m[1].rsplit(', ', 1)[-1], 'pourquoi': 'le texte prêt à partir a été changé après coup. Mets de côté wiki/%s, puis recommence.' % m[2]})
+            continue
+        colis.append({'nom': m[3], 'titre': m[1], 'textes': textes, 'fichiers': [[n, len(x.encode('utf-8'))] for n, x in sorted(fichiers.items())]})
+    if not colis and not restent and 'rien à envoyer' not in lignes:
+        raise Envoi(next((l for l in lignes if l.startswith('rien n\'est prêt')), '') or 'réponse inattendue')
+    return colis, restent
+
+
+def deposer(colis, vers, dossier):
+    """L'adresse du ticket créé. Part le texte gardé en mémoire, celui que l'écran a montré : le disque a pu changer depuis. Un texte trop long a sa suite, en commentaire du même ticket ;
+    si elle ne part pas, le ticket est retenu, et un nouvel essai n'envoie qu'elle."""
+    la = agents.places('gh')
+    if not la:
+        raise Envoi('gh absent')
+    if not colis.get('ticket'):
+        code, texte = agents.demander([la[0], 'issue', 'create', '--repo', vers, '--title', colis['titre'], '--body-file', '-'], dossier, 60, entree=colis['textes'][0])
+        m = re.search(r'https://github\.com/%s/issues/\d+' % re.escape(vers), texte, re.I)
+        if code != 0 or not m:
+            raise Envoi('gh a répondu %s' % code)
+        colis['ticket'] = m[0]
+    if len(colis['textes']) > 1:
+        code, _ = agents.demander([la[0], 'issue', 'comment', colis['ticket'], '--body-file', '-'], dossier, 60, entree=colis['textes'][1])
+        if code != 0:
+            raise Envoi('suite non déposée : ' + colis['ticket'])
+    return colis['ticket']

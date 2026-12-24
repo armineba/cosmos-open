@@ -1,0 +1,310 @@
+// lanceur.js — l'écran. Il montre l'état que donne lanceur.py et lui envoie des actions ; il ne décide de rien d'autre.
+// Tout texte venu d'ailleurs est posé comme du texte (textContent), jamais comme du HTML.
+(async function (L) {
+  'use strict';
+  const M = L.mots, $ = (id) => document.getElementById(id);
+  const el = (nom, classe, ...dedans) => { const e = document.createElement(nom); if (classe) e.className = classe; e.append(...dedans.filter((x) => x !== null && x !== undefined && x !== '')); return e; };
+  const bouton = (texte, faire, classe = 'petit') => { const b = el('button', classe, texte); b.type = 'button'; b.onclick = faire; return b; };
+  const dire = (x, ...a) => (typeof x === 'function' ? x(...a) : x);
+
+  // ---------------------------------------------------------------- parler au lanceur
+  let jeton = sessionStorage.getItem('jeton');
+  const billet = new URLSearchParams(location.search).get('billet');
+  const coupe = (texte, bien) => { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); $('coupe').textContent = texte; $('coupe').classList.toggle('bien', !!bien); $('coupe').hidden = false; document.querySelectorAll('main button, main input').forEach((x) => { x.disabled = true; }); };
+  if (billet) {
+    history.replaceState(null, '', '/');                       // le billet ne sert qu'une fois : il n'a rien à faire dans l'adresse
+    const r = await fetch('/api/entrer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ billet }) }).catch(() => null);
+    if (r && r.ok) { jeton = (await r.json()).jeton; sessionStorage.setItem('jeton', jeton); }
+  }
+  const demander = (adresse, options = {}) => fetch(adresse, Object.assign(options, { headers: Object.assign({ 'X-Cosmos-Jeton': jeton || '' }, options.headers) }));
+  const agir = (action, plus = {}) => demander('/api/agir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ action }, plus)) }).catch(() => null);
+
+  // ---------------------------------------------------------------- ce qui ne change pas
+  $('titre').append(L.titre('C*SMOS', 6));
+  $('ouvrir-reglages').append(L.picto('reglages')); $('ouvrir-reglages').setAttribute('aria-label', M.reglages); $('ouvrir-reglages').title = M.reglages;
+  $('voir').append(L.picto('voir'), el('span', '', M.voirAttend));
+  $('don-titre').textContent = M.don.titre;
+  $('lancer').textContent = M.lancer;
+  $('sujet-q').placeholder = M.sujets.cherche; $('sujet-q').setAttribute('aria-label', M.sujets.cherche);
+  for (const cle of ['chercher', 'resoudre']) $(cle).append(L.picto(cle, 3), el('strong', '', M[cle]));
+  $('choix').setAttribute('aria-label', M.travail); $('s-titre').tabIndex = -1;
+  const montrerCiel = L.ciel($('ciel'));
+
+  let E = null, travail = 'chercher', don = null, cielDe = null;     // E : l'état ; don : ce que la personne a choisi
+  const choisis = new Set(), peints = {};
+  const change = (cle, ...quoi) => { const t = JSON.stringify(quoi); if (peints[cle] === t) return false; peints[cle] = t; return true; };
+
+  // ---------------------------------------------------------------- l'état : trois mots ; une ligne de plus seulement si quelque chose bloque, ou au clic
+  const TON = { cherche: ['attend', 'neutre'], chargement: ['attend', 'neutre'], controle: ['attend', 'neutre'], ouverture: ['attend', 'neutre'], pret: ['bon', 'bon'], refus: ['faux', 'faux'], pause: ['vide', 'attention'], absent: ['vide', 'neutre'],
+    casse: ['faux', 'faux'], trouve: ['bon', 'bon'], relie: ['bon', 'bon'], pas_relie: ['vide', 'neutre'] };
+  const ouvertes = new Set();
+  const zip = (cle) => cle === 'github' && E.maj.phase === 'zip';      // un ZIP : rien ne peut en partir, relié ou non
+  const bloque = (cle, s) => (zip(cle) ? true : cle === 'cosmos' ? ['chargement', 'refus', 'pause', 'absent'].includes(s.phase) : cle === 'agent' && (['absent', 'casse', 'refus'].includes(s.phase) || (s.phase === 'trouve' && s.connecte === false)));
+  function etat(cle) {
+    const s = E[cle], puce = $('puce-' + cle), li = $('ligne-' + cle), panne = cle === 'cosmos' && s.phase === 'refus';
+    const paye = cle === 'agent' && s.phase === 'trouve' && s.connecte !== false && s.famille === 'officiel' && s.argent !== 'non' && E.limites.phase !== 'lecture';
+    let [picto, ton] = TON[s.phase];
+    if (cle === 'agent' && s.phase === 'trouve') { if (s.connecte === false) [picto, ton] = ['vide', 'attention']; else if (paye) [picto, ton] = ['attention', 'attention']; }
+    if (cle === 'cosmos' && s.phase === 'pret' && !s.verifie) ton = 'attention';
+    if (zip(cle)) [picto, ton] = ['attention', 'attention'];
+    const marque = L.picto(picto); marque.classList.add(ton);
+    const [phrase, suite, texte, action] = dire(zip(cle) ? M.zip : panne ? M.pannes[s.code] || M.pannes.inconnue : M[cle][s.phase], s), arret = bloque(cle, s), montre = arret || ouvertes.has(cle);
+    const avoir = action && !(action === 'reparer' && !s.abime) && !(action === 'maj' && ['sans', 'zip'].includes(E.maj.phase));      // sans origine connue, rien à reprendre : ni la promesse, ni le bouton
+    puce.replaceChildren(marque, el('span', '', ((cle === 'agent' && s.nom) || M.noms[cle]) + (paye ? ' · ' + M.agent.paye(s) : '')), el('span', 'lu', ' : ' + phrase));
+    if (cle === 'agent' && !arret) { puce.removeAttribute('aria-expanded'); puce.setAttribute('aria-haspopup', 'dialog'); } else { puce.removeAttribute('aria-haspopup'); puce.setAttribute('aria-expanded', String(montre)); }
+    li.hidden = !montre; li.setAttribute('aria-live', s.phase === 'chargement' ? 'off' : 'polite');      // sinon chaque morceau reçu serait relu à voix haute
+    const corps = el('div', '', phrase, suite && (avoir || action !== 'reparer') ? el('span', 'suite', suite) : '');
+    if (s.total) {
+      const a = el('div', 'avance'), i = el('i'); i.style.width = Math.min(100, 100 * s.fait / s.total) + '%'; a.append(i);
+      a.setAttribute('role', 'progressbar'); a.setAttribute('aria-valuenow', Math.round(100 * s.fait / s.total)); a.setAttribute('aria-label', phrase); corps.append(a);
+    }
+    if (cle === 'github' && montre && !zip(cle) && E.session.phase === 'aucune') corps.append(bouton(M.envoi.voir, () => envoyer()));
+    if (s.detail) corps.append(el('details', '', el('summary', '', M.detail), el('code', '', s.detail)));
+    const ancien = li.querySelector(':scope > button');
+    if (avoir && ancien && ancien.textContent === texte && li.dataset.phase === s.phase) return li.firstChild.replaceWith(corps);      // le même bouton reste : un clic en cours n'est pas perdu
+    const garde = li.contains(document.activeElement);
+    li.dataset.phase = s.phase;
+    li.replaceChildren(corps, avoir ? bouton(texte, () => (action === 'maj' ? mettreAJour() : agir(action))) : '');
+    if (garde && li.querySelector('button')) li.querySelector('button').focus();
+  }
+  for (const cle of ['cosmos', 'agent', 'github']) {
+    const p = el('button'), li = el('div', 'ligne'); p.type = 'button'; p.id = 'puce-' + cle; li.id = 'ligne-' + cle; li.hidden = true; $('puces').append(p); $('lignes').append(li);
+    p.onclick = () => { if (cle === 'agent' && !bloque(cle, E[cle])) return reglages(); ouvertes[ouvertes.has(cle) ? 'delete' : 'add'](cle); etat(cle); };
+  }
+
+  // ---------------------------------------------------------------- le don : des pour cent si on les lit, sinon des dollars ou des jetons
+  const DOLLARS = [1, 2, 5, 10, 20, 50, 100], JETONS = [0.5e6, 1e6, 2e6, 5e6, 10e6, 20e6, 50e6], MINUTES = [15, 30, 60, 120, 240, 480];
+  const examen = () => (E.agent.phase === 'trouve' && E.agent.famille === 'local' && !E.agent.essai.sait ? E.agent.essai : null);      // un modèle local passe un examen avant de travailler
+  function mesure() {                                           // ce que règle le curseur : { genre, … } ou null
+    const a = E.agent, l = E.limites;
+    if (examen()) return null;
+    if (a.phase === 'trouve' && a.mode === 'temps') return { genre: 'minutes', pas: MINUTES };
+    if (a.phase !== 'trouve' || a.connecte === false || l.phase === 'lecture' || l.phase === 'sans') return null;
+    if (a.mode === 'cle') return a.cle === 'claude' ? { genre: 'dollars', pas: DOLLARS } : { genre: 'jetons', pas: JETONS };
+    const f = ['semaine', 'cinq_heures', 'modele'].map((g) => (l.fenetres || []).find((x) => x.genre === g)).find(Boolean);
+    return f ? { genre: 'part', f, pris: Math.ceil(f.pris), libre: 100 - Math.ceil(f.pris) } : { genre: 'jetons', pas: JETONS, sansCle: true };
+  }
+  const clair = (m) => (m.genre === 'part' ? M.don.part(don, m.f) : M.don[m.genre](don));
+  function montant() { const m = mesure(); return !m || (m.genre === 'part' && m.libre < 1) ? null : clair(m); }      // le don en clair, ou null si rien n'est possible
+  function peindreDon() {
+    const m = mesure(), c = $('curseur'), plus = [], F = M.don;
+    $('don').hidden = !m;
+    if (!m) return;
+    if (peints.genre !== m.genre) don = null;
+    peints.genre = m.genre;
+    if (m.genre === 'part') {
+      const plein = m.libre < 1, cinq = m.f.genre === 'semaine' && E.limites.fenetres.find((x) => x.genre === 'cinq_heures'), cal = E.don.calage[E.agent.cle];
+      if (don === null || don > m.libre) don = Math.min(5, m.libre);
+      Object.assign(c, { min: 0, max: 100, step: 1, value: m.pris + don, disabled: plein });
+      $('don-legende').replaceChildren(el('b', 'l-pris', F.pris(m.pris)));
+      plus.push(plein ? F.plein(m.f) : F.libre(m.libre - don, m.f), cal && cal.offre === E.agent.offre ? F.estimation(cal, don, E.don.couts) : '', cinq && !plein ? F.cinq(cinq) : '');
+      largeurs(m.pris, don); $('don-plus').open = $('don-plus').open || plein;
+    } else {
+      const une = m.genre === 'minutes' && E.agent.essai ? E.agent.essai.minutes : 0;                 // le temps d'une question, mesuré par l'examen
+      if (!m.pas.includes(don)) don = m.genre === 'minutes' ? m.pas.find((x) => x >= Math.max(30, une)) || m.pas[m.pas.length - 1] : m.pas[2];
+      const i = m.pas.indexOf(don);
+      Object.assign(c, { min: 0, max: m.pas.length - 1, step: 1, value: i, disabled: false });
+      $('don-legende').replaceChildren(F.legende);
+      plus.push(m.sansCle ? F.illisible[E.limites.silence] || F.illisible.muet : F.dit[m.genre], m.genre === 'jetons' ? F.relus(E.equivalences.compter.relu) : E.agent.famille === 'local' ? F.gratuit : '', une ? F.parQuestion(une) : '');
+      if (E.limites.silence === 'compte') $('don-plus').open = true;
+      largeurs(0, 100 * i / (m.pas.length - 1));
+    }
+    $('don-valeur').textContent = montant() ? montant() + (m.genre === 'part' ? '' : F.auPlus) : '';
+    $('don-detail').replaceChildren(...[...plus, M.total(E.don)].filter(Boolean).map((x) => el('p', '', x)));
+    c.setAttribute('aria-label', F.titre); c.setAttribute('aria-valuetext', $('don-valeur').textContent);
+  }
+  function largeurs(pris, donne) { const b = $('blocs').children; b[0].style.width = pris + '%'; b[1].style.width = donne + '%'; }
+  $('curseur').addEventListener('input', () => {
+    const m = mesure(), v = +$('curseur').value;
+    don = m.genre === 'part' ? Math.max(1, Math.min(m.libre, v - m.pris)) : m.pas[v];
+    peindreDon(); peindreDepart();
+  });
+
+  // ---------------------------------------------------------------- chercher, résoudre, et les sujets du wiki
+  function choisir(quoi) {
+    travail = quoi;
+    for (const cle of ['chercher', 'resoudre']) { $(cle).setAttribute('aria-checked', String(travail === cle)); $(cle).tabIndex = travail === cle || (!travail && cle === 'chercher') ? 0 : -1; }
+    $('sujets').hidden = travail !== 'resoudre' || !E.wiki.sujets.length;
+    if (travail === 'resoudre') peindreSujets();
+    peindreDepart();
+  }
+  for (const cle of ['chercher', 'resoudre']) $(cle).onclick = () => choisir(cle);
+  $('choix').addEventListener('keydown', (e) => { if (/^Arrow/.test(e.key) && E.preuves) { const b = $(document.activeElement.id === 'chercher' ? 'resoudre' : 'chercher'); b.focus(); choisir(b.id); e.preventDefault(); } });
+  const simple = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  function peindreSujets() {
+    const tous = E.wiki.sujets, mots = simple($('sujet-q').value).split(/\s+/).filter(Boolean), AU_PLUS = 40;
+    const vus = tous.filter((s) => { const t = simple(s.titre + ' ' + s.id); return mots.every((m) => t.includes(m)); });
+    $('sujet-liste').replaceChildren(...vus.slice(0, AU_PLUS).map((s) => {
+      const c = el('input'); c.type = 'checkbox'; c.checked = choisis.has(s.id);
+      c.onchange = () => { if (c.checked) choisis.add(s.id); else choisis.delete(s.id); noter(); peindreDepart(); };
+      return el('li', '', el('label', '', c, el('span', '', s.titre)));
+    }));
+    const noter = () => { $('sujet-note').textContent = !tous.length ? '' : !vus.length ? M.sujets.aucun : vus.length > AU_PLUS ? M.sujets.plus(vus.length - AU_PLUS) : ''; };
+    noter();
+  }
+  $('sujet-q').addEventListener('input', peindreSujets);
+
+  // ---------------------------------------------------------------- la phrase d'avant le départ
+  function peindreDepart() {
+    const p = $('phrase'), combien = montant(), P = M.phrase;
+    const non = E.agent.phase === 'cherche' || (E.agent.phase === 'trouve' && E.agent.connecte !== false && E.limites.phase === 'lecture') ? P.lecture
+      : E.agent.phase !== 'trouve' || E.agent.connecte === false ? P.sansAgent : E.maj.phase === 'zip' ? P.zip : !combien ? P.plein : travail === 'resoudre' && !E.wiki.sujets.length ? P.resoudre : null;
+    const x = examen(), local = E.agent.famille === 'local' && travail === 'resoudre', autre = [M.autre, reglages];
+    geste = ['absent', 'casse'].includes(E.agent.phase) ? [M.brancher, reglages] : local ? autre : !x ? [M.lancer, lancer] : { aucun: [M.essayer, () => agir('essayer')], cours: [M.session.arreter, () => agir('arreter')], panne: [M.encore, () => agir('essayer')], fini: autre }[x.phase];
+    $('lancer').textContent = geste[0]; $('lancer').disabled = non === P.zip || !(local || x || geste[1] === reglages) && !!non;
+    if (local || x || non) { p.textContent = non === P.zip ? non : local ? P.essai.resoudre : x ? dire(P.essai[x.phase === 'fini' ? 'rate' : x.phase], x) : non; return; }
+    p.replaceChildren((travail === 'chercher' ? P.chercher : choisis.size ? P.choisis(choisis.size) : P.file) + ' · ', el('b', '', combien));
+  }
+  let geste = [M.lancer, () => {}];
+  $('lancer').onclick = () => geste[1]();
+  function lancer() {
+    const a = E.agent, d = $('avertir'), A = M.avertir, fermer = () => d.close();
+    const payant = A.payer(a, montant()), vu = { genre: mesure().genre, valeur: don }, accord_ = payant ? Object.assign({ agent: a.cle, argent: a.argent }, vu) : null;      // le oui dit pour quoi il est donné : le lanceur le compare
+    if (E.reglages.averti.includes(a.cle) && !payant) return partir(vu, null);
+    const oui = bouton(A.oui, async () => { d.close(); await agir('averti', { agent: a.cle }); partir(vu, accord_); }, 'fort'), titre = el('h2', '', A.titre);
+    titre.id = 'avertir-titre';
+    let accord = '';
+    if (payant) { const c = el('input'); c.type = 'checkbox'; oui.disabled = true; c.onchange = () => { oui.disabled = !c.checked; }; accord = el('label', 'oui', c, el('span', '', payant)); }      // jamais coché d'avance, redemandé à chaque fois
+    const liste = (l) => el('ul', '', ...l.map((x) => el('li', '', x)));
+    d.replaceChildren(titre, liste(A.points(a, montant())), el('details', '', el('summary', '', A.plus), liste(A.suite(a))), accord, el('div', 'boutons', bouton(A.non, fermer), oui));
+    d.showModal();
+  }
+  async function partir(don, accord) {
+    const r = await agir('partir', { travail, sujets: travail === 'resoudre' ? [...choisis] : [], don, accord });
+    if (r && !r.ok) { $('phrase').textContent = M.phrase.change; agir('agent'); }                    // refusé : ce que la personne a vu n'est plus vrai
+  }
+
+  // ---------------------------------------------------------------- pendant, et après
+  const S = M.session, enCours = () => ['prepare', 'travaille', 'arrete'].includes(E.session.phase);
+  let depuis = ['', 0];                                        // ce que l'agent est en train de faire, et depuis quand
+  function peindreSession() {
+    const s = E.session, vit = enCours(), la = s.phase !== 'aucune';
+    const passe = $('session').hidden === la;                  // l'écran change d'un coup : le clavier suit, sans tomber sur un bouton qui arrête ou qui lance
+    $('session').hidden = !la; $('session').classList.toggle('vit', vit);
+    for (const x of ['don', 'travail', 'depart']) $(x).classList.toggle('range', la);
+    if (passe && !document.querySelector('dialog[open]')) $(la ? 's-titre' : 'chercher').focus();
+    if (!la) return;
+    const refus = s.phase === 'refus', finie = s.phase === 'finie';
+    $('s-titre').textContent = refus ? S.pasParti : finie ? S.fini : s.phase === 'arrete' ? S.arrete : S.metiers[s.metier] || S.prepare;
+    const avance = s.genre === 'minutes' && vit && s.debut ? Math.min(1, (Date.now() / 1000 - s.debut) / 60 / s.valeur) : s.avance || 0;
+    $('s-reste').textContent = refus ? '' : finie ? S.bilan(s) : S.donne[s.genre] ? S.donne[s.genre](s.valeur * avance, s.valeur) : '';
+    $('s-jauge').hidden = refus; $('s-jauge').firstElementChild.style.width = 100 * avance + '%'; $('s-jauge').setAttribute('aria-valuenow', Math.round(100 * avance)); $('s-jauge').setAttribute('aria-label', M.don.titre);
+    const fermes = E.sites.liste.length;
+    if (depuis[0] !== s.fait + s.numero) { depuis = [s.fait + s.numero, Date.now()]; if (s.fait === 'prend') setTimeout(() => { if (E) peindreSession(); }, 6100); }
+    const patiente = !finie && s.fait === 'prend' && Date.now() - depuis[1] > 6000;                      // un agent coupé pendant qu'il réservait laisse son verrou une minute
+    if (!change('session', s.phase, s.titre, s.fait, s.sur, s.deposes, s.raison, s.code, finie && fermes, patiente)) return;
+    $('s-sujet').textContent = vit ? s.titre || '' : '';
+    $('s-fait').textContent = refus ? S.refus[s.code] || S.refus.inconnue : finie ? S.raisons[s.raison] || '' : patiente ? S.patiente : (S.faits[s.fait] || '') + (s.sur ? ' : ' + s.sur : '');
+    const l = s.deposes || [];
+    $('s-deposes').replaceChildren(...l.map((d) => el('li', '', [S.genres[d.genre] || d.genre, d.titre].filter(Boolean).join(' · '), d.verdict ? el('small', '', ' · ' + d.verdict + (d.a_confirmer ? S.aConfirmer : '')) : '')), finie && !l.length ? el('li', 'neant', E.agent.famille === 'local' && s.taches ? S.rienLocal(s.taches) : S.rien) : '');
+    const technique = refus ? s.detail : finie && ['panne', 'erreur'].includes(s.raison) ? s.panne : '';
+    if (technique) $('s-fait').append(el('details', '', el('summary', '', M.detail), el('code', '', technique)));
+    const garde = $('s-boutons').contains(document.activeElement);
+    $('s-boutons').replaceChildren(...(vit ? [bouton(S.arreter, () => agir('arreter'), 'fort')] : [bouton(S.retour, () => agir('ranger')), finie && fermes ? bouton(S.sites(fermes), reglages) : '', finie && l.length ? bouton(S.envoyer, () => envoyer(), 'fort') : '']).filter(Boolean));
+    if (s.phase === 'arrete') $('s-boutons').firstChild.disabled = true;
+    if (garde) $('s-boutons').lastChild.focus();
+  }
+  setInterval(() => { if (E && enCours() && E.session.genre === 'minutes') peindreSession(); }, 1000);
+  addEventListener('beforeunload', (e) => { if (E && enCours()) e.preventDefault(); });               // fermer la fenêtre arrête l'agent : le navigateur demande d'abord
+
+  for (const genre of ['click', 'auxclick']) addEventListener(genre, (e) => {                          // un lien s'ouvre dans le navigateur habituel : cette fenêtre-ci ne prévient pas d'un faux site
+    const a = e.button < 2 && e.target.closest && e.target.closest('a[href]'); if (a && a.origin !== location.origin) { e.preventDefault(); agir('dehors', { adresse: a.href }); }
+  });
+
+  // ---------------------------------------------------------------- envoyer au wiki : la personne lit, puis décide, un colis à la fois
+  function envoyer() { agir('preparer_envoi'); delete peints.envoi; peindreEnvoi(true); $('envoi').showModal(); }
+  const copier = (t, b) => navigator.clipboard.writeText(t).then(() => { b.textContent = M.envoi.copie; });
+  function peindreEnvoi(debut) {
+    const V = M.envoi, e = E.envoi, d = $('envoi'), titre = el('h2', '', V.titre), relie = E.github.phase === 'relie', ou = E.reglages.depot, attend = debut || e.phase === 'prepare' || e.phase === 'aucun'; titre.id = 'envoi-titre';
+    const colis = (c) => {
+      const lire = [el('h3', '', c.titre.replace(/^Wiki : /, '')), ...(c.adresse ? [] : [el('p', 'joints', V.fichiers(c.fichiers.length)), el('ul', '', ...c.fichiers.map(([n, o]) => el('li', '', n + ', ' + V.poids(o)))), ...c.textes.map((t) => el('pre', '', t))])];
+      const lien = c.adresse ? el('a', '', V.parti) : ''; if (lien) lien.href = c.adresse;
+      const gestes = c.adresse ? [lien] : relie ? [bouton(V.envoyer, () => agir('envoyer', { colis: c.nom }), 'fort')]
+        : c.textes.flatMap((t, i) => { const b = bouton(i ? V.suite : V.copier, () => copier(t, b)); return i ? [b] : [b, bouton(V.site, () => agir('site', { colis: c.nom }))]; });      // dans l'ordre des gestes : la suite se colle une fois le ticket ouvert
+      for (const b of gestes) if (b.type) b.disabled = e.phase === 'envoie' || !ou;
+      return el('div', 'colis', ...lire, el('div', 'boutons', ...gestes));
+    };
+    d.replaceChildren(titre, ...(attend ? [el('p', '', V.prepare)] : e.phase === 'refus' ? [el('p', '', V[e.code] || V.inconnue), e.detail ? el('details', '', el('summary', '', M.detail), el('code', '', e.detail)) : '']
+      : [e.colis.length ? el('p', ou ? '' : 'attention', ou ? V.public(ou) : V.sansDepot) : el('p', '', V.aucun), e.phase === 'envoie' ? el('p', '', V.envoie) : e.faute ? el('p', 'attention', V.faute) : '', ...e.colis.map(colis),
+        e.restent.length ? el('details', '', el('summary', '', V.restent(e.restent.length)), ...e.restent.map((x) => el('p', '', x.id + ' : ' + x.pourquoi))) : '']).filter(Boolean),
+    el('div', 'boutons', !attend && relie && (e.colis || []).some((c) => !c.adresse) ? bouton(V.plusTard, () => d.close()) : bouton(V.fermer, () => d.close(), 'fort')));
+  }
+
+  // ---------------------------------------------------------------- réglages
+  let touche = 0;                                              // le rang du site qu'on vient de rouvrir
+  let depotFaux = null;                                        // ce qui a été tapé et refusé : gardé à l'écran, même si la fenêtre se redessine
+  function reglages() { depotFaux = null; delete peints.reglages; peindreReglages(); if (!$('reglages').open) $('reglages').showModal(); }
+  $('ouvrir-reglages').onclick = reglages;
+  function radio(nom, coche, faire, ...dedans) { const i = el('input'); i.type = 'radio'; i.name = nom; i.checked = coche; i.disabled = !faire; i.onchange = faire; return el('label', faire ? '' : 'absent', i, ...dedans); }
+  function peindreReglages() {
+    const R = M.reg, d = $('reglages'), titre = el('h2', '', R.titre), a = E.agent, choix = a.choix || [], sansAgent = ['absent', 'casse'].includes(a.phase); titre.id = 'reglages-titre';
+    const touches = () => [...d.querySelectorAll('button, input, select, summary')], rang = touches().indexOf(document.activeElement);
+    const regler = (cle, valeur) => () => agir('regler', { cle, valeur });
+    const la = (cle) => choix.find((x) => x.cle === cle), ligne = (x, nom, genre, plus) => radio('agent', !!x && x.cle === a.cle, x && regler('agent', x.cle), el('span', '', nom, plus || ''), el('small', '', x ? (x.reserve ? R.reserve : genre) : a.phase === 'cherche' ? R.cherche : (a.casses || []).includes(nom) ? R.casse : R.pasLa));
+    let modeles = '';
+    if ((a.modeles || []).length) {
+      modeles = el('select'); modeles.setAttribute('aria-label', R.modele);
+      for (const m of a.modeles) { const o = el('option', '', m.nom + ' · ' + m.serveur); o.value = m.cle; o.selected = la('local').modele === m.cle; modeles.append(o); }
+      modeles.onchange = () => { agir('regler', { cle: 'modele', valeur: modeles.value }); agir('regler', { cle: 'agent', valeur: 'local' }); };
+    }
+    const autres = choix.filter((x) => x.famille === 'autre');
+    const groupe = (nom, ...l) => el('fieldset', '', el('legend', '', nom), ...l);
+    const depot = el('input'), faute = el('span', 'attention');
+    depot.type = 'text'; depot.id = 'depot'; depot.value = depotFaux === null ? E.reglages.depot || '' : depotFaux; depot.placeholder = 'compte/nom'; faute.textContent = depotFaux === null ? '' : R.depotFaux; depot.spellcheck = false; depot.autocomplete = 'off'; depot.setAttribute('aria-label', R.depot);
+    depot.onchange = async () => { const r = await agir('regler', { cle: 'depot', valeur: depot.value.trim() }); depotFaux = r && r.ok && !(await r.json()).refuse ? null : depot.value; peindreReglages(); };
+    const aide = el('details', '', el('summary', '', R.brancher), el('p', '', R.installer, ...R.guides.flatMap(([nom, ou], i) => { const l = el('a', '', nom); l.href = ou; return [i ? ', ' : ' ', l]; }), '.'), ...R.aide(a.dossier).map((x) => el('p', '', x)), bouton(R.encore, () => agir('agent')));
+    if (sansAgent || d.querySelector('details[open]')) aide.open = true;
+    const fin = bouton(R.fermer, () => d.close(), 'fort'); fin.disabled = E.maj.phase === 'cours';
+    const couleurs = groupe(R.theme, ...Object.entries(R.themes).map(([v, dit]) => radio('theme', E.reglages.theme === v, regler('theme', v), el('span', '', dit)))); couleurs.className = 'enligne';
+    const sites = E.sites, fermes = sites.liste.map((s, i) => el('div', 'site', el('span', '', s.site, el('small', '', R.site(s)), sites.faute && sites.site === s.site ? el('span', 'attention', sites.faute) : ''), bouton(R.rouvrir, () => { touche = i; agir('rouvrir', { site: s.site }); })));
+    if (sites.reste) fermes.splice(touche, 0, el('p', 'attention', R.reste(sites.reste)));      // à la place de la ligne partie : là où la personne regarde
+    d.replaceChildren(titre,
+      groupe(R.agent, ...['claude', 'codex'].map((c) => ligne(la(c), M.outils[c], c === a.cle && a.mode === 'cle' ? R.genres.cle : R.genres.officiel)), ligne(la('local'), R.local, R.genres.local, modeles), ...autres.map((x) => ligne(x, x.nom, R.genres.autre)), aide),
+      a.famille === 'officiel' ? groupe(R.payer, ...Object.entries(R.payeurs).map(([v, dit]) => radio('payer', (['cle', 'abonnement'].includes(a.mode) ? a.mode : E.reglages.payer) === v, regler('payer', v), el('span', '', dit)))) : '',
+      groupe(R.depot, depot, faute), fermes.length || sites.faute ? groupe(R.sites, ...fermes, sites.faute && !sites.liste.some((s) => s.site === sites.site) ? el('p', 'attention', sites.site ? sites.faute : R.sitesPanne) : '', sites.faute && !sites.site ? el('details', '', el('summary', '', M.detail), el('code', '', sites.faute)) : '') : '', version(groupe), couleurs,
+      el('div', 'boutons', fin));
+    if (rang >= 0) (touches()[rang] || d.querySelector('.boutons button')).focus();
+  }
+
+  function version(groupe) {                                    // d'où vient cette copie, et le seul bouton qui va chercher du neuf
+    const V = M.maj, m = E.maj, cours = m.phase === 'cours', technique = m.phase === 'refus' && ['reseau', 'inconnue'].includes(m.code) && m.detail;
+    if (m.phase === 'sans') return '';
+    if (m.phase === 'zip') return groupe(V.titre, el('p', '', M.zip.join(' ')));
+    const b = bouton(V.bouton, () => { if (E.maj.phase !== 'cours') agir('maj'); }), dit = el('p', m.phase === 'refus' ? 'attention' : '', cours ? V.cours : m.phase === 'faite' ? V.faite(m) : m.phase === 'refus' ? V.refus[m.code] || V.refus.inconnue : '');
+    b.id = 'maj'; b.disabled = enCours(); b.setAttribute('aria-disabled', String(cours)); dit.id = 'maj-dit'; b.setAttribute('aria-describedby', 'maj-dit');
+    return groupe(V.titre, el('div', 'site', el('span', '', m.du ? V.du(m.du) : ''), b), dit.textContent ? dit : '', ...[m.faire, ...(m.phrases || []), ...(m.a_toi || [])].filter(Boolean).map((x) => el('code', '', x)),
+      technique ? el('details', '', el('summary', '', M.detail), el('code', '', technique)) : '');
+  }
+  const mettreAJour = () => { reglages(); $('maj').focus(); agir('maj'); };
+  $('reglages').addEventListener('cancel', (e) => { if (E.maj.phase === 'cours') e.preventDefault(); });      // on ne travaille pas pendant que les fichiers changent
+
+  // ---------------------------------------------------------------- VOIR : la carte, dans sa fenêtre à elle, sans lien avec celle-ci
+  $('voir').onclick = () => window.open(E.carte, '_blank', 'noopener,width=' + Math.min(1500, screen.availWidth) + ',height=' + Math.min(950, screen.availHeight));
+
+  // ---------------------------------------------------------------- l'état, au fil de l'eau
+  function peindre() {
+    for (const cle of ['cosmos', 'agent', 'github']) if (change(cle, E[cle], cle !== 'agent' && E.maj.phase)) etat(cle);
+    const arrive = !['pret', 'absent', 'refus', 'pause'].includes(E.cosmos.phase), pret = E.cosmos.phase === 'pret' || (!arrive && E.wiki.sujets.length > 0);      // sans l'édition, la carte montre les sujets du wiki, s'il y en a
+    if (change('voir', pret, arrive)) { $('voir').disabled = !pret; $('voir').lastChild.textContent = arrive ? M.voirAttend : M.voir; }
+    if (change('don', E.agent, E.limites, E.don)) peindreDon();
+    if (E.agent.phase !== 'cherche' && change('reglages', E.agent, E.reglages, E.sites, E.maj, enCours()) && $('reglages').open && !$('reglages').contains(document.activeElement.closest('input[type=text], select'))) peindreReglages();
+    if (change('preuves', E.preuves)) { $('resoudre').disabled = !E.preuves; $('preuves').hidden = E.preuves; $('preuves').textContent = M.preuves; }
+    if (change('wiki', E.wiki) && travail === 'resoudre') choisir(travail);
+    if (change('theme', E.reglages.theme)) { if (E.reglages.theme === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = E.reglages.theme; }
+    if (change('depart', E.agent, E.limites, E.cosmos.phase, E.wiki, E.session.phase, E.maj.phase)) peindreDepart();
+    peindreSession();
+    if (change('envoi', E.envoi, E.github, E.reglages.depot) && $('envoi').open) peindreEnvoi();
+    const ciel = E.cosmos.phase === 'pret' && E.cosmos.ciel ? E.cosmos.empreinte : null;
+    if (ciel !== cielDe) { cielDe = ciel; if (ciel) demander('/api/ciel').then((r) => r.json()).then(montrerCiel).catch(() => {}); else montrerCiel([]); }
+    document.body.dataset.phase = E.cosmos.phase;
+  }
+  $('chercher').setAttribute('aria-checked', 'true'); $('resoudre').tabIndex = -1;
+  for (let vu = 0, rates = 0; ;) {
+    const r = await demander('/api/etat?vu=' + vu).catch(() => null);
+    if (r && r.status === 401) { coupe(M.expire); return; }
+    if (!r || !r.ok) { if (++rates > 4) { coupe(M.coupe); return; } await new Promise((ok) => setTimeout(ok, 700)); continue; }
+    rates = 0; E = await r.json(); vu = E.version; peindre();
+    L.etat = E;                                                // pour les essais, en lecture
+    if (E.maj.phase === 'faite' && E.maj.outils) { coupe(M.maj.outils(E.maj), true); return; }      // ce lanceur-ci est l'ancien : il s'arrête
+  }
+})(window.Lanceur);

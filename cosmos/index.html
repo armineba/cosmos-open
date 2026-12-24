@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<!-- Rien ne part de cette page sans un clic : ni image, ni police, ni demande vers un autre site, même si une donnée en contient l'adresse. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="x-dns-prefetch-control" content="off">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>CØSMOS</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-etat="chargement">
+
+<canvas id="ciel"></canvas>
+<canvas id="calque" aria-label="Carte en trois dimensions des sujets de recherche"></canvas>
+
+<div id="gauche" class="colonne">
+  <header id="titre" class="panneau">
+    <h1 id="nom-carte">CØSMOS</h1>
+    <p id="sous-titre"></p>
+    <p id="compte"></p>
+    <details id="extrait" hidden>
+      <summary id="extrait-titre"></summary>
+      <p id="extrait-detail"></p>
+    </details>
+  </header>
+  <section id="centre" class="panneau" aria-label="Centre de la carte">
+    <div id="centre-actuel">
+      <span class="soleil" aria-hidden="true"></span>
+      <span class="rubrique">Au centre</span>
+      <button id="centre-origine" type="button" title="Revenir au centre d'origine" hidden>↺ origine</button>
+    </div>
+    <p id="centre-nom"></p>
+    <input id="centre-q" type="search" autocomplete="off" spellcheck="false" enterkeyhint="go"
+           placeholder="Thème, région, sujet ou texte…" aria-label="Choisir le centre de la carte">
+    <ul id="centre-liste" hidden></ul>
+    <p id="centre-message" hidden></p>
+  </section>
+  <nav id="legende" class="panneau" aria-label="Couches et constellations">
+    <p class="rubrique">Couches</p>
+    <ul id="couches"></ul>
+    <p class="rubrique">Constellations</p>
+    <ul id="constellations"></ul>
+    <button id="tout" type="button" hidden>Tout afficher</button>
+  </nav>
+</div>
+
+<div id="droite" class="colonne">
+  <details id="problemes" class="panneau" hidden>
+    <summary><span class="nom">Sujets du wiki</span> <span id="problemes-nombre" class="nb"></span></summary>
+    <div id="problemes-note"></div>
+    <div id="problemes-filtres" role="group" aria-label="Filtrer les sujets du wiki"></div>
+    <ul id="problemes-liste"></ul>
+  </details>
+  <article id="fiche" class="panneau" hidden></article>
+</div>
+
+<div id="bulle" hidden></div>
+
+<div id="bas" class="panneau">
+  <div id="expansion-tete">
+    <span class="etiquette" title="Curseur d'expansion : il change la façon de montrer les distances, pas les distances elles-mêmes">Distances</span>
+    <output id="lecture" for="expansion"></output>
+    <svg id="courbe" viewBox="0 0 64 34" aria-hidden="true">
+      <path id="courbe-droite" d="M2 32 L62 2"></path>
+      <path id="courbe-trace" d="M2 32 L62 2"></path>
+    </svg>
+    <button id="cadrer" type="button" title="Recadrer la vue sur l'ensemble">Cadrer</button>
+    <button id="tourner" type="button" title="Rotation lente" aria-pressed="true">Rotation</button>
+  </div>
+  <div id="piste">
+    <input id="expansion" type="range" min="-100" max="100" step="1" value="0" aria-label="Expansion : rapprocher ou écarter le lointain">
+  </div>
+  <div id="expansion-pieds">
+    <span>◂ rapprocher le lointain</span>
+    <button id="zero" type="button">revenir aux distances mesurées</button>
+    <span>l'écarter ▸</span>
+  </div>
+</div>
+
+<p id="aide">Glisser : tourner · Molette ou pincer : zoom · Clic : fiche du point</p>
+<p id="charge" hidden>chargement des points…</p>
+<div id="alerte" hidden></div>
+
+<script src="espace.js"></script>
+<script src="rendu.js"></script>
+<script src="couches.js"></script>
+<script src="calque.js"></script>
+<script src="problematiques.js"></script>
+<script src="interface.js"></script>
+</body>
+</html>

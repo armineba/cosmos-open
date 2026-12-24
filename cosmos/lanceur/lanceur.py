@@ -1,0 +1,1034 @@
+# -*- coding: utf-8 -*-
+"""Le lanceur du cosmos : une fenêtre pour voir ce qui est prêt, choisir ce qu'on donne, et ouvrir la carte.
+
+  python cosmos/lanceur/lanceur.py                     ouvre la fenêtre (Python seul, rien à installer)
+     --edition DOSSIER|ADRESSE [--empreinte E]         une autre édition que celle de edition.json (essais)
+     --donnees DOSSIER                                 où ranger le cosmos et les réglages (sinon brut/_cosmos)
+     --sans-fenetre                                    écrit l'adresse au lieu d'ouvrir une fenêtre (essais)
+
+Ce qui protège la personne :
+  - on n'écoute que 127.0.0.1, sur un port au hasard ; l'en-tête Host doit être exactement le nôtre ;
+  - la fenêtre s'ouvre avec un billet qui ne sert qu'une fois ; elle l'échange contre un jeton, exigé à chaque demande ;
+  - une demande venue d'une autre page est refusée ; aucune réponse n'est lisible ni encadrable par une autre page ;
+  - une adresse ne devient jamais un chemin de fichier : chaque nom servi est dans une liste ;
+  - la carte a son adresse secrète à elle, en lecture seule : elle ne peut pas commander le lanceur.
+Ni clé ni jeton ne sont lus, écrits ou envoyés ; le nom du compte GitHub est demandé à « gh » pour être montré, et n'est pas gardé.
+Quand la fenêtre se ferme, tout s'arrête, l'agent aussi. Ce qui peut coûter de l'argent est refusé ici, pas seulement dans la page, sans l'accord donné pour cette somme.
+"""
+import argparse
+import datetime
+import hmac
+import http.client
+import json
+import os
+import re
+import secrets
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, quote, unquote, urlsplit
+
+ICI = os.path.dirname(os.path.abspath(__file__))
+COSMOS = os.path.dirname(ICI)
+DEPOT = os.path.dirname(COSMOS)
+sys.path.insert(0, ICI)
+
+
+def crier(texte):
+    """Ouvert par le raccourci, le programme n'a pas de console : sans cette boîte, une panne au départ ne se verrait nulle part."""
+    if (sys.stderr is None or os.path.basename(sys.executable).lower() == 'pythonw.exe') and '--sans-fenetre' not in sys.argv:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, texte, 'Cosmos', 0x10)
+
+
+try:
+    import agents  # noqa: E402
+    import ciel  # noqa: E402
+    import conduite  # noqa: E402
+    import droits  # noqa: E402
+    import edition  # noqa: E402
+    import envoi  # noqa: E402
+    import local  # noqa: E402
+    import locaux  # noqa: E402
+    import maj  # noqa: E402
+    import processeur  # noqa: E402
+    import session  # noqa: E402
+except (ImportError, FileNotFoundError) as e:                  # un antivirus, une copie coupée
+    if __name__ == '__main__':
+        crier('Il manque un fichier du cosmos : %s. Reprends le dossier entier.' % (getattr(e, 'name', None) or os.path.basename(getattr(e, 'filename', None) or '?')))
+    raise
+
+UNE_EMPREINTE = re.compile('[0-9a-fA-F]{32}')
+EPINGLE = os.path.join(ICI, 'edition.json')                      # l'édition publiée et le wiki où envoyer : rempli à la publication
+REGLAGES = {'depot': None, 'agent': None, 'modele': None, 'payer': 'abonnement', 'theme': 'auto', 'averti': []}      # et rien d'autre n'est gardé
+PERMIS = {'depot': re.compile(r'[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\.\.?$)[A-Za-z0-9._-]{1,100}'), 'agent': re.compile(r'claude|codex|local|autre:[\w-]{1,40}', re.ASCII), 'modele': re.compile(r'\d{1,5}/' + locaux.MODELE.pattern, re.ASCII), 'payer': re.compile('abonnement|cle'), 'theme': re.compile('auto|clair|sombre')}
+TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
+         '.bin': 'application/octet-stream', '.md': 'text/plain; charset=utf-8'}
+PAGE = {'': 'index.html', **{x: x for x in ('lanceur.css', 'lanceur.js', 'mots.js', 'pixels.js')}}
+CARTE = {'': 'index.html', **{x: x for x in ('index.html', 'style.css', 'espace.js', 'rendu.js', 'couches.js', 'calque.js', 'problematiques.js', 'interface.js', 'lieux.json')}}
+WIKI = re.compile(r'index\.json|(?:problematiques|suivi)/(?:[a-z0-9-]{1,100}/){0,3}[A-Za-z0-9-]{1,120}\.md', re.ASCII)      # ce que la carte lit du wiki (PAGE, dans problematiques.js) ; pas les brouillons de la personne
+EXEMPLE = {'nom': 'Mon agent', 'lancer': ['mon-agent', '--fichier', '{ordre}'], 'ecoute': False, 'payant': False}      # à copier sous un autre nom ; tout est dans BRANCHER.md
+EMPREINTE = re.compile('[0-9a-f]{64}')                          # d'un modèle local, donnée par son serveur
+CALCUL = re.compile(r'\b(tentative|rejeu)\b')                   # dans le titre d'un colis : il porte un calcul
+RETOURNE = re.compile('[\u202a-\u202e\u2066-\u2069]')           # des signes qui se lisent à l'envers : un texte venu d'ailleurs montrerait autre chose que ce qu'il dit
+RANG = {'non': 0, 'peut_etre': 1, 'oui': 2}                      # est-ce que ça peut coûter de l'argent ?
+DEHORS = re.compile(r"https?://([A-Za-z0-9._-]{1,253})(?::[0-9]{1,5})?(?:[/?#][A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]{0,2000})?")      # ni compte devant une arobase, ni espace, ni guillemet
+CORPS_MAX, PLAGES_MAX, REPONSE_MAX = 64 << 10, 1 << 20, 64 << 20
+PASSAGER = ('reseau', 'certificat', 'relais', 'attendre', 'depot', 'ferme')             # des pannes du chemin, pas de l'édition ; « ferme » : elle se rouvre
+ENTETES = {'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'same-origin', 'Cross-Origin-Opener-Policy': 'same-origin',
+           'X-Frame-Options': 'DENY', 'Cache-Control': 'no-store', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+           'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'%s; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"}
+
+
+def lire_json(chemin, defaut=None):
+    try:
+        with open(chemin, encoding='utf-8') as f:
+            return json.load(f)
+    except (OSError, ValueError, RecursionError):
+        return defaut
+
+
+class Lanceur:
+    """Ce que l'écran montre (etat), et les travaux qui le changent. Tout changement avance « version » et réveille la page."""
+    plus = ()                                                  # des options de plus pour l'agent, pour les essais seulement
+
+    def __init__(self, donnees, origine=None, empreinte=None):
+        epingle = lire_json(EPINGLE, {})
+        if not origine and UNE_EMPREINTE.fullmatch(str(epingle.get('empreinte'))):      # sans elle, n'importe qui pourrait avoir fabriqué cette édition : c'est comme si rien n'était publié
+            origine, empreinte = epingle.get('origine'), epingle['empreinte']
+        self.origine, self.empreinte = origine, empreinte or None
+        if self.origine and '://' not in self.origine:
+            self.origine = os.path.abspath(self.origine)       # un chemin entier se reconnaît dans une panne, et n'y est pas montré
+        self.donnees, self.a_moi = os.path.abspath(donnees), os.path.join(os.path.abspath(donnees), 'lanceur')
+        self.editions, self.vide = os.path.join(self.donnees, 'portable'), os.path.join(self.a_moi, 'vide')
+        agents.HORS[:] = [os.path.join(DEPOT, 'wiki'), os.path.join(DEPOT, 'atelier'), self.editions]      # ce que d'autres ont écrit : aucun programme n'y est pris
+        os.makedirs(self.a_moi, 0o700, exist_ok=True)          # réglages, reçus et journaux : à la personne seule, dès sa création
+        if os.name == 'posix':
+            os.chmod(self.a_moi, 0o700)
+        os.makedirs(self.vide, exist_ok=True)                  # un dossier sans rien : un agent interrogé là n'y trouve aucun réglage
+        os.makedirs(os.path.join(self.a_moi, 'agents'), exist_ok=True)
+        with open(os.path.join(self.a_moi, 'agents', 'exemple.json'), 'w', encoding='utf-8') as f:
+            json.dump(EXEMPLE, f, ensure_ascii=False, indent=1)
+        lus = lire_json(os.path.join(self.a_moi, 'reglages.json'), {})
+        self.source = epingle.get('depot') if self._permis('depot', epingle.get('depot')) else None      # d'où vient cette copie : les mises à jour ne viennent que de là, quoi que disent les réglages
+        self.reglages = dict(REGLAGES, depot=self.source) | {k: v for k, v in (lus if isinstance(lus, dict) else {}).items() if self._permis(k, v)}
+        with open(os.path.join(COSMOS, 'reglages.json'), encoding='utf-8') as f:
+            self.monde = json.load(f)
+        self.jeton, self.cle_carte, self.cle_ici = (secrets.token_urlsafe(32) for _ in range(3))
+        self.billets, self.entre = {}, False                   # entre : la page s'est déjà ouverte une fois
+        for x in ('COSMOS_BAC', 'COSMOS_CONFIE'):              # elles disent à nos outils « un agent te lance » ; ici, c'est la personne
+            os.environ.pop(x, None)
+        self.cond, self.version, self.pause, self.travail = threading.Condition(), 1, threading.Event(), None
+        self.ciel, self.vu, self.pages, self.fini = None, time.monotonic(), 0, threading.Event()
+        self.choisi, self.session, self.colis, self.fil, self.stop, self.stop_essai = None, None, {}, None, threading.Event(), threading.Event()
+        self.essais, self.essaye = lire_json(os.path.join(self.a_moi, 'essais.json'), {}), None      # l'examen de chaque modèle local ; celui qui est en cours
+        self.essais = {k: r for k, r in self.essais.items() if EMPREINTE.fullmatch(k)} if isinstance(self.essais, dict) else {}      # rangé sous l'empreinte du modèle : sous son nom, un autre pourrait prendre sa place
+        self.etat = {'cosmos': {'phase': 'cherche'}, 'agent': {'phase': 'cherche'}, 'limites': {'phase': 'lecture'}, 'github': {'phase': 'cherche'},
+                     'wiki': self.lire_wiki(), 'reglages': self.reglages, 'carte': '/carte/%s/' % self.cle_carte,
+                     'equivalences': lire_json(os.path.join(ICI, 'equivalences.json'), {}), 'don': self.lire_recus(), 'session': {'phase': 'aucune'}, 'envoi': {'phase': 'aucun'},
+                     'preuves': processeur.peut_prouver(), 'sites': {'liste': [], 'faute': None, 'site': None, 'reste': None}, 'maj': {'phase': 'sans'}}
+
+    # ------------------------------------------------------------ l'état
+    def poser(self, partie, _neuf=False, **champs):
+        with self.cond:
+            self.etat[partie] = champs if _neuf else dict(self.etat[partie], **champs)
+            self.version += 1
+            self.cond.notify_all()
+
+    def attendre(self, vu, duree=20):
+        """L'état, dès qu'il a changé depuis la version vue (ou au bout de la durée)."""
+        with self.cond:
+            self.cond.wait_for(lambda: self.version != vu or self.fini.is_set(), duree)
+            return RETOURNE.sub('\ufffd', json.dumps(dict(self.etat, version=self.version), ensure_ascii=False)).encode('utf-8')
+
+    @staticmethod
+    def _permis(cle, v):
+        if cle == 'averti':                                    # les agents pour lesquels l'avertissement a été lu et accepté
+            return isinstance(v, list) and len(v) < 50 and all(isinstance(x, str) and PERMIS['agent'].fullmatch(x) for x in v)
+        return cle in PERMIS and (v is None and cle in ('agent', 'modele') or isinstance(v, str) and bool(PERMIS[cle].fullmatch(v)))
+
+    def regler(self, cle, v):
+        if not self._permis(cle, v):
+            raise ValueError('réglage refusé')
+        self.reglages = dict(self.reglages, **{cle: v})
+        f = os.path.join(self.a_moi, 'reglages.json')
+        with open(f + '.neuf', 'w', encoding='utf-8') as x:
+            json.dump(self.reglages, x, ensure_ascii=False, indent=1)
+        os.replace(f + '.neuf', f)
+        with self.cond:
+            self.etat['reglages'] = self.reglages
+            self.version += 1
+            self.cond.notify_all()
+        if cle in ('agent', 'modele', 'payer'):
+            self.lancer(self.regarder_agents)
+
+    @staticmethod
+    def argent(famille, limites=None, payant=None):
+        """Est-ce que ça peut coûter ? 'oui', 'non', ou 'peut_etre' quand personne ne l'a dit : on ne le devine pas, et il faudra un oui."""
+        if famille != 'officiel':
+            return 'non' if famille == 'local' or payant is False else 'oui' if payant is True else 'peut_etre'
+        mode, payant = limites['mode'], limites['payant']
+        return 'oui' if mode == 'cle' or mode == 'abonnement' and payant is True else 'non' if mode == 'abonnement' and payant is False else 'peut_etre'
+
+    def lire_limites(self, agent, age=0):
+        cle = self.reglages['payer'] == 'cle'
+        return agents.limites(agent, self.vide, conduite.environnement(cle, self.a_moi), os.path.join(self.a_moi, 'usage.json') if agent['cle'] == 'claude' else None, age)
+
+    def lire_recus(self):
+        """Le total donné depuis le début : la somme des reçus de cette machine (une ligne par session)."""
+        t, vus, self.deja, self.lues, self.couts = {'sessions': 0, 'jetons': 0}, [], set(), set(), {}
+        try:
+            with open(os.path.join(self.a_moi, 'recus.jsonl'), encoding='utf-8') as f:
+                for ligne in f:
+                    try:
+                        r = json.loads(ligne)
+                        t = {'sessions': t['sessions'] + 1, 'jetons': t['jetons'] + max(0, int(r['jetons']))}
+                        vus.append(r)
+                        self.deja |= {str(d['id']) for d in r.get('deposes') or []}
+                        (self.lues if r.get('agent') == 'local' else self.deja).update(str(x) for x in r.get('faites') or [])      # lu par un modèle local sans rien trouver : un agent plus fort peut encore le prendre
+                        self.couts.setdefault(str(r.get('unite')), {}).update({str(m): int(n) for m, n, bien in r.get('couts') or [] if bien})
+                    except (ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError):
+                        pass                                   # une ligne coupée : ce reçu-là est perdu, pas les autres
+        except OSError:
+            pass
+        return dict(t, calage=self.caler(vus), couts=self.couts.get('jetons', {}))
+
+    @staticmethod
+    def caler(recus):
+        """Combien de jetons fait un point, mesuré sur les sessions de cette machine : {agent: {offre, fenetre, jetons par point, points}}. Moins de trois points : trop peu pour le dire."""
+        r = {}
+        for x in reversed(recus):
+            c = r.setdefault(x.get('agent'), {'offre': x.get('offre'), 'fenetre': x.get('fenetre'), 'jetons': 0, 'points': 0.0})
+            if x.get('points') and x.get('offre') == c['offre'] and x.get('fenetre') == c['fenetre'] and c['points'] < 50:       # le passé lointain ne compte plus
+                c['jetons'], c['points'] = c['jetons'] + int(x['jetons']), c['points'] + float(x['points'])
+        return {a: dict(c, par_point=int(c['jetons'] / c['points'])) for a, c in r.items() if c['points'] >= 3}
+
+    def lire_wiki(self):
+        """Les sujets vérifiés du wiki, et eux seuls ; une donnée, montrée telle quelle."""
+        o = lire_json(os.path.join(DEPOT, 'wiki', 'index.json'), {})
+        texte = lambda x, n: x[:n] if isinstance(x, str) else ''
+        liste = o.get('problematiques') if isinstance(o, dict) else None
+        sujets = [{'id': texte(p.get('id'), 60), 'titre': texte(p.get('titre'), 300), 'etat': texte(p.get('etat'), 20)}
+                  for p in (liste if isinstance(liste, list) else []) if isinstance(p, dict) and p.get('etat') in ('admise', 'tentée')]
+        return {'sujets': [s for s in sujets if s['id'] and s['titre']][:5000]}
+
+    # ------------------------------------------------------------ les travaux
+    def lancer(self, travail, *a):
+        threading.Thread(target=self._proteger, args=(travail, *a), daemon=True).start()
+
+    def _proteger(self, travail, *a):
+        try:
+            travail(*a)
+        except Exception as e:                                 # rien ne doit laisser l'écran bloqué sur « en cours »
+            r = edition.refus(e)
+            self.poser({self.regarder_agents: 'agent', self.regarder_github: 'github', self.donner: 'session', self.preparer_envoi: 'envoi', self.envoyer: 'envoi', self.regarder_sites: 'sites', self.rouvrir: 'sites', self.regarder_maj: 'maj', self.mettre_a_jour: 'maj'}.get(travail, 'cosmos'),
+                       phase='refus', code=r.code, detail=r.detail)
+
+    def demarrer(self):
+        for t in (self.preparer, self.regarder_agents, self.regarder_github, self.regarder_sites, self.regarder_maj):
+            self.lancer(t)
+
+    def regarder_agents(self, age=900):
+        """Ce qui peut travailler ici : les outils officiels, les modèles locaux, les commandes de la personne. Puis ce qu'il reste à celui qui est choisi ;
+        age : une lecture plus jeune, en secondes, sert encore."""
+        self.poser('agent', True, phase='cherche')
+        self.poser('limites', True, phase='lecture')
+        agents.completer()
+        bons, casses = agents.trouver(self.vide)
+        ici, autres = locaux.serveurs(), self.adaptateurs()
+        choix = [dict(cle=a['cle'], nom=a['nom'], version=a['version'], famille='officiel', reserve=a['cle'] == 'codex' and sys.platform != 'win32') for a in bons]      # reserve : pas encore essayé sur ce système (BRANCHER.md)
+        modeles = [{'cle': '%d/%s' % (s['port'], m), 'nom': m, 'serveur': s['nom'], 'empreinte': e} for s in ici for m, e in s['modeles'].items()]
+        if modeles:
+            voulu = next((m for m in modeles if m['cle'] == self.reglages['modele']), modeles[0])
+            choix.append({'cle': 'local', 'nom': voulu['nom'], 'famille': 'local', 'modele': voulu['cle'], 'serveur': voulu['serveur'], 'empreinte': voulu['empreinte'], 'essai': self.essai(voulu)})
+        choix += [{k: v for k, v in x.items() if k != 'fichier'} for x in autres]
+        a = next((x for x in choix if x['cle'] == self.reglages['agent']), choix[0] if choix else None)
+        dit = {'choix': choix, 'modeles': modeles, 'casses': casses, 'dossier': (os.path.relpath(self.donnees, DEPOT).replace(os.sep, '/') if agents._dans(self.donnees, DEPOT) else os.path.basename(self.donnees)) + '/lanceur/agents'}
+        self.choisi = next((b for b in bons + autres if a and b['cle'] == a['cle']), a)
+        if a and a['famille'] == 'autre':
+            self.choisi = dict(lire_json(self.choisi['fichier'], {}), cle=a['cle'], famille='autre')
+        elif a and a['famille'] == 'local':
+            port, _, nom = a['modele'].partition('/')
+            self.choisi = {'cle': 'local', 'famille': 'local', 'ecoute': True, 'metiers': ('controle',), 'lancer': ['{python}', '-B', os.path.join(ICI, 'local.py'), port, nom, '{metier}', '{vise}', '{dossier}']}
+        if not a:
+            self.poser('limites', True, phase='sans')
+            return self.poser('agent', True, phase='casse' if casses else 'absent', **dit)
+        if a['famille'] != 'officiel':                         # ni abonnement ni facture à lire : on donne du temps
+            self.poser('limites', True, phase='sans')
+            return self.poser('agent', True, phase='trouve', connecte=True, mode='temps', offre=None, argent=self.argent(a['famille'], payant=self.choisi.get('payant')), **dict(a, **dit))
+        self.poser('agent', True, phase='trouve', connecte=None, mode='inconnu', offre=None, argent='peut_etre', **dict(a, **dit))
+        l = self.lire_limites(self.choisi, age)
+        with self.cond:                                        # d'un seul coup : l'écran ne montre jamais un agent avec les limites d'un autre
+            self.etat['agent'] = dict(a, **dit, phase='trouve', connecte=l['connecte'], mode=l['mode'], offre=l['offre'], cle_presente=l['cle_presente'], argent=self.argent('officiel', l))
+            self.poser('limites', True, phase='lu' if l['fenetres'] else 'illisible', fenetres=l['fenetres'], payant=l['payant'], silence=l['silence'], lu_a=int(time.time()))
+
+    def essai(self, m):
+        """Ce qu'on sait de ce modèle : 'aucun', 'cours', ou le résultat de son examen."""
+        r = self.essais.get(m['empreinte'])
+        if self.essaye == m.get('modele', m['cle']):
+            return {'phase': 'cours', 'fait': 0, 'sur': 0}
+        return dict(r, phase='fini') if isinstance(r, dict) and r.get('version') == local.lire_epreuve()['version'] else {'phase': 'aucun'}
+
+    def essayer(self):
+        """L'examen du modèle local choisi : sur cet ordinateur, sans rien envoyer ni déposer."""
+        a = self.etat['agent']
+        with self.cond:
+            if a.get('famille') != 'local' or self.essaye or self.fil and self.fil.is_alive():
+                return
+            modele = self.essaye = a['modele']
+        self.stop_essai.clear()
+        port, _, nom = modele.partition('/')
+
+        def dire(**k):
+            with self.cond:
+                if self.etat['agent'].get('modele') == modele:
+                    self.poser('agent', essai=dict(k, phase='cours'))
+        dire(fait=0, sur=0)
+        faute, lui = None, locaux.empreinte(modele)
+        try:
+            r = lui and local.epreuve(int(port), nom, dire, self.stop_essai)
+            if locaux.empreinte(modele) != lui or not lui:
+                raise local.Panne('Ce modèle a changé pendant son examen.')
+            if r:
+                self.essais[lui] = r
+                with open(os.path.join(self.a_moi, 'essais.json'), 'w', encoding='utf-8') as f:
+                    json.dump({k: x for k, x in self.essais.items() if EMPREINTE.fullmatch(k)}, f, ensure_ascii=False, indent=1)
+        except local.Panne as e:
+            faute = {'phase': 'panne', 'detail': str(e)}
+        finally:
+            self.essaye = None
+        with self.cond:
+            if self.etat['agent'].get('modele') == modele:
+                self.poser('agent', empreinte=lui, essai=faute or self.essai({'cle': modele, 'empreinte': lui}))
+
+    def adaptateurs(self):
+        """Les commandes que la personne a branchées elle-même : un petit fichier chacune, dans son dossier de données. La page les choisit par leur nom, elle ne les écrit jamais."""
+        d, r = os.path.join(self.a_moi, 'agents'), []
+        for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+            nom, ext = os.path.splitext(f)
+            o = lire_json(os.path.join(d, f)) if ext == '.json' and nom != 'exemple' and PERMIS['agent'].fullmatch('autre:' + nom) else None
+            if isinstance(o, dict) and isinstance(o.get('lancer'), list) and o['lancer'] and all(isinstance(x, str) for x in o['lancer']):
+                r.append({'cle': 'autre:' + nom, 'nom': str(o.get('nom') or nom)[:60], 'famille': 'autre', 'fichier': os.path.join(d, f)})
+        return r
+
+    def regarder_github(self):
+        self.poser('github', True, phase='cherche')
+        self.poser('github', True, **agents.github(self.vide))
+
+    # ------------------------------------------------------------ les sites fermés sur la parole d'un agent
+    def regarder_sites(self, geste=None, site=None):
+        """Un site qui refuse un agent est fermé pour tous ceux de cet ordinateur. L'agent a pu se tromper, ou être trompé par un texte : la personne voit la liste, et décide. geste : le faire
+        d'abord ; ce qu'il rend est dit à l'écran. fin : le site se rouvre seul à cette heure. Un outil plus ancien ne sait pas le dire : la liste reste vide."""
+        try:
+            N = session.wiki(DEPOT, ('cosmos', 'nouveaute.py'))
+        except OSError:
+            N = None
+        if not hasattr(N, 'declarees') or not hasattr(N, 'rouvrir'):
+            return
+        faute = reste = None
+        try:
+            if geste:
+                reste = geste(N)
+        except (N.Faute, N.Refus, OSError) as e:
+            faute = edition.sans_chemin(str(e))[:300]
+        try:
+            liste = [{'site': str(x['site'])[:200], 'raison': str(x['raison'])[:120], 'quand': self._heure(x.get('quand')), 'fin': self._fin(x.get('fin'))} for x in N.declarees()][:200]
+        except (N.Faute, N.Refus, OSError) as e:
+            liste, faute, site = [], edition.sans_chemin(str(e))[:300], None
+        self.poser('sites', liste=liste, faute=faute, site=faute and site, reste=reste)
+
+    @staticmethod
+    def _heure(t):
+        try:
+            return int(datetime.datetime.strptime(str(t), '%Y-%m-%dT%H:%M:%S%z').timestamp())
+        except (ValueError, OverflowError, OSError):
+            return None
+
+    @staticmethod
+    def _fin(t):
+        """L'heure de fin, ou None : sans terme, ou si loin que c'est pareil."""
+        return int(t) if type(t) in (int, float) and 0 < t < time.time() + 366 * 86400 else None
+
+    def rouvrir(self, site):
+        def geste(N):
+            x = N.rouvrir(site)
+            avant = x.get('remplace') if isinstance(x, dict) else None      # ce que l'outil, ou une personne, avait écrit avant l'agent : cela revient
+            if hasattr(N, 'encore_ferme'):                     # une autre ligne peut le fermer aussi : un sous-domaine, la récolte
+                avant = N.encore_ferme(site)
+            fin = avant.get('fin') if isinstance(avant, dict) else None
+            return {'site': site, 'fin': self._fin(fin)} if avant and not (type(fin) in (int, float) and fin <= time.time()) else None
+        self.regarder_sites(geste, site)
+
+    # ------------------------------------------------------------ mettre à jour cette copie
+    def regarder_maj(self):
+        self.poser('maj', True, **maj.regarder(DEPOT, self.source))
+
+    def mettre_a_jour(self):
+        avant = {s['id'] for s in self.lire_wiki()['sujets']}
+        try:
+            r = maj.recevoir(DEPOT, self.source)
+        except edition.Refus as e:
+            return self.poser('maj', True, **dict(maj.regarder(DEPOT, self.source), phase='refus', code=e.code, detail=e.detail, **e.nombres))
+        wiki = self.lire_wiki()
+        self.poser('wiki', True, **wiki)
+        self.poser('maj', True, **dict(maj.regarder(DEPOT, self.source), phase='faite', neufs=len({s['id'] for s in wiki['sujets']} - avant), **r))
+        if r['outils']:                                        # ce programme-ci est l'ancien : il s'en va, sinon le raccourci rouvrirait sa fenêtre à la place du nouveau
+            self.fini.wait(3)                                  # le temps que la page lise la nouvelle
+            self.arreter()
+
+    def installee(self):
+        """Le dossier d'une édition déjà là : celle qui est voulue, sinon la première."""
+        for nom in sorted(os.listdir(self.editions)) if os.path.isdir(self.editions) else []:
+            f = os.path.join(self.editions, nom, 'racine.txt')
+            if os.path.isfile(f) and (not self.empreinte or edition.P.empreinte_fichier(f)[:32] == self.empreinte.lower()):
+                return os.path.dirname(f)
+
+    def preparer(self, recharger=False):
+        """Du disque à l'écran : chercher l'édition, la charger s'il le faut, tout comparer, puis ouvrir le ciel. Un seul de ces travaux à la fois."""
+        with self.cond:
+            if self.travail and self.travail.is_alive() and self.travail is not threading.current_thread():
+                return
+            self.travail = threading.current_thread()
+        self.pause.clear()
+        self.rendre_les_fichiers()
+        d = self.installee()
+        if (recharger or not d) and not self.origine:
+            return self.poser('cosmos', True, phase='absent')
+        t0, dernier, debut = time.monotonic(), [0.0], {}       # debut : les derniers nombres, et ce qui était déjà là au premier (« la »), qui ne compte pas dans le débit
+
+        def dire(**k):
+            debut.update(k)
+            if time.monotonic() - dernier[0] > 0.15 or k.get('total') is not None:
+                dernier[0], s = time.monotonic(), time.monotonic() - t0
+                self.poser('cosmos', **k, debit=int((debut['fait'] - debut.setdefault('la', debut['fait'])) / s) if s > 1 else None)
+        try:
+            if recharger or not d:
+                self.poser('cosmos', True, phase='chargement', fait=0, total=0)
+                d = edition.charger(self.origine, self.editions, dire, self.pause, self.empreinte)
+            self.poser('cosmos', True, phase='controle', fait=0, total=0)
+            t0 = time.monotonic()
+            debut.clear()
+            edition.suivre_origine(d, self.origine)
+            r = edition.controler(d, self.empreinte, dire, self.pause)
+            self.poser('cosmos', True, phase='ouverture')
+            absents = [x for x in edition.P.LOTS if x not in r.lots]
+            dit = {'nom': r.nom, 'empreinte': r.empreinte, 'publications': r.tables['publications'].nombre if 'publications' in r.tables else 0, 'manquent': absents, 'verifie': self.empreinte is not None}
+            try:
+                self.ciel = ciel.Ciel(edition.Lecteur(d, r, self.pause), self.monde)
+                dit['ciel'] = True
+            except edition.Refus as e:
+                if e.code != 'ciel_absent':
+                    raise
+                self.ciel, dit['ciel'] = None, False
+            self.poser('cosmos', True, phase='pret', **dit)
+        except edition.Refus as e:
+            if e.code == 'arret':
+                return self.poser('cosmos', True, phase='pause')
+            self.poser('cosmos', True, phase='refus', code=e.code, detail=e.detail, abime=bool(self.origine) and e.code in ('empreinte', 'incomplete', 'illisible', 'trop_grande', 'deja'), **e.nombres)
+
+    def rendre_les_fichiers(self):
+        c, self.ciel = self.ciel, None
+        if c:
+            c.lecteur.fermer()
+
+    def reparer(self):
+        """L'édition du disque est abîmée : ce qui est faux est mis de côté (jamais effacé), puis redemandé. La racine d'abord, s'il le faut : les fichiers se jugent ensuite d'après la bonne."""
+        s = self.etat['cosmos']
+        autre = os.path.join(self.editions, s['nom']) if s.get('code') == 'deja' and s.get('nom') else None      # sa racine n'est pas celle qu'on attend : fausse, ou d'une autre édition du même nom
+        self.rendre_les_fichiers()
+        for _ in range(2):
+            d = autre or self.installee()
+            faux = edition.ecarter(d, self.empreinte, bool(autre)) if d and self.origine else []
+            self.preparer(recharger=True)
+            if 'racine.txt' not in faux or self.etat['cosmos'].get('code') != 'empreinte':
+                return
+            autre = None
+
+    def dehors(self, adresse):
+        """Un lien vers le web s'ouvre dans le navigateur habituel de la personne : notre fenêtre a éteint ce qui prévient des faux sites (DISCRET), et ces liens viennent d'inconnus.
+        La page a déjà jugé celui-ci (« adresseMontree », espace.js) : ici, jamais plus large."""
+        a = quote(adresse, safe="%:/?#[]@!$&'()*+,;=") if isinstance(adresse, str) else ''
+        m = DEHORS.fullmatch(a)
+        if not m or not droits._DU_WEB.fullmatch(m[1].lower()) or not webbrowser.open(a):
+            raise ValueError('adresse refusée')
+
+    # ------------------------------------------------------------ ce que la page peut demander
+    def agir(self, action, o):
+        if action == 'reessayer':
+            self.lancer(self.preparer)
+        elif action == 'reparer':
+            self.lancer(self.reparer)
+        elif action == 'pause':
+            self.pause.set()
+        elif action == 'agent':
+            self.lancer(self.regarder_agents, 60)
+        elif action == 'essayer':
+            self.lancer(self.essayer)
+        elif action == 'averti':                               # l'avertissement, lu et accepté pour cet agent-là, pas pour les autres
+            if o.get('agent') != self.etat['agent'].get('cle') or not o.get('agent'):
+                raise ValueError('un autre agent')
+            self.regler('averti', sorted({*self.reglages['averti'], o['agent']}))
+        elif action == 'github':
+            self.lancer(self.regarder_github)
+        elif action == 'rouvrir':
+            if o.get('site') not in [x['site'] for x in self.etat['sites']['liste']]:
+                raise ValueError('ce site n\'est pas dans la liste')
+            self.lancer(self.rouvrir, o['site'])
+        elif action == 'maj':
+            with self.cond:                                    # le même fil que les sessions : l'un ou l'autre, jamais les deux
+                if self.fil and self.fil.is_alive() or self.essaye or self.etat['envoi']['phase'] in ('prepare', 'envoie') or self.etat['maj']['phase'] not in ('prete', 'refus', 'faite'):
+                    raise ValueError('pas maintenant')
+                self.fil = threading.Thread(target=self._proteger, args=(self.mettre_a_jour,), daemon=True)
+                self.poser('maj', phase='cours')
+                self.fil.start()
+        elif action == 'regler':
+            self.regler(o.get('cle'), o.get('valeur'))
+        elif action == 'partir':
+            self.partir(o)
+        elif action == 'arreter':
+            self.stop_essai.set()
+            if self.fil and self.fil.is_alive() and self.etat['maj']['phase'] != 'cours':      # même pendant la préparation : l'agent n'est alors pas ouvert du tout
+                self.stop.set()
+                self.poser('session', phase='arrete')
+                if self.session:
+                    self.session.arreter()
+        elif action == 'ranger':
+            if self.etat['session']['phase'] in ('finie', 'refus'):
+                self.poser('session', True, phase='aucune')
+                self.poser('envoi', True, phase='aucun')
+        elif action == 'preparer_envoi':
+            if self.etat['maj']['phase'] == 'cours':
+                raise ValueError('une mise à jour est en cours')
+            self.lancer(self.preparer_envoi)
+        elif action == 'site':                                 # sans « gh » : le formulaire s'ouvre dans le navigateur de la personne, où elle est déjà connectée ; elle colle le texte
+            c = self.colis.get(o.get('colis'))
+            if c and self.reglages['depot']:
+                webbrowser.open('https://github.com/%s/issues/new?title=%s' % (self.reglages['depot'], quote(c['titre'])))
+        elif action == 'dehors':
+            self.dehors(o.get('adresse'))
+        elif action == 'envoyer':
+            self.lancer(self.envoyer, o.get('colis'))
+        elif action == 'quitter':
+            self.arreter()
+        else:
+            raise ValueError('action inconnue')
+
+    # ------------------------------------------------------------ donner
+    def partir(self, o):
+        """Vérifie la demande, puis ouvre la session dans son fil. Tout ce qui coûte exige l'accord donné à l'écran, redemandé à chaque fois si c'est de l'argent."""
+        sujets, don = o.get('sujets') or [], o.get('don') or {}
+        with self.cond:                                        # d'un seul coup : un fil relit peut-être l'agent, et la session part avec celui qu'on vérifie ici
+            a, choisi, voulu = self.etat['agent'], self.choisi, self.genre_du_don()
+        connus = {s['id'] for s in self.etat['wiki']['sujets']}
+        v, genre = don.get('valeur'), don.get('genre')
+        if o.get('travail') not in ('chercher', 'resoudre') or not isinstance(sujets, list) or not set(sujets) <= connus or voulu is None or genre != voulu \
+                or isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 < v <= {'part': 100, 'dollars': 1000, 'jetons': 1e9, 'minutes': 1440}.get(genre, 0):
+            raise ValueError('demande de session illisible')
+        if a.get('famille') == 'local' and (o['travail'] != 'chercher' or not a['essai'].get('sait')):
+            raise ValueError('ce modèle n\'a pas réussi son examen')
+        if o['travail'] == 'resoudre' and not self.etat['preuves']:
+            raise ValueError('cet ordinateur ne fait pas de preuve (processeur.py)')
+        argent = a.get('argent', 'peut_etre')
+        if a['cle'] not in self.reglages['averti'] or argent != 'non' and o.get('accord') != {'agent': a['cle'], 'argent': argent, 'genre': genre, 'valeur': v}:
+            raise ValueError('il manque un accord')            # un oui vaut pour cet agent, cette façon de payer et cette somme ; tout changement en demande un autre
+        with self.cond:
+            if self.fil and self.fil.is_alive():
+                return
+            self.stop.clear()
+            self.fil = threading.Thread(target=self._proteger, args=(self.donner, o['travail'], sujets, genre, float(v), argent, a, choisi), daemon=True)
+            self.poser('envoi', True, phase='aucun')
+            self.poser('session', True, phase='prepare', travail=o['travail'], genre=genre, valeur=v)
+            self.fil.start()                                   # avant de rendre le verrou : sinon une seconde demande, au même instant, ouvrirait une seconde session
+
+    def genre_du_don(self):
+        """Ce que la jauge règle, d'après l'agent choisi. La page montre la même chose ; c'est ici que ça se décide."""
+        a, l = self.etat['agent'], self.etat['limites']
+        if a['phase'] != 'trouve' or a.get('connecte') is False or l['phase'] == 'lecture':
+            return None
+        if a['mode'] == 'temps':
+            return 'minutes'
+        if a['mode'] == 'cle':
+            return 'dollars' if a['cle'] == 'claude' else 'jetons'
+        return 'part' if l.get('fenetres') else 'jetons'
+
+    def donner(self, travail, sujets, genre, valeur, argent, a, choisi):
+        """a, choisi : l'agent tel qu'il était quand la personne a dit oui, à l'écran et ici."""
+        agent, cle, eq = dict(choisi, offre=a.get('offre')), self.reglages['payer'] == 'cle', self.etat['equivalences']
+        if not self.etat['preuves']:
+            agent['metiers'] = tuple(m for m in agent.get('metiers') or session.MINUTES if m not in session.CALCULENT)
+        fenetre = pris = par_point = None
+        if agent['cle'] == 'local' and locaux.empreinte(a['modele']) != a['empreinte']:      # même nom, autre modèle : son examen ne vaut plus
+            self.lancer(self.regarder_agents)
+            raise edition.Refus('modele', '')
+        if a['famille'] == 'officiel':                         # relu juste avant : la personne a pu travailler, ou changer de façon de payer, entre-temps
+            l = self.lire_limites(agent, 0 if genre == 'part' else 900)
+            if RANG[self.argent('officiel', l)] > RANG[argent] or l['connecte'] is False:
+                self.lancer(self.regarder_agents)
+                raise edition.Refus('argent' if l['connecte'] is not False else 'deconnecte', '')
+        if genre == 'part':
+            f = next((x for g in ('semaine', 'cinq_heures', 'modele') for x in l['fenetres'] if x['genre'] == g), None)
+            if not f:
+                raise edition.Refus('limites', 'le pourcentage n\'est plus lisible')
+            fenetre, pris = f['genre'], f['pris']
+            valeur = min(valeur, 100 - pris)
+            par_point = self.par_point(agent, fenetre)
+            if valeur <= 0:
+                raise edition.Refus('plein', '')
+        s = self.session = session.Session(DEPOT, self.a_moi, agent, session.Don(genre, valeur, eq['compter'], fenetre, pris, par_point), travail, sujets,
+                                           lambda **k: self.poser('session', **k), eq, argent != 'non', cle, self.deja | (self.lues if agent['cle'] == 'local' else set()), self.couts.get('secondes' if genre == 'minutes' else 'jetons'), self.plus,
+                                           minutes={'controle': min(480, max(60, 2 * a['essai']['minutes']))} if agent['cle'] == 'local' else None,
+                                           relire=lambda: {f['genre']: f['pris'] for f in self.lire_limites(agent)['fenetres']})
+        if self.fini.is_set() or self.stop.is_set():
+            s.arreter('fermee' if self.fini.is_set() else 'personne')
+        try:
+            r = s.faire()
+        finally:
+            self.session = None
+        session.noter(self.a_moi, r)
+        with self.cond:
+            self.etat['don'], self.etat['wiki'] = self.lire_recus(), self.lire_wiki()
+        self.poser('session', phase='finie', **{k: r[k] for k in ('raison', 'secondes', 'jetons', 'dollars', 'points', 'taches', 'deposes', 'journal')}, panne=edition.sans_chemin((r['pannes'] or [''])[-1]) or None)
+        self.lancer(self.regarder_agents, 0)
+        self.lancer(self.regarder_sites)
+
+    def par_point(self, agent, fenetre):
+        """Jetons comptés pour un point, d'après les sessions de cette machine, ou None. La personne a changé d'offre : les rapports publiés font le pont."""
+        c = self.etat['don']['calage'].get(agent['cle'])
+        if not c or c['fenetre'] != fenetre:
+            return None
+        r = self.etat['equivalences'].get('offres', {}).get(agent['cle'], {})
+        return c['par_point'] if c['offre'] == agent['offre'] else c['par_point'] * r[agent['offre']] / r[c['offre']] if agent['offre'] in r and c['offre'] in r else None
+
+    def preparer_envoi(self):
+        self.poser('envoi', True, phase='prepare')
+        try:
+            colis, restent = envoi.preparer(DEPOT)
+        except envoi.Envoi as e:
+            return self.poser('envoi', True, phase='refus', code=('zip' if self.etat['maj']['phase'] == 'zip' or not os.path.exists(os.path.join(DEPOT, '.git')) else 'reseau' if agents.places('git') else 'sans_git') if re.search('clone git|git clone|ne répond pas', str(e)) else 'inconnue', detail=edition.sans_chemin(str(e))[:400])
+        if not self.etat['preuves']:                           # même un calcul fait à côté du lanceur : personne ne pourrait savoir s'il se rejoue
+            calculs = [c for c in colis if CALCUL.search(c['titre'])]
+            colis = [c for c in colis if c not in calculs]
+            restent = restent + [{'id': c['titre'].rsplit(', ', 1)[-1], 'pourquoi': 'un calcul fait ici ne se rejoue peut-être pas ailleurs. Il faut un processeur Intel ou AMD, sous Windows ou Linux.'} for c in calculs]
+        self.colis = {c['nom']: c for c in colis}
+        self.poser('envoi', True, phase='pret', colis=[dict(c, adresse=None) for c in colis], restent=restent)
+
+    def envoyer(self, nom):
+        """Un colis, un clic. Le ticket est public dès sa création : la page l'a dit avant."""
+        with self.cond:
+            c = self.colis.get(nom)
+            if not c or not self.reglages['depot'] or self.etat['github']['phase'] != 'relie' or self.etat['envoi']['phase'] != 'pret':
+                return
+            self.poser('envoi', phase='envoie')
+        faute, adresse = None, None
+        try:
+            adresse = envoi.deposer(c, self.reglages['depot'], self.vide)
+            self.colis.pop(nom)
+        except envoi.Envoi as e:
+            faute = edition.sans_chemin(str(e))[:300]
+        self.poser('envoi', phase='pret', faute=faute, colis=[dict(x, adresse=adresse) if x['nom'] == nom else x for x in self.etat['envoi']['colis']])
+
+    def billet(self):
+        """De quoi ouvrir une fenêtre : sert une fois, pendant deux minutes."""
+        b = secrets.token_urlsafe(24)
+        self.billets[b] = time.monotonic() + 120
+        return b
+
+    def entrer(self, b):
+        bon = isinstance(b, str) and self.billets.pop(b, 0) > time.monotonic()
+        self.entre = self.entre or bon
+        return self.jeton if bon else None
+
+    def arreter(self):
+        self.pause.set()
+        self.stop_essai.set()
+        self.fini.set()
+        if self.session:
+            self.session.arreter('fermee')
+        with self.cond:
+            self.cond.notify_all()
+
+
+def autre_compte(port, ici, lieux=('/proc/net/tcp', '/proc/net/tcp6')):
+    """Linux : cette liaison (port de l'appelant, port d'ici) vient-elle d'un autre compte de la machine ? Le billet est dans la ligne de commande du navigateur, que tous les comptes
+    peuvent lire. Le système ne le dit pas, ou c'est root (qui peut déjà tout, et par qui passe le navigateur de Windows quand le lanceur tourne dans WSL) : non."""
+    for f in lieux if hasattr(os, 'getuid') else ():
+        try:
+            with open(f, encoding='ascii') as x:
+                for m in (l.split() for l in x):
+                    if len(m) > 7 and m[1].endswith(':%04X' % port) and m[2].endswith(':%04X' % ici) and m[7].isdigit():
+                        return int(m[7]) not in (0, os.getuid())
+        except (OSError, ValueError):
+            pass
+    return False
+
+
+class Reponse(BaseHTTPRequestHandler):
+    protocol_version, server_version, sys_version, timeout = 'HTTP/1.1', 'cosmos', '', 60
+
+    def log_message(self, *a):
+        pass
+
+    # ------------------------------------------------------------ répondre
+    def rendre(self, code, corps=b'', type_='application/json; charset=utf-8', carte=False, **entetes):
+        self.send_response(code)
+        for k, v in ENTETES.items():                           # la page de la carte pose des styles dans ses éléments : permis pour elle seule
+            self.send_header(k, v % (" 'unsafe-inline'" if carte else '') if '%s' in v else v)
+        for k, v in entetes.items():
+            self.send_header(k.replace('_', '-'), v)
+        self.send_header('Content-Type', type_)
+        self.send_header('Content-Length', str(len(corps)))
+        if self.close_connection:
+            self.send_header('Connection', 'close')
+        self.end_headers()
+        if self.command != 'HEAD':
+            self.wfile.write(corps)
+
+    def refuser(self, code):
+        self.close_connection = True                           # le corps, s'il y en a un, n'a pas été lu
+        n = self.headers.get('Content-Length', '')
+        if re.fullmatch('[0-9]{1,15}', n, re.ASCII):
+            self.rfile.read(min(int(n), 1 << 20))              # sinon Windows coupe parfois avant que la réponse arrive
+        self.rendre(code, b'{"erreur":%d}' % code)
+
+    def corps(self, au_plus):
+        n = self.headers.get_all('Content-Length') or []
+        if self.headers.get('Transfer-Encoding') or len(n) != 1 or not re.fullmatch('[0-9]{1,8}', n[0], re.ASCII) or int(n[0]) > au_plus:
+            return None
+        return self.rfile.read(int(n[0]))
+
+    def de_chez_nous(self):
+        """Vrai si la demande vise cette adresse exacte et ne vient pas d'une autre page (contre les pages ouvertes à côté, et contre un nom de site qui viserait 127.0.0.1)."""
+        hote = '127.0.0.1:%d' % self.server.server_address[1]
+        return (self.headers.get_all('Host') == [hote] and self.headers.get('Origin') in (None, 'http://' + hote)
+                and self.headers.get('Sec-Fetch-Site') in (None, 'same-origin', 'none'))
+
+    def adresse(self):
+        try:
+            return urlsplit(self.path)
+        except ValueError:
+            return None
+
+    def do_HEAD(self):
+        self.do_GET()
+
+    def do_GET(self):
+        L = self.server.lanceur
+        if not self.de_chez_nous():
+            return self.refuser(403)
+        L.vu = time.monotonic()
+        u = self.adresse()
+        if u is None:
+            return self.refuser(400)
+        chemin = u.path[1:]
+        if chemin in PAGE:
+            return self.fichier(os.path.join(ICI, 'page', PAGE[chemin]))
+        if chemin.startswith('carte/'):
+            return self.carte(L, chemin)
+        if chemin.startswith('api/'):
+            if not self.jeton_juste(L):
+                return self.refuser(401)
+            if chemin == 'api/etat':
+                vu = parse_qs(u.query).get('vu', ['0'])[0]
+                L.pages += 1
+                try:
+                    return self.rendre(200, L.attendre(int(vu) if re.fullmatch('[0-9]{1,15}', vu, re.ASCII) else 0))
+                finally:
+                    L.pages, L.vu = L.pages - 1, time.monotonic()
+            if chemin == 'api/ciel':
+                return self.rendre(200, json.dumps(L.ciel.vignette if L.ciel else []).encode())
+        self.refuser(404)
+
+    def jeton_juste(self, L):
+        return hmac.compare_digest((self.headers.get('X-Cosmos-Jeton') or '').encode('utf-8', 'replace'), L.jeton.encode())
+
+    def do_POST(self):
+        L = self.server.lanceur
+        if not self.de_chez_nous():
+            return self.refuser(403)
+        L.vu = time.monotonic()
+        u = self.adresse()
+        if u is None:
+            return self.refuser(400)
+        chemin = u.path[1:]
+        if chemin.startswith('carte/'):
+            return self.carte(L, chemin)
+        if chemin == 'api/rouvrir':                            # un second lancement, sur la même machine, qui a lu la clé dans notre dossier
+            if not hmac.compare_digest((self.headers.get('X-Cosmos-Cle') or '').encode('utf-8', 'replace'), preuve(L.cle_ici, 'ouvre').encode()):
+                return self.refuser(401)
+            self.rendre(200, json.dumps({'preuve': preuve(L.cle_ici, 'ouvert')}).encode())
+            return self.server.ouvrir()
+        if chemin not in ('api/entrer', 'api/agir') or self.headers.get_content_type() != 'application/json':
+            return self.refuser(404)
+        if chemin == 'api/agir' and not self.jeton_juste(L):
+            return self.refuser(401)
+        if chemin == 'api/entrer' and autre_compte(self.client_address[1], self.server.server_address[1]):
+            return self.refuser(403)                           # avant de regarder le billet : il reste bon pour la personne
+        corps = self.corps(CORPS_MAX)
+        if corps is None:
+            return self.refuser(413)
+        try:
+            o = json.loads(corps.decode('utf-8'))
+            if not isinstance(o, dict):
+                raise ValueError
+            if chemin == 'api/entrer':
+                j = L.entrer(o.get('billet'))
+                return self.rendre(200 if j else 401, json.dumps({'jeton': j}).encode())
+            if o.get('action') == 'regler' and not L._permis(o.get('cle'), o.get('valeur')):
+                return self.rendre(200, b'{"refuse":true}')    # une faute de frappe de la personne : la page le lui dit
+            if o.get('action') == 'quitter':                   # répondre d'abord : le programme s'arrête aussitôt, et la réponse restait parfois en route
+                try:
+                    return self.rendre(200, b'{}')
+                finally:                                       # la page est déjà partie : on ferme quand même
+                    L.agir('quitter', o)
+            L.agir(o.get('action'), o)
+            self.rendre(200, b'{}')
+        except (ValueError, RecursionError, TypeError, LookupError, AttributeError):
+            self.rendre(400, b'{"erreur":400}')
+
+    def fichier(self, chemin, carte=False):
+        try:
+            with open(chemin, 'rb') as f:
+                corps = f.read()
+        except OSError:
+            return self.refuser(404)
+        self.rendre(200, corps, TYPES[os.path.splitext(chemin)[1]], carte)
+
+    # ------------------------------------------------------------ la carte : la page du dépôt, inchangée, nourrie par l'édition
+    def carte(self, L, chemin):
+        _, cle, *reste = chemin.split('/', 2)
+        if not hmac.compare_digest(unquote(cle).encode('utf-8', 'replace'), L.cle_carte.encode()) or not reste:
+            return self.refuser(404)
+        nom, ecrit = reste[0], self.command == 'POST'
+        if nom == 'moteur' and ecrit:                          # la page sait dire que la recherche par le sens est éteinte
+            return self.rendre(200, b'{"erreur":"moteur absent","eteint":true}') if self.corps(256 << 10) is not None else self.refuser(413)
+        if nom == 'dehors' and ecrit:
+            corps = self.corps(8192)
+            if corps is None:
+                return self.refuser(413)
+            try:
+                L.dehors(corps.decode('utf-8'))
+            except ValueError:
+                return self.rendre(400, b'{"erreur":400}')
+            return self.rendre(200)
+        if nom.startswith('tuiles/'):
+            return self.tuile(L, nom[7:])
+        if ecrit:
+            return self.refuser(404)
+        if nom in CARTE:
+            return self.fichier(os.path.join(COSMOS, CARTE[nom]), True)
+        if nom.startswith('wiki/') and WIKI.fullmatch(nom[5:]):
+            racine = os.path.realpath(os.path.join(DEPOT, 'wiki'))
+            cible = os.path.realpath(os.path.join(racine, *nom[5:].split('/')))
+            if cible.startswith(racine + os.sep):
+                return self.fichier(cible, True)
+        self.refuser(404)
+
+    def tuile(self, L, nom):
+        c = L.ciel
+        fichiers = c.fichiers if c else ciel.ciel_vide(L.monde)
+        titres = c and nom == 'oa/textes.bin'
+        if nom not in fichiers and not titres:
+            return self.refuser(404)
+        total = c.n * ciel.FENTE if titres else len(fichiers[nom])
+        lire = (lambda a, b: b''.join(c.texte(k) for k in range(a // ciel.FENTE, -(-b // ciel.FENTE)))[a % ciel.FENTE:][:b - a]) if titres else lambda a, b: fichiers[nom][a:b]
+        type_ = TYPES[os.path.splitext(nom)[1]]
+        try:
+            if self.command == 'POST':                         # lecture groupée : « début-fin,début-fin… », bout à bout
+                corps = self.corps(PLAGES_MAX)
+                if corps is None:
+                    return self.refuser(413)
+                if titres or not re.fullmatch(rb'[0-9]{1,12}-[0-9]{1,12}(?:,[0-9]{1,12}-[0-9]{1,12})*', corps):
+                    return self.rendre(400)
+                plages = [tuple(map(int, x.split(b'-'))) for x in corps.split(b',')]
+                if any(not a <= b <= total for a, b in plages) or sum(b - a for a, b in plages) > REPONSE_MAX:
+                    return self.rendre(400)
+                return self.rendre(200, b''.join(lire(a, b) for a, b in plages), type_, True)
+            m = re.fullmatch(r'bytes=([0-9]{1,12})-([0-9]{1,12})?', self.headers.get('Range') or '', re.ASCII)
+            if not m:
+                return self.rendre(404) if titres else self.rendre(200, lire(0, total), type_, True)     # les titres ne se lisent que par morceaux
+            a, b = int(m[1]), min(total, int(m[2]) + 1 if m[2] else total)
+            if not a < b or titres and b - a > 64 * ciel.FENTE:
+                return self.rendre(416, Content_Range='bytes */%d' % total)
+            self.rendre(206, lire(a, b), type_, True, Content_Range='bytes %d-%d/%d' % (a, b - 1, total))
+        except edition.Refus as e:
+            if e.code in PASSAGER:                             # le titre d'un point se lit de loin : la page dit « texte indisponible », et le suivant se lira peut-être
+                return self.rendre(503)
+            # un bloc faux, découvert à la lecture : rien n'est montré, et l'accueil le dit, si cette édition est toujours celle qui est ouverte
+            if L.ciel is c:
+                L.poser('cosmos', True, phase='refus', code=e.code, detail=e.detail, abime=bool(L.origine))
+            self.rendre(500)
+
+
+# ================================================================ la fenêtre
+# Le navigateur parle à son éditeur de lui-même (mises à jour, compte, suggestions). Tout ce qui se coupe par une option est coupé ; en une minute, il reste trois
+# adresses de Google (accounts, www, gstatic) avec Chrome, et trois de Microsoft (edge.microsoft.com, www.bing.com, edge-consumer-static) avec Edge : rien du cosmos n'y part.
+DISCRET = ('--no-first-run', '--no-default-browser-check', '--disable-background-mode', '--disable-sync', '--disable-background-networking', '--disable-component-update', '--disable-domain-reliability',
+           '--disable-client-side-phishing-detection', '--disable-breakpad', '--no-pings', '--disable-extensions', '--disable-default-apps', '--allow-browser-signin=false',
+           '--disable-features=OptimizationHints,OptimizationGuideModelDownloading,MediaRouter,Translate,AutofillServerCommunication,CertificateTransparencyComponentUpdater,NetworkTimeServiceQuerying,msSmartScreenProtection,msEdgeShoppingAssistant')
+
+
+def navigateur():
+    """Un navigateur qui sait ouvrir une fenêtre sans barre d'adresse (Edge, Chrome, Chromium), ou None."""
+    e = os.environ.get
+    if sys.platform == 'win32':
+        lieux = [os.path.join(d, f) for f in (r'Microsoft\Edge\Application\msedge.exe', r'Google\Chrome\Application\chrome.exe')
+                 for d in (e('PROGRAMFILES(X86)'), e('PROGRAMFILES'), e('LOCALAPPDATA')) if d]
+    elif sys.platform == 'darwin':
+        lieux = [d + '/Applications/%s.app/Contents/MacOS/%s' % (n, n) for n in ('Google Chrome', 'Microsoft Edge', 'Chromium', 'Brave Browser') for d in ('', e('HOME') or '')]
+    else:
+        lieux = [x for n in ('google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'microsoft-edge', 'brave-browser') for x in agents.places(n)]
+    return next((x for x in lieux if x and os.path.isfile(x)), None)
+
+
+class Serveur(ThreadingHTTPServer):
+    daemon_threads, allow_reuse_address = True, False
+
+    def __init__(self, lanceur, fenetre=True):
+        super().__init__(('127.0.0.1', 0), Reponse)
+        self.lanceur, self.fenetre, self.programme = lanceur, fenetre, None
+
+    def handle_error(self, demande, adresse):                  # une page fermée au milieu d'une réponse n'est pas une panne
+        if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
+            super().handle_error(demande, adresse)
+
+    def adresse(self):
+        return 'http://127.0.0.1:%d/?billet=%s' % (self.server_address[1], self.lanceur.billet())
+
+    def ouvrir(self):
+        if not self.fenetre:
+            return print(self.adresse(), flush=True)
+        n = navigateur()
+        if n:
+            try:                                               # un profil à part : ni les extensions ni les sites de la personne ne voient cette fenêtre
+                p = subprocess.Popen([n, '--app=' + self.adresse(), '--user-data-dir=' + os.path.join(self.lanceur.a_moi, 'fenetre'), *DISCRET, '--window-size=940,860'],
+                                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                if not self.programme or self.programme.poll() is not None:      # celui d'avant est fini : c'est la nouvelle fenêtre qu'on surveille
+                    self.programme = p
+                return
+            except OSError:
+                pass
+        self.ailleurs()
+
+    def ailleurs(self):
+        """Le navigateur ordinaire de la personne ; s'il n'y en a pas, l'adresse, dans le terminal."""
+        a = self.adresse()
+        if not webbrowser.open(a):
+            print('Aucun navigateur ne s\'est ouvert. Ouvre cette adresse dans le tien : ' + a, flush=True)
+
+    def veiller(self):
+        """Rend la main quand il n'y a plus de fenêtre : le navigateur s'est fermé, ou plus rien n'a été demandé depuis longtemps."""
+        while not self.lanceur.fini.wait(0.5):
+            L, silence = self.lanceur, time.monotonic() - self.lanceur.vu
+            if self.programme and self.programme.poll() is not None and not L.pages and silence > 5:
+                if L.entre:
+                    return
+                self.programme = None                          # éteint sans avoir ouvert la page : pas d'écran, ou un navigateur qui refuse de partir
+                self.ailleurs()
+            if not self.programme and self.fenetre and not L.pages and silence > 1800:
+                return
+
+
+def preuve(cle, mot):
+    return hmac.new(str(cle).encode('utf-8', 'replace'), mot.encode(), 'sha256').hexdigest()
+
+
+def deja_ouvert(f):
+    """Un lanceur tourne déjà : il rouvre sa fenêtre, et celui-ci s'en va. Il doit prouver que c'est lui : après un arrêt brutal, un autre programme a pu prendre son port."""
+    o = lire_json(f, {})
+    try:
+        c = http.client.HTTPConnection('127.0.0.1', int(o['port']), timeout=3)
+        c.request('POST', '/api/rouvrir', headers={'X-Cosmos-Cle': preuve(o['cle'], 'ouvre')})
+        r = c.getresponse()
+        return r.status == 200 and hmac.compare_digest(str(json.loads(r.read(1000))['preuve']).encode('utf-8', 'replace'), preuve(o['cle'], 'ouvert').encode())
+    except (OSError, http.client.HTTPException, KeyError, ValueError, TypeError, RecursionError):
+        return False
+
+
+def une_seule_fin():
+    """Ctrl-C, terminal fermé, ordinateur qui s'éteint : la même fin, l'agent s'arrête et le reçu s'écrit. Rend de quoi remettre les choses en place. Ce que la personne a choisi
+    d'ignorer (« nohup », cosmos.sh) le reste."""
+    connus = (signal.SIG_DFL, signal.default_int_handler)
+    avant = {s: signal.getsignal(s) for s in (getattr(signal, n, None) for n in ('SIGINT', 'SIGTERM', 'SIGHUP')) if s and signal.getsignal(s) in connus}
+
+    def partir(*_):
+        taire(avant)
+        raise KeyboardInterrupt
+    for s in avant:
+        signal.signal(s, partir)
+    return avant
+
+
+def taire(signes):
+    """Une fois suffit : l'arrêt commencé va au bout, il est borné."""
+    for s in signes:
+        signal.signal(s, signal.SIG_IGN)
+
+
+def principal(argv):
+    p = argparse.ArgumentParser(description='Le lanceur du cosmos')
+    p.add_argument('--edition')
+    p.add_argument('--empreinte')
+    p.add_argument('--donnees', default=os.path.join(DEPOT, 'brut', '_cosmos'))
+    p.add_argument('--sans-fenetre', action='store_true')
+    a = p.parse_args(argv)
+    if a.empreinte is not None and not UNE_EMPREINTE.fullmatch(a.empreinte):      # vide aussi : une variable oubliée ne veut pas dire « sans »
+        p.error('une empreinte a 32 signes, de 0 à 9 et de a à f')
+    if '://' in (a.edition or '') and not a.empreinte:
+        p.error('une édition en ligne se donne avec son empreinte : --empreinte')
+    try:
+        L = Lanceur(a.donnees, a.edition, a.empreinte)
+    except OSError as e:
+        if isinstance(e, FileNotFoundError) and str(e.filename).startswith(COSMOS):
+            sys.exit('Il manque un fichier du cosmos : %s. Reprendre le dossier entier.' % os.path.relpath(e.filename, DEPOT))
+        sys.exit('Impossible d\'écrire dans %s (%s). %s, puis recommence.' % (a.donnees, e.strerror, 'Déplace le dossier du cosmos dans tes Documents' if a.donnees == p.get_default('donnees') else 'Donne un autre dossier avec --donnees'))
+    edition.P.note = lambda *a: None                           # portable.py raconte chaque fichier en console ; ici, c'est l'écran qui parle
+    f = os.path.join(L.a_moi, 'ouvert.json')
+    if deja_ouvert(f):
+        return
+    s = Serveur(L, not a.sans_fenetre)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    avant = une_seule_fin()
+    try:
+        try:
+            fd, neuf = tempfile.mkstemp(dir=L.a_moi)           # lisible par la personne seule
+            with os.fdopen(fd, 'w') as x:
+                json.dump({'port': s.server_address[1], 'cle': L.cle_ici}, x)
+            os.replace(neuf, f)
+            L.demarrer()
+            s.ouvrir()
+            if s.fenetre and os.name == 'posix' and sys.stdout and sys.stdout.isatty():
+                print('Pour arrêter : ferme la fenêtre du lanceur, ou Ctrl-C ici. Fermer ce terminal ne l\'arrête pas.', flush=True)
+            s.veiller()
+        finally:
+            taire(avant)
+    except KeyboardInterrupt:                                  # à n'importe quel moment, même pendant que l'adresse s'affiche
+        pass
+    L.arreter()
+    if L.travail:
+        L.travail.join(5)                                      # un chargement s'arrête tout de suite, et reprendra où il en était
+    if L.fil:
+        L.fil.join(30)                                         # l'agent rend son compte final, puis le reçu s'écrit
+    if lire_json(f, {}).get('cle') == L.cle_ici:
+        os.remove(f)
+    s.shutdown()
+    for signe, faire in avant.items():
+        signal.signal(signe, faire)
+
+
+if __name__ == '__main__':
+    try:
+        principal(sys.argv[1:])
+    except KeyboardInterrupt:                                  # avant même l'ouverture : rien à ranger
+        sys.exit(130)
+    except (Exception, SystemExit) as e:
+        if getattr(e, 'code', 1):
+            crier(edition.sans_chemin(str(e) or type(e).__name__))
+        raise
+    if sys.stdout:
+        sys.stdout.flush()
+    os._exit(0)                                                # une demande restée en l'air vers un site lent ne retient pas le programme

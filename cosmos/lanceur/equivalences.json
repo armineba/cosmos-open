@@ -1,0 +1,17 @@
+{
+  "lire": "Comment compter les jetons, et les rapports publiés entre les offres. Aucun éditeur ne publie de quota en jetons : combien de jetons fait un pour cent, le lanceur le mesure sur chaque ordinateur, session après session, et le garde là.",
+  "fait_le": "2026-12-23",
+  "compter": {"neuf": 1, "relu": 0.05, "mis_en_memoire": 2, "ecrit_par_l_agent": 5},
+  "compter_dit": "À peu près les rapports des prix publics : un jeton relu coûte bien moins qu'un jeton neuf, un jeton écrit bien plus.",
+  "dollars_par_million": 5,
+  "dollars_dit": "Un ordre de grandeur, pour suivre une session payée à l'usage avant le compte exact de l'outil. Le plafond, lui, est tenu en dollars par l'outil.",
+  "offres": {
+    "claude": {"pro": 1, "max": 5, "ultra": 10}
+  },
+  "sources": [
+    "https://support.claude.com/en/articles/11049741-what-is-the-max-plan",
+    "https://support.claude.com/en/articles/17728952-what-is-the-ultra-plan",
+    "https://platform.claude.com/docs/en/about-claude/pricing",
+    "https://learn.chatgpt.com/docs/pricing"
+  ]
+}

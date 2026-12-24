@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Cosmos</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="lanceur.css">
+<script src="mots.js" defer></script>
+<script src="pixels.js" defer></script>
+<script src="lanceur.js" defer></script>
+</head>
+<body>
+<main>
+  <header id="bandeau">
+    <canvas id="ciel" aria-hidden="true"></canvas>
+    <h1><span id="titre" aria-hidden="true"></span><span class="lu">Cosmos</span></h1>
+    <button id="ouvrir-reglages" type="button" class="discret"></button>
+    <button id="voir" type="button" class="fort" disabled></button>
+  </header>
+
+  <section id="etat" aria-label="État"><div id="puces"></div><div id="lignes" aria-live="polite"></div></section>
+
+  <section id="session" hidden>
+    <h2 id="s-titre"></h2>
+    <p id="s-reste"></p>
+    <div id="s-jauge" class="blocs" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i class="donne"></i><i class="libre"></i></div>
+    <p id="s-sujet"></p>
+    <p id="s-fait" aria-live="polite"></p>
+    <ul id="s-deposes"></ul>
+    <div id="s-boutons" class="boutons"></div>
+  </section>
+
+  <section id="don" hidden>
+    <h2 id="don-titre"></h2>
+    <p id="don-valeur"></p>
+    <div id="jauge">
+      <div id="blocs" class="blocs" aria-hidden="true"><i class="pris"></i><i class="donne"></i><i class="libre"></i></div>
+      <input id="curseur" type="range" min="0" max="100" step="1">
+    </div>
+    <details id="don-plus"><summary id="don-legende"></summary><div id="don-detail"></div></details>
+  </section>
+
+  <section id="travail">
+    <div id="choix" role="radiogroup">
+      <button id="chercher" type="button" role="radio" aria-checked="false"></button>
+      <button id="resoudre" type="button" role="radio" aria-checked="false"></button>
+    </div>
+    <p id="preuves" hidden></p>
+    <div id="sujets" hidden>
+      <input id="sujet-q" type="search" autocomplete="off" spellcheck="false">
+      <ul id="sujet-liste"></ul>
+      <p id="sujet-note"></p>
+    </div>
+  </section>
+
+  <footer id="depart">
+    <p id="phrase" aria-live="polite"></p>
+    <button id="lancer" type="button" class="fort" disabled></button>
+  </footer>
+</main>
+
+<dialog id="reglages" aria-labelledby="reglages-titre"></dialog>
+<dialog id="avertir" aria-labelledby="avertir-titre"></dialog>
+<dialog id="envoi" aria-labelledby="envoi-titre"></dialog>
+<div id="coupe" role="alert" hidden></div>
+<noscript>Cette fenêtre a besoin de JavaScript.</noscript>
+</body>
+</html>

@@ -1,0 +1,25 @@
+Rust ordinaire, tel quel, essais « #[test] » compris. Même résultat que sur la machine, ou un arrêt d'une ligne qui dit pourquoi.
+
+Peuvent différer de la machine sans arrêt, parce que Rust ne les garantit pas (ici, toujours pareil d'une fois à l'autre) :
+- le dernier chiffre de sin cos tan asin acos atan atan2 sinh cosh tanh asinh acosh atanh exp exp2 exp_m1 ln ln_1p log2 log10 cbrt hypot powf powi ;
+  exp, ln, log2, log10, powf et powi moins de 1 fois sur 100 (mais log2 3 fois sur 100 vers 1.1, exp 1 fois sur 2 si |x| est
+  vers 1e-8), sinh, cosh, tanh, cbrt, exp_m1 et ln_1p souvent. C'est par appel :
+  un résultat calculé à partir d'eux peut s'écarter de plus (vu : 9e-15 en relatif après une recherche par approches successives) ;
+- f32 : 1.4e-45, le plus petit nombre, là où Windows rend 0 ; powi avec un exposant au-delà de 16777216, que Windows arrondit (là-bas le signe peut être faux) ;
+- le signe d'un NaN rendu par % mul_add atan2 hypot powf, ou quand deux NaN se rencontrent ; un NaN signalant à la puissance 0 (1 ici) ; min et max entre 0.0 et un -0.0 que le compilateur devine ;
+- l'ordre d'un HashMap ou d'un HashSet, RandomState ;
+- le temps : Instant avance avec le nombre de pas (16 pas = 1 ns, proche d'une vraie horloge) ; thread::sleep l'avance sans attendre ;
+- le système : std::env::consts, cfg!(windows), les chemins (Path, MAIN_SEPARATOR : « / »), args() (vide), thread::current().name(), available_parallelism.
+
+S'arrêtent avec un message : budget de pas ou de mémoire épuisé, réponse qui prendrait plus que ce budget une fois lue par Python (40 octets par nombre d'un Vec) ; stdin sans entrée donnée ; la date (SystemTime) ; thread::spawn ; une panique,
+même dans catch_unwind ; en unsafe, une adresse hors de la mémoire.
+Rendent Err : fichiers, réseau, autres programmes, variables d'environnement (env::vars() : arrêt) ; try_reserve au-delà du budget de mémoire.
+Refusés : include!, include_str!, « mod x; », env!, #![feature], une bibliothèque externe non fournie, asm!, std::arch::x86_64.
+Édition 2021, ou 2024 si la source ne se lit qu'ainsi (« if let … && … »).
+Durée : 0,5 s au premier appel d'un processus neuf (cargo test : 0,4), 0,3 s aux suivants ; pour plusieurs appels, garder le même processus Python.
+Débordement d'entier : arrêt dans les essais (comme cargo test), silencieux dans un appel (comme --release).
+Lancé avec une édition du cosmos, un programme a aussi cosmos::lire(fichier: u64, debut: u64, longueur: usize) -> Vec<u8>, cosmos::taille(fichier: u64) -> u64 et
+cosmos::prevoir(&[(fichier, debut, longueur)]), qui annonce des lectures pour qu'elles arrivent ensemble. Lecture impossible : arrêt. Chaque appel coûte 100 000 pas : lire par morceaux de quelques Ko.
+cosmos::decompresser(&flux, au_plus: usize) -> Result<Vec<u8>, &str> : DEFLATE sans en-tête.
+Une vraie édition, table par table : let e = cosmos::Edition::ouvrir(); let l: Vec<(u32, u32)> = e.lignes("liens voisin n", e.de_notion("liens", 12)); let t: Vec<Option<String>> = e.choisir("titres titre", &[812, 7]);
+e.nombre("liens"), e.valeur("publications"). Un nom ou un type faux : arrêt, avec la liste des bons. publications annee se lit en i16.

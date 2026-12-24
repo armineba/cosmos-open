@@ -1,0 +1,8 @@
+{
+  "cyberleninka.ru": {"raison": "ses conditions (article 6.2) interdisent la collecte des notices par programme", "lu_le": "2026-12-24", "source": "https://cyberleninka.ru/terms.html"},
+  "lesswrong.com": {"raison": "ses conditions interdisent les robots et tout outil de collecte automatique", "lu_le": "2026-12-24", "source": "https://intelligence.org/files/PrivacyandTerms-Lesswrong.com.pdf"},
+  "alignmentforum.org": {"raison": "tenu avec LessWrong, dont les conditions interdisent les robots", "lu_le": "2026-12-24", "source": "https://intelligence.org/files/PrivacyandTerms-Lesswrong.com.pdf (celles de LessWrong ; les siennes n'ont pas été lues)"},
+  "smu.edu.sg": {"raison": "son robots.txt interdit /do/, où est son entrepôt", "lu_le": "2026-12-24", "source": "https://ink.library.smu.edu.sg/robots.txt"},
+  "nzris.govt.nz": {"raison": "ses conditions interdisent les robots et tout moyen automatique d'accéder au site", "lu_le": "2026-12-24", "source": "https://www.nzris.govt.nz/using-this-site/terms-of-use"},
+  "appelsprojetsrecherche.fr": {"raison": "ses mentions légales interdisent de reproduire ses informations, même en partie, sans l'accord de l'ANR", "lu_le": "2026-12-24", "source": "https://www.appelsprojetsrecherche.fr/mentions-legales"}
+}

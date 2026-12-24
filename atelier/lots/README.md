@@ -1,0 +1,77 @@
+# Lots de couples à relire
+
+Fait par `wiki.py index` : ne pas l'écrire à la main. Pour un agent : `../index.json`.
+
+**Ce ne sont pas des sujets du wiki.** Chaque lot est une liste de couples de sujets que peu de publications relient. En relire un :
+[consignes/relecture.md](../../wiki/consignes/relecture.md). 45 à relire, 25 relus.
+
+- [lot-055abbacd7](lot-055abbacd7.json), 20 couples
+- [lot-05aec0d94d](lot-05aec0d94d.json), 20 couples
+- [lot-095b9e4f96](lot-095b9e4f96.json), 20 couples
+- [lot-0fd2dcdc5f](lot-0fd2dcdc5f.json), 20 couples
+- [lot-0fd74a788c](lot-0fd74a788c.json), 20 couples
+- [lot-16c86e0f48](lot-16c86e0f48.json), 20 couples
+- [lot-16e0ae1a16](lot-16e0ae1a16.json), 20 couples
+- [lot-192a26dfe3](lot-192a26dfe3.json), 20 couples
+- [lot-1bd627ba1a](lot-1bd627ba1a.json), 20 couples
+- [lot-290df59621](lot-290df59621.json), 20 couples
+- [lot-2a86290b1a](lot-2a86290b1a.json), 20 couples
+- [lot-2ee12a6fcc](lot-2ee12a6fcc.json), 20 couples
+- [lot-34d5f34da0](lot-34d5f34da0.json), 20 couples
+- [lot-36f83f1da7](lot-36f83f1da7.json), 20 couples
+- [lot-3e16a52d7c](lot-3e16a52d7c.json), 20 couples
+- [lot-4169e0406a](lot-4169e0406a.json), 20 couples
+- [lot-4596f95b52](lot-4596f95b52.json), 20 couples
+- [lot-479337054b](lot-479337054b.json), 20 couples
+- [lot-49f5a60d83](lot-49f5a60d83.json), 20 couples
+- [lot-6562842b53](lot-6562842b53.json), 20 couples
+- [lot-68126128f8](lot-68126128f8.json), 20 couples
+- [lot-7371773147](lot-7371773147.json), 20 couples
+- [lot-75d7a7aa48](lot-75d7a7aa48.json), 20 couples
+- [lot-7a29767c42](lot-7a29767c42.json), 20 couples
+- [lot-7b46cd68c3](lot-7b46cd68c3.json), 20 couples
+- [lot-81aac70f03](lot-81aac70f03.json), 20 couples
+- [lot-8885197bee](lot-8885197bee.json), 20 couples
+- [lot-8e2dbcbbb1](lot-8e2dbcbbb1.json), 20 couples
+- [lot-956bb53b6e](lot-956bb53b6e.json), 20 couples
+- [lot-9710f5ec74](lot-9710f5ec74.json), 20 couples
+- [lot-9acdd27f45](lot-9acdd27f45.json), 20 couples
+- [lot-9f846a5476](lot-9f846a5476.json), 20 couples
+- [lot-a694562c2f](lot-a694562c2f.json), 20 couples
+- [lot-ae93174659](lot-ae93174659.json), 20 couples
+- [lot-af76aae666](lot-af76aae666.json), 20 couples
+- [lot-b0aa00d0be](lot-b0aa00d0be.json), 20 couples
+- [lot-c264aa6a6e](lot-c264aa6a6e.json), 20 couples
+- [lot-c4d669ecef](lot-c4d669ecef.json), 20 couples
+- [lot-ca330c10e5](lot-ca330c10e5.json), 20 couples
+- [lot-d34b5189f5](lot-d34b5189f5.json), 20 couples
+- [lot-d35951e206](lot-d35951e206.json), 20 couples
+- [lot-d3dc9c6907](lot-d3dc9c6907.json), 20 couples
+- [lot-dc24b1399a](lot-dc24b1399a.json), 20 couples
+- [lot-e7f449e65c](lot-e7f449e65c.json), 20 couples
+- [lot-fd0230cbb4](lot-fd0230cbb4.json), 20 couples
+- [lot-044811926a](lot-044811926a.json), 20 couples : [relu](../suivi/lot-044811926a/relecture-6e2052af87.md) par liens-reels, 1 gardé
+- [lot-07ea8eb1a6](lot-07ea8eb1a6.json), 20 couples : [relu](../suivi/lot-07ea8eb1a6/relecture-ab56e2bb51.md) par liens-reels, 2 gardés
+- [lot-2759debce0](lot-2759debce0.json), 20 couples : [relu](../suivi/lot-2759debce0/relecture-a145f23a3d.md) par liens-reels, 1 gardé
+- [lot-40cae482a0](lot-40cae482a0.json), 20 couples : [relu](../suivi/lot-40cae482a0/relecture-a0304331bb.md) par liens-reels, 0 gardé
+- [lot-41cc178bf9](lot-41cc178bf9.json), 20 couples : [relu](../suivi/lot-41cc178bf9/relecture-842b99e6df.md) par liens-reels, 1 gardé
+- [lot-4bbc442122](lot-4bbc442122.json), 20 couples : [relu](../suivi/lot-4bbc442122/relecture-84f6e86657.md) par liens-reels, 0 gardé
+- [lot-4dc3bf92b7](lot-4dc3bf92b7.json), 20 couples : [relu](../suivi/lot-4dc3bf92b7/relecture-8803d2d7d6.md) par liens-reels, 1 gardé
+- [lot-503f0a8c9d](lot-503f0a8c9d.json), 20 couples : [relu](../suivi/lot-503f0a8c9d/relecture-9b16fbeae3.md) par liens-reels, 2 gardés
+- [lot-52018134ed](lot-52018134ed.json), 20 couples : [relu](../suivi/lot-52018134ed/relecture-040439010e.md) par liens-reels, 1 gardé
+- [lot-526d7151e9](lot-526d7151e9.json), 20 couples : [relu](../suivi/lot-526d7151e9/relecture-6cdc0f3dcb.md) par liens-reels, 1 gardé
+- [lot-5363242c61](lot-5363242c61.json), 20 couples : [relu](../suivi/lot-5363242c61/relecture-feba105a8c.md) par liens-reels, 2 gardés
+- [lot-5b0ae13f57](lot-5b0ae13f57.json), 20 couples : [relu](../suivi/lot-5b0ae13f57/relecture-afeef51ebb.md) par liens-reels, 1 gardé
+- [lot-617ef460b8](lot-617ef460b8.json), 20 couples : [relu](../suivi/lot-617ef460b8/relecture-5ff9e0505b.md) par liens-reels, 1 gardé
+- [lot-66dc35fbd4](lot-66dc35fbd4.json), 20 couples : [relu](../suivi/lot-66dc35fbd4/relecture-bbc126214a.md) par liens-reels, 2 gardés
+- [lot-90253f763c](lot-90253f763c.json), 20 couples : [relu](../suivi/lot-90253f763c/relecture-b76743cc6d.md) par liens-reels, 0 gardé
+- [lot-968182831f](lot-968182831f.json), 20 couples : [relu](../suivi/lot-968182831f/relecture-8637a0f602.md) par liens-reels, 0 gardé
+- [lot-a4139e7cba](lot-a4139e7cba.json), 20 couples : [relu](../suivi/lot-a4139e7cba/relecture-dc90b97987.md) par liens-reels, 1 gardé
+- [lot-a49c8b05be](lot-a49c8b05be.json), 20 couples : [relu](../suivi/lot-a49c8b05be/relecture-acfb9b8f33.md) par liens-reels, 0 gardé
+- [lot-a6f7c34a9f](lot-a6f7c34a9f.json), 20 couples : [relu](../suivi/lot-a6f7c34a9f/relecture-e5465752f5.md) par liens-reels, 0 gardé
+- [lot-adc30d07d5](lot-adc30d07d5.json), 20 couples : [relu](../suivi/lot-adc30d07d5/relecture-701b24545f.md) par liens-reels, 1 gardé
+- [lot-b768184add](lot-b768184add.json), 20 couples : [relu](../suivi/lot-b768184add/relecture-6fc14e16bd.md) par liens-reels, 2 gardés
+- [lot-c6703b4173](lot-c6703b4173.json), 20 couples : [relu](../suivi/lot-c6703b4173/relecture-d13e98e2a3.md) par liens-reels, 0 gardé
+- [lot-d7dc0c2ac0](lot-d7dc0c2ac0.json), 20 couples : [relu](../suivi/lot-d7dc0c2ac0/relecture-49d9f3dae0.md) par liens-reels, 3 gardés
+- [lot-f276009f28](lot-f276009f28.json), 20 couples : [relu](../suivi/lot-f276009f28/relecture-e4835d3e98.md) par liens-reels, 2 gardés
+- [lot-f6f257d21a](lot-f6f257d21a.json), 20 couples : [relu](../suivi/lot-f6f257d21a/relecture-dbb2ff36f8.md) par liens-reels, 2 gardés

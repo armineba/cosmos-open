@@ -1,0 +1,718 @@
+{
+ "rustc": "1.93.0 (254b59607 2026-01-19)",
+ "systeme": "linux",
+ "marque": "f67ead66b282ac4e",
+ "bibliotheque": {
+  "liballoc.rlib": "06cdf88a6f74638f",
+  "libcfg_if.rlib": "184653bdcee3fac8",
+  "libcompiler_builtins.rlib": "003ebcdc37f76666",
+  "libcore.rlib": "8f82810568580be0",
+  "libdlmalloc.rlib": "5d78d80fbdb708e5",
+  "libgetopts.rlib": "723fb4018ca2d38c",
+  "libhashbrown.rlib": "b94197c9c386d393",
+  "liblibc.rlib": "433d25347e1ab438",
+  "libpanic_abort.rlib": "8a4a65e7e2210e9a",
+  "librustc_demangle.rlib": "a07d05f294612f3a",
+  "librustc_std_workspace_alloc.rlib": "617ed1de99618795",
+  "librustc_std_workspace_core.rlib": "bfdaae3265d99123",
+  "librustc_std_workspace_std.rlib": "f72c9425dfe0e6ab",
+  "libstd.rlib": "101486ef6a9119d8",
+  "libstd_detect.rlib": "fddf21c5b34d55f3",
+  "libtest.rlib": "11a2e7d5d0499ed3",
+  "libunwind.rlib": "8326e265c114985a"
+ },
+ "programmes": {
+  "collatz": {
+   "valeur": "6a4b36f81c5acf72",
+   "pas": 69669887,
+   "module": {
+    "1": "915d509d807697ca",
+    "3": "b1638a5a2e06da83",
+    "4": "59bc5435fecb39d6",
+    "5": "363d75c5ef03e3e8",
+    "6": "d935239ea3ddb2f9",
+    "7": "7aae60b87ee507e8",
+    "9": "6873858f12936398",
+    "10": "377e9b6ce5631470",
+    "11": "7db9817be2aa4f42",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "crible": {
+   "valeur": "8352da93f3cb5722",
+   "pas": 13107912,
+   "module": {
+    "1": "b441afae6d3e0be8",
+    "3": "a99b0415b70a0b58",
+    "4": "59bc5435fecb39d6",
+    "5": "363d75c5ef03e3e8",
+    "6": "ad56d1fea6334974",
+    "7": "3c2caf2778d90212",
+    "9": "828e41c2baef586a",
+    "10": "ac12787e03f0eb4c",
+    "11": "a7dba9f17c8b58a2",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "debordements": {
+   "valeur": "76d7cba1c2acf532",
+   "pas": 979,
+   "module": {
+    "1": "0eacc85fdbee01b5",
+    "3": "70e6a96758f7da3b",
+    "4": "59bc5435fecb39d6",
+    "5": "363d75c5ef03e3e8",
+    "6": "cec7eb6a3773ca74",
+    "7": "6e4ffe2fcb561ba2",
+    "9": "577b06de52f726c5",
+    "10": "456fc882f76419bb",
+    "11": "a3b0b293ef3b7a7e",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "arrondi_entier": {
+   "valeur": "8e64b2de12bf0e88",
+   "pas": 1896,
+   "module": {
+    "1": "61f7642821b6ba40",
+    "3": "3dd1281ad6fa59eb",
+    "4": "1ed368860c615221",
+    "5": "363d75c5ef03e3e8",
+    "6": "6ad86a4615c0cf52",
+    "7": "9af3a8a30b52817e",
+    "9": "0c395a340c67172b",
+    "10": "fe738582aa6f2623",
+    "11": "899832ec3b2518ae",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "puissance_modulaire": {
+   "valeur": "af969b0a12abb84c",
+   "pas": 22715,
+   "module": {
+    "1": "0eacc85fdbee01b5",
+    "3": "4098cf199d180377",
+    "4": "59bc5435fecb39d6",
+    "5": "363d75c5ef03e3e8",
+    "6": "6ef641bc76f741a5",
+    "7": "0a746ffb6bb3ef3f",
+    "9": "9320ed786b38ce39",
+    "10": "d13181e13eff36c7",
+    "11": "e93a157ba034d639",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "grands_entiers": {
+   "valeur": "2d6569f8f6314175",
+   "pas": 144929,
+   "module": {
+    "1": "673bf0de30ff2cf8",
+    "3": "57f5b01905e63e4f",
+    "4": "157ca5e58c853e6c",
+    "5": "363d75c5ef03e3e8",
+    "6": "207b5f060ded06fb",
+    "7": "806366e7cf7ba057",
+    "9": "24259f5af6107cdb",
+    "10": "1fedd93b326913ea",
+    "11": "70a5b03a8fb36df7",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "table_parcourue": {
+   "valeur": "4235870fc5809f2b",
+   "pas": 1834813,
+   "module": {
+    "1": "09c1f3af14366f4d",
+    "3": "64c9f2ce4002912a",
+    "4": "aed3704bf30986d7",
+    "5": "363d75c5ef03e3e8",
+    "6": "ba54e2f7049cd32a",
+    "7": "2b98e9b033296df0",
+    "9": "0b4d0efbefd2139f",
+    "10": "f7a6b20c76ef6442",
+    "11": "d3b85509131c078b",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "mots_comptes": {
+   "valeur": "4c33b4b5818c3038",
+   "pas": 65962,
+   "module": {
+    "1": "0b3e6d703a0ea167",
+    "3": "4664035df641183e",
+    "4": "1ed368860c615221",
+    "5": "363d75c5ef03e3e8",
+    "6": "0252b3a351927052",
+    "7": "47bfb343e05bd23f",
+    "9": "b137cb9a891ac589",
+    "10": "0e2aac4ec199e4e4",
+    "11": "212609c1eed9562d",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "ensembles": {
+   "valeur": "3b40324b07c743da",
+   "pas": 746123,
+   "module": {
+    "1": "a5535df14c4c1fb0",
+    "3": "464be99d4d86ff11",
+    "4": "aed3704bf30986d7",
+    "5": "363d75c5ef03e3e8",
+    "6": "16c846d076bfc60e",
+    "7": "4cdf5f4da46c15b1",
+    "9": "9a983d152c2a0876",
+    "10": "56bae02daf6363c6",
+    "11": "125482097f3f0b78",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "arbre_et_tas": {
+   "valeur": "0c76a01621a8e8ce",
+   "pas": 3317006,
+   "module": {
+    "1": "5e270f552ddd6e94",
+    "3": "658e8ad0bd87cf72",
+    "4": "aed3704bf30986d7",
+    "5": "363d75c5ef03e3e8",
+    "6": "af7844c4a7f2fb85",
+    "7": "e63590f674cd6844",
+    "9": "60f1f025f81c2cd1",
+    "10": "f1b4ff1afdb9b6fb",
+    "11": "fd8a4eb3e5b569b8",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "tris": {
+   "valeur": "eb5e135bc9e2dea8",
+   "pas": 3596627,
+   "module": {
+    "1": "00182586f9d58499",
+    "3": "32a3eaf532abbae5",
+    "4": "aed3704bf30986d7",
+    "5": "363d75c5ef03e3e8",
+    "6": "a47f3e4d3f63352d",
+    "7": "34a6858eb828b7c9",
+    "9": "a9165b30c4bce7e0",
+    "10": "47eb304679a6d355",
+    "11": "3780c907995c44b2",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "textes": {
+   "valeur": "51f3d07a88ac4485",
+   "pas": 47795,
+   "module": {
+    "1": "d07759804aec2c5a",
+    "3": "2815e0b90066b26b",
+    "4": "1ed368860c615221",
+    "5": "363d75c5ef03e3e8",
+    "6": "142a3ce6e9d2cf93",
+    "7": "57f5a64b7b3a6c0a",
+    "9": "b817a2a22356a972",
+    "10": "047d760ed93321f7",
+    "11": "2aaad2b044caeb88",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "nombres_ecrits": {
+   "valeur": "c8011ef37a62d7a7",
+   "pas": 2456213,
+   "module": {
+    "1": "e3bcbf0bc1fd459e",
+    "3": "0519c312d07a2fb4",
+    "4": "90246430d7dd7f65",
+    "5": "363d75c5ef03e3e8",
+    "6": "36d63c6c7ea5f54a",
+    "7": "77ed822a81e23068",
+    "9": "09b920388d078902",
+    "10": "8330f76d2ba0f90e",
+    "11": "9c349a1972e58ad4",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "nombres_lus": {
+   "valeur": "66c5db5622c73b16",
+   "pas": 29543,
+   "module": {
+    "1": "e58de18bbfefae88",
+    "3": "3f793134644d84c7",
+    "4": "d03fe37d3c2ddc7c",
+    "5": "363d75c5ef03e3e8",
+    "6": "295e9c00acdbd78f",
+    "7": "4b9ac97fa718b701",
+    "9": "f0e3238c262154ef",
+    "10": "05f7219e8fbc5552",
+    "11": "74252354c51cd113",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "exponentielles": {
+   "valeur": "9e7ce1198254f9ba",
+   "pas": 2672533,
+   "module": {
+    "1": "257d7f74be94fac7",
+    "3": "0fe660454cc82171",
+    "4": "aed3704bf30986d7",
+    "5": "363d75c5ef03e3e8",
+    "6": "5acc4e3d774700fe",
+    "7": "2b98e9b033296df0",
+    "9": "c553f95e3e70a613",
+    "10": "27b4d7777b425310",
+    "11": "9b2d04dd32a365ed",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "puissances": {
+   "valeur": "e541f541dc182d29",
+   "pas": 4990169,
+   "module": {
+    "1": "6ff0de384e0f7f1c",
+    "3": "6d639a46d792bca1",
+    "4": "aed3704bf30986d7",
+    "5": "363d75c5ef03e3e8",
+    "6": "ba6b2e8e29469ee4",
+    "7": "b8dfb237e853048a",
+    "9": "58f6ecc5fcc02057",
+    "10": "89f639a5ac52d831",
+    "11": "4367925256b30354",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "trigonometrie": {
+   "valeur": "7a51c616a86ea9ef",
+   "pas": 12083093,
+   "module": {
+    "1": "063f52e45108878c",
+    "3": "1efc389ee97eed81",
+    "4": "aed3704bf30986d7",
+    "5": "363d75c5ef03e3e8",
+    "6": "644b4cf88c5bc342",
+    "7": "b8dfb237e853048a",
+    "9": "58f6ecc5fcc02057",
+    "10": "24c38aa06dc6b8e3",
+    "11": "81d90613ecba498d",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "constantes": {
+   "valeur": "34bba915c68d6a17",
+   "pas": 19121,
+   "module": {
+    "1": "22f3fbafc85cf33f",
+    "3": "f8473d73f50fb49a",
+    "4": "d1a950ddc08b9e5f",
+    "5": "363d75c5ef03e3e8",
+    "6": "aa42f1a1b7867f84",
+    "7": "b8dfb237e853048a",
+    "9": "c10118233969966f",
+    "10": "c2cf62105cf1df61",
+    "11": "14d8b27ff938df47",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "simple_precision": {
+   "valeur": "60c41d151979bfc8",
+   "pas": 2635942,
+   "module": {
+    "1": "c79edbe12ab038e0",
+    "3": "4619d2e26dc1454e",
+    "4": "aed3704bf30986d7",
+    "5": "363d75c5ef03e3e8",
+    "6": "fd1388398d837327",
+    "7": "2b98e9b033296df0",
+    "9": "99a73bda6451d5c1",
+    "10": "3d175b6754b633ec",
+    "11": "556cc68624888c32",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "arrondis": {
+   "valeur": "e03088ace281b2a0",
+   "pas": 17653,
+   "module": {
+    "1": "48a6392dd1af4fff",
+    "3": "bfa3dbb51c13a168",
+    "4": "43a4f2c289242419",
+    "5": "363d75c5ef03e3e8",
+    "6": "c151feb8cdf68ae9",
+    "7": "015cb330adbec139",
+    "9": "fb8f39ef41aa85f8",
+    "10": "43ff9f0881680f9a",
+    "11": "becfc2538372512d",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "produit_scalaire": {
+   "valeur": "f040600987442974",
+   "pas": 7232573,
+   "module": {
+    "1": "59d66b5d338efd10",
+    "3": "869943deb9bb7ccf",
+    "4": "59bc5435fecb39d6",
+    "5": "363d75c5ef03e3e8",
+    "6": "0e494e24627f07b8",
+    "7": "7aae60b87ee507e8",
+    "9": "6873858f12936398",
+    "10": "627add7d27ad0bb1",
+    "11": "1da887e29b448dd3",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "matrices": {
+   "valeur": "470ca3e6b113aa0a",
+   "pas": 1255423,
+   "module": {
+    "1": "15f55ec3b32a680e",
+    "3": "9ae99b60afe4abc6",
+    "4": "aed3704bf30986d7",
+    "5": "363d75c5ef03e3e8",
+    "6": "5a4ec0bc4af2e7fa",
+    "7": "b8dfb237e853048a",
+    "9": "3355c68b2f6093c1",
+    "10": "d6c88c76b736384b",
+    "11": "74f58bd180210870",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "mouvement": {
+   "valeur": "96de978582f25714",
+   "pas": 580445,
+   "module": {
+    "1": "b441afae6d3e0be8",
+    "3": "65838611d34115a4",
+    "4": "aed3704bf30986d7",
+    "5": "363d75c5ef03e3e8",
+    "6": "c151feb8cdf68ae9",
+    "7": "2b98e9b033296df0",
+    "9": "c553f95e3e70a613",
+    "10": "d87a100d7769c28a",
+    "11": "c7d05fc4b7a48869",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "hasard_simule": {
+   "valeur": "d92437c8187f6266",
+   "pas": 10898708,
+   "module": {
+    "1": "7e587705c6945929",
+    "3": "988241b83f3a5caa",
+    "4": "59bc5435fecb39d6",
+    "5": "363d75c5ef03e3e8",
+    "6": "fd47fbe4c40aec3c",
+    "7": "7aae60b87ee507e8",
+    "9": "f659982ce39ab663",
+    "10": "afc08dbdc8320260",
+    "11": "8c48ce18043a2d0b",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "recursion": {
+   "valeur": "bd8ebee6e5d8a4c4",
+   "pas": 4644615,
+   "module": {
+    "1": "1933c2105b99193e",
+    "3": "986ea59b71f54194",
+    "4": "aed3704bf30986d7",
+    "5": "363d75c5ef03e3e8",
+    "6": "4be056c66e9dcdc0",
+    "7": "d40d2480aeb69c09",
+    "9": "8efe5fa46d9c013e",
+    "10": "fbba07b89f709535",
+    "11": "138e84f62565ae8e",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "objets": {
+   "valeur": "11568c5f8d6f83dd",
+   "pas": 92539,
+   "module": {
+    "1": "6b1c2ee467a9ea4b",
+    "3": "b04a7f0ed5599fdc",
+    "4": "12e1cc2720d55c34",
+    "5": "363d75c5ef03e3e8",
+    "6": "e1d37db7ac06d95e",
+    "7": "98919a5a5a747f7e",
+    "9": "f2e023d9a437a462",
+    "10": "ad3e582b5c06a483",
+    "11": "551d35be910af96a",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "calculatrice": {
+   "valeur": "0b28fda27b729d20",
+   "pas": 38427,
+   "module": {
+    "1": "fc86eb280c3f0f46",
+    "3": "c38b2a6bcd4f5396",
+    "4": "b4d40a914e11fd9c",
+    "5": "363d75c5ef03e3e8",
+    "6": "376b45f3f774d20c",
+    "7": "bf6c9e023d5a158f",
+    "9": "46d5922f01d90f97",
+    "10": "ca4389a101b6a8cc",
+    "11": "235380653b34d8cd",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "chemins": {
+   "valeur": "2ff4219ef469b032",
+   "pas": 8804039,
+   "module": {
+    "1": "ca37b336f3a59475",
+    "3": "50d56d1b3c221676",
+    "4": "aed3704bf30986d7",
+    "5": "363d75c5ef03e3e8",
+    "6": "a47f3e4d3f63352d",
+    "7": "65280f15fe6752c7",
+    "9": "54e14fcdfd3e116b",
+    "10": "a84332713ccf59f4",
+    "11": "b84ea5aec13d9f54",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "distance_de_textes": {
+   "valeur": "a1251c99c705c5ef",
+   "pas": 198694,
+   "module": {
+    "1": "ae686873d7a398a4",
+    "3": "7b06b196a10a2d91",
+    "4": "cf91546ad3e27496",
+    "5": "363d75c5ef03e3e8",
+    "6": "246ba4c66fc1d763",
+    "7": "2372b455c895db9a",
+    "9": "ec81cd8083d87306",
+    "10": "8dcac949bd739aca",
+    "11": "f5a64de346afe177",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "empreintes": {
+   "valeur": "049c21df4a8693c8",
+   "pas": 210607,
+   "module": {
+    "1": "3b8bfa089f3aeb56",
+    "3": "ab7b2cc675142529",
+    "4": "7434019a0cb72884",
+    "5": "363d75c5ef03e3e8",
+    "6": "ec8f4ca5e29303bb",
+    "7": "9a9152b7249e5d2d",
+    "9": "c8eb088b14b7ac3c",
+    "10": "f7b510103a775450",
+    "11": "fb7a70dde571703b",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "place_modifiee": {
+   "valeur": "ec8d798d78f2bb56",
+   "pas": 3486,
+   "module": {
+    "1": "59c96aee54434d58",
+    "3": "10b805240cf12990",
+    "4": "b4d40a914e11fd9c",
+    "5": "363d75c5ef03e3e8",
+    "6": "0bffb7465b8758ae",
+    "7": "ecd7798fac7ae2b9",
+    "9": "73e1e44e0ac83bf5",
+    "10": "0ecb4bd74f52c8fe",
+    "11": "5cce451d4edc69cc",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "ecrits": {
+   "valeur": "cbb30cb11e9a07ca",
+   "pas": 81823,
+   "module": {
+    "1": "c522d1f0acb62544",
+    "3": "ed86dedae7ef264a",
+    "4": "90246430d7dd7f65",
+    "5": "363d75c5ef03e3e8",
+    "6": "79c02258f74baa64",
+    "7": "268a5b4c3216192f",
+    "9": "af7f338d7652765e",
+    "10": "e479a2d8c82dce26",
+    "11": "d23045cce57aed05",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "horloge": {
+   "valeur": "4a926f5c5e90b036",
+   "pas": 1250972,
+   "module": {
+    "1": "915d509d807697ca",
+    "3": "9b1f0235bf348b25",
+    "4": "59bc5435fecb39d6",
+    "5": "363d75c5ef03e3e8",
+    "6": "cec7eb6a3773ca74",
+    "7": "7aae60b87ee507e8",
+    "9": "261dd1c6ed32478d",
+    "10": "f99823e440412b41",
+    "11": "f4525d8a1969e79e",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "arret_indice": {
+   "valeur": "c24f5ca3fb11a4dc",
+   "pas": 10193,
+   "module": {
+    "1": "efbcdeaed4296df3",
+    "3": "87a7b4d5b60dce60",
+    "4": "a5e370b2c38c3780",
+    "5": "363d75c5ef03e3e8",
+    "6": "b4e3c422557c24b9",
+    "7": "f9ad5daea0ebd1cb",
+    "9": "bbf02c6da1b15436",
+    "10": "4ad15188a3352186",
+    "11": "b81cea90ee6ce445",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "arret_panique": {
+   "valeur": "918e5c5615663470",
+   "pas": 10726,
+   "module": {
+    "1": "f1efc2cc7c08a4c6",
+    "3": "f1ee28a143215323",
+    "4": "7434019a0cb72884",
+    "5": "363d75c5ef03e3e8",
+    "6": "dcce0e85bbbfc786",
+    "7": "3c2caf2778d90212",
+    "9": "390181fa47c6d31f",
+    "10": "c9d4fbb96549f3a2",
+    "11": "9701bedb4cf5c52c",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "arret_budget": {
+   "valeur": "d7efcf68e3d18282",
+   "pas": 10000000,
+   "module": {
+    "1": "05d0f00ac3305e22",
+    "3": "99245606d31b299c",
+    "4": "3fd6adcb2bd50e6f",
+    "5": "363d75c5ef03e3e8",
+    "6": "487a8b86e4f2aa1c",
+    "7": "1dc78f7664127a25",
+    "9": "e52867dc2676ab4a",
+    "10": "c5a3e25808963607",
+    "11": "522861bdee8867c9",
+    "0": "44dcb0a10d666cbb"
+   }
+  },
+  "edition_chemin": {
+   "valeur": "28b1139bfcdf042d",
+   "pas": 211887309,
+   "module": {
+    "1": "7c6d9d734dac8ca7",
+    "3": "762f0767b33dc084",
+    "4": "cfaf83927d599654",
+    "5": "363d75c5ef03e3e8",
+    "6": "fdab2aa266c05115",
+    "7": "67160d5b2de3af99",
+    "9": "39aa4e2407b65fbe",
+    "10": "c7030935a972599d",
+    "11": "1923cad8d6315368",
+    "0": "44dcb0a10d666cbb"
+   },
+   "preuve": {
+    "programme": "fc93c0f2c8f778728632674e3a3a4bbcf0d4db1953a6228fd0e67319fec6982d",
+    "compilation": {
+     "edition_rust": "2021",
+     "optimiser": 3,
+     "controles": false,
+     "bibliotheques": {}
+    },
+    "rustc": "1.93.0 (254b59607 2026-01-19)",
+    "bibliotheque": "c68de8e0c3c7a60904e337e00cfd07729a1e2aa72844829d4fde6935bc42a938",
+    "marque": "f67ead66b282ac4e",
+    "format": 1,
+    "edition": "6c2e6cc0b9002d1fb076ca9580636a1024a06894883d5d16d6a1047e45335d85",
+    "module": "7fe2d2fbd32e514947db3d83a8febfe945eaae0176dbd69b77a298b7e8892e1e",
+    "fonction": "chemin",
+    "arguments": "4eac967c5271157c22766a75e6959418bb98ff326df6f78347f55921619f222b",
+    "entree": null,
+    "plafonds": {
+     "pas": 1000000000,
+     "memoire": 268435456,
+     "octets_lus": 314572800,
+     "lectures": 10000
+    },
+    "pas": 211887309,
+    "lectures": {
+     "nombre": 2068,
+     "octets": 43704,
+     "empreinte": "85cfcfdf2fc8e6ae23dc3ff301f1f0431ebadf2d3dd7c65dcd14127645e92803"
+    },
+    "reponse": {
+     "valeur": "6b60f85719275e192616558d278a1ba34ba6616b07c073aa0832e97a0bb34a95",
+     "erreur": null,
+     "ligne": null,
+     "texte": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "journal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "fait_sur": {
+     "systeme": "linux",
+     "processeur": "x86_64",
+     "wasmtime": "51.0.0"
+    }
+   }
+  },
+  "edition_arret": {
+   "valeur": "e1af3613b6361bae",
+   "pas": 402301,
+   "module": {
+    "1": "513bec49c9215e6e",
+    "3": "0c29beb7ac45e3b3",
+    "4": "59bc5435fecb39d6",
+    "5": "363d75c5ef03e3e8",
+    "6": "e19314ce7ba71fcf",
+    "7": "e8e0eed5a16a0da6",
+    "9": "2c5031f3d7ab5bb2",
+    "10": "2f0ae7a2c6da6369",
+    "11": "cd87f089e7021a1d",
+    "0": "44dcb0a10d666cbb"
+   },
+   "preuve": {
+    "programme": "5b421c397551df4671742ec052a65713fc339c0a3f247d014aaf928a200b3820",
+    "compilation": {
+     "edition_rust": "2021",
+     "optimiser": 3,
+     "controles": false,
+     "bibliotheques": {}
+    },
+    "rustc": "1.93.0 (254b59607 2026-01-19)",
+    "bibliotheque": "c68de8e0c3c7a60904e337e00cfd07729a1e2aa72844829d4fde6935bc42a938",
+    "marque": "f67ead66b282ac4e",
+    "format": 1,
+    "edition": "6c2e6cc0b9002d1fb076ca9580636a1024a06894883d5d16d6a1047e45335d85",
+    "module": "cc8daede97d9a308039bd4937ed39402be107993ff04be93b8d30a7eff179f6b",
+    "fonction": "f",
+    "arguments": "4d4225a3384996d1f189724128ef54280422ac03cc6d3c4bb5ae2f8f1af1b49b",
+    "entree": null,
+    "plafonds": {
+     "pas": 1000000000,
+     "memoire": 268435456,
+     "octets_lus": 314572800,
+     "lectures": 10000
+    },
+    "pas": 402301,
+    "lectures": {
+     "nombre": 2,
+     "octets": 200,
+     "empreinte": "2d81626ce24dee128747ab9acb96cc5f5b2695276e9950d7ab1f50dd06d7f48e"
+    },
+    "reponse": {
+     "valeur": null,
+     "erreur": "lecture hors du fichier 2 : octets 63980 à 64080, il en a 64000",
+     "ligne": 4,
+     "texte": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "journal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "fait_sur": {
+     "systeme": "linux",
+     "processeur": "x86_64",
+     "wasmtime": "51.0.0"
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,165 @@
+# Contrôle un dépôt, quand un ticket s'ouvre ou change, ou quand son auteur en colle la suite en commentaire. Trois tâches, pour qu'aucune n'ait à la fois le texte d'un inconnu à exécuter et un droit d'écrire :
+#   trier     compte les tickets du jour de cette personne ; lit le ticket et sa suite, une seule fois, pour les deux autres ; lit les tickets et le code, rien d'autre
+#   juger     contrôle la forme et refait le calcul, dans une cage (juge/cage.sh) ; ne peut que lire le code, et seule sa première étape a le jeton ; aucun secret, et la machine est jetée après
+#   repondre  écrit la réponse ; peut écrire sur les tickets, n'exécute rien de ce qu'elle reçoit
+# Le texte du ticket passe d'une tâche à l'autre serré en base64, puis dans un fichier : jamais dans une ligne de commande. Aucun programme d'un autre éditeur n'est employé.
+# PAS ENCORE ESSAYÉ SUR GITHUB.
+name: juger
+on:
+  issues:
+    types: [opened, edited, reopened]
+  issue_comment:
+    types: [created, edited]
+permissions: {}
+# Une file par AUTEUR, pas par ticket : rouvrir ou modifier vingt tickets n'occupe qu'une machine à la fois. Rien n'est annulé en route : une exécution annulée laisserait un « pas fini » de plus.
+# Un commentaire ordinaire a sa file à lui, et n'y fait rien.
+# Un ticket où la machine a déjà répondu dix fois n'est plus contrôlé (RELANCES, dans juger.py) ; la dixième réponse le dit. Ce compte ne se fait pas ici : GitHub ne donne à « if » que le nombre de tous les
+# commentaires, et un robot en collait dix sous le ticket d'un autre pour que le juge ne parte jamais.
+concurrency:
+  group: juger-${{ (github.event_name == 'issues' || (github.event.comment.user.login == github.event.issue.user.login && contains(github.event.comment.body, '<!-- cosmos-depot-suite v1 -->'))) && format('de-{0}', github.event.issue.user.login) || github.run_id }}
+  queue: max
+env:
+  DEPOT: ${{ github.repository }}
+  NUMERO: ${{ github.event.issue.number }}
+  # Quand le site demande un mot de passe (dépôt privé, ou envoi), git prend celui de l'étape en cours. Une étape sans GH_TOKEN n'en a pas, et rien n'en reste sur le disque.
+  GIT_TERMINAL_PROMPT: '0'
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: credential.https://github.com.helper
+  GIT_CONFIG_VALUE_0: '!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
+jobs:
+  trier:
+    # Changer un titre ne change pas le dépôt : aucune machine. « contains », pas « startsWith » : une ligne vide peut précéder la marque, et le portier garde ce dépôt. Un ticket fermé se juge comme un
+    # autre : son auteur peut encore en changer le texte, qui resterait affiché sans que personne ne l'ait lu.
+    if: >-
+      contains(github.event.issue.body, '<!-- cosmos-depot v1 -->') && !github.event.issue.pull_request && !(github.event.changes.title && !github.event.changes.body) && (github.event_name == 'issues' ||
+      (github.event.comment.user.login == github.event.issue.user.login && contains(github.event.comment.body, '<!-- cosmos-depot-suite v1 -->')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    outputs:
+      ok: ${{ steps.compter.outputs.ok }}
+      ticket: ${{ steps.lire.outputs.ticket }}
+      libre: ${{ steps.lire.outputs.libre }}
+      gros: ${{ steps.lire.outputs.gros }}
+    steps:
+      - id: compter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUTEUR: ${{ github.event.issue.user.login }}
+        run: |
+          hier=$(date -u -d '24 hours ago' +%FT%TZ)
+          # Les passages de cette personne, tickets modifiés et rouverts compris : compter les tickets neufs ne suffit pas, vingt vieux tickets se relancent dix fois chacun. D'abord, pour ne coûter qu'une
+          # demande au site à qui a dépassé : elles sont comptées, mille par heure pour tout le dépôt. Pas de réponse ? Rien n'est jugé.
+          p=$(gh api -X GET "repos/$DEPOT/actions/workflows/juger.yml/runs" -f actor="$AUTEUR" -f created=">=$hier" -f per_page=1 --jq .total_count)
+          if [ "$p" -gt 60 ]; then echo "ok=non" >> "$GITHUB_OUTPUT"; exit 0; fi
+          n=$(gh api -X GET "repos/$DEPOT/issues" -f state=all -f creator="$AUTEUR" -f since="$hier" -f per_page=100 --jq "[.[] | select(.created_at > \"$hier\")] | length")
+          if [ "$n" -le 20 ]; then echo "ok=oui" >> "$GITHUB_OUTPUT"; else echo "ok=non" >> "$GITHUB_OUTPUT"; fi
+      - id: lire
+        if: steps.compter.outputs.ok == 'oui'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git clone -q --depth 1 "https://github.com/$DEPOT.git" code
+          # 3 : ce n'est pas, au signe près, un dépôt de l'outil, et le portier le ferme ; ou ce ticket a eu toutes ses réponses. Le juge se tait. 4 : trop gros, et l'empreinte du texte.
+          code=0
+          dit=$(python3 code/juge/juger.py --lire "$DEPOT" "$NUMERO" --sortie ticket.b64) || code=$?
+          if [ "$code" = 3 ]; then echo "libre=oui" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$code" = 4 ]; then echo "gros=$dit" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$code" != 0 ]; then exit 0; fi
+          echo "ticket=$(cat ticket.b64)" >> "$GITHUB_OUTPUT"
+  juger:
+    needs: trier
+    if: needs.trier.outputs.ok == 'oui' && needs.trier.outputs.ticket != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Trois machines au plus pour tous les calculs, choisies par le dernier chiffre du ticket : GitHub en donne vingt à la fois à tout le compte, et vingt inconnus les prenaient toutes. Le portier et
+    # l'inscription en ont toujours. Au-delà de cent en attente, la tâche est annulée et la réponse dit « pas fini ».
+    concurrency:
+      group: >-
+        calcul-${{ (endsWith(github.event.issue.number, '1') || endsWith(github.event.issue.number, '4') || endsWith(github.event.issue.number, '7')) && 'a' ||
+        (endsWith(github.event.issue.number, '2') || endsWith(github.event.issue.number, '5') || endsWith(github.event.issue.number, '8')) && 'b' || 'c' }}
+      queue: max
+    permissions:
+      contents: read
+    env:
+      TICKET: ${{ needs.trier.outputs.ticket }}
+    outputs:
+      verdict: ${{ steps.rendre.outputs.verdict }}
+    steps:
+      - name: Prendre le code et le registre ; après cette étape, plus de jeton
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git clone -q --depth 1 "https://github.com/$DEPOT.git" code
+          git clone -q --depth 1 --branch registre "https://github.com/$DEPOT.git" registre
+          printf '%s' "$TICKET" | base64 -d | gunzip > ticket.json
+      - name: La forme
+        id: forme
+        run: timeout 180 python3 code/juge/juger.py --ticket ticket.json --depot registre --forme --sortie verdict.json >> "$GITHUB_OUTPUT" || true
+      # Ratée, cette étape n'arrête pas la tâche : le verdict dit alors « pas refait », et pourquoi.
+      - name: Préparer Rust, seulement s'il y a un calcul à refaire
+        if: steps.forme.outputs.refaire == 'oui'
+        continue-on-error: true
+        run: |
+          # /jeu : tout ce que le calcul verra. Les fichiers, sans l'historique git ; rien ne vient du dossier temporaire de la tâche.
+          sudo install -d -o "$(id -u)" /jeu
+          mkdir /jeu/code /jeu/registre
+          git -C code archive HEAD | tar -x -C /jeu/code
+          git -C registre archive HEAD | tar -x -C /jeu/registre
+          cp ticket.json /jeu/
+          export RUSTUP_HOME=/jeu/rustup RUSTUP_TOOLCHAIN=1.93.0 COSMOS_RUST=/jeu/rust
+          rustup toolchain install 1.93.0 --profile minimal --component rust-src
+          ln -s "$(rustc --print sysroot)/bin" /jeu/rustc
+          python3 -m venv /jeu/venv
+          /jeu/venv/bin/pip install -q --require-hashes --only-binary :all: -r /jeu/code/juge/paquets_calcul.txt
+          /jeu/venv/bin/python /jeu/code/cosmos/noyau/rust/faire_bibliotheque.py
+      # Le programme d'un inconnu, compilé puis lancé dans une cage : juge/cage.sh dit ce qu'il voit, et ce qu'il ne voit pas. Coupée, ou si la cage ne tient pas, cette étape laisse le verdict d'avant : il dit
+      # « pas refait » et ne propose aucun accord. juger.py s'arrête de lui-même à 540 secondes. Ce qu'il a écrit n'est repris que si c'est un vrai fichier, petit et pas vide (disque plein) : pas un lien vers
+      # un autre. « core_pattern » d'abord : un programme qui tombe dans la cage ferait lancer par le noyau, dehors et avec tous les droits, le programme de rapport de la machine. Ce réglage échoue ? Rien ne part.
+      - name: Refaire le calcul
+        if: steps.forme.outputs.refaire == 'oui'
+        run: |
+          sudo sysctl -q -w kernel.core_pattern=core && sudo timeout -k 10 600 bash code/juge/cage.sh /jeu/venv/bin/python /jeu/code/juge/juger.py --ticket /jeu/ticket.json --depot /jeu/registre --sortie /jeu/sortie/verdict.json || true
+          v=/jeu/sortie/verdict.json
+          if [ -s "$v" ] && [ -f "$v" ] && [ ! -L "$v" ] && [ "$(stat -c %s "$v")" -lt 90000 ]; then cp "$v" verdict.json || true; fi
+      - name: Rendre le verdict
+        id: rendre
+        run: if [ -s verdict.json ] && [ "$(stat -c %s verdict.json)" -lt 90000 ]; then echo "verdict=$(base64 -w0 verdict.json)" >> "$GITHUB_OUTPUT"; fi
+  repondre:
+    needs: [trier, juger]
+    # « Plus de 20 dépôts » ne se dit qu'une fois, quand le ticket s'ouvre : le dire à chaque relance ferait une réponse par relance.
+    if: ${{ !cancelled() && needs.trier.result == 'success' && needs.trier.outputs.libre != 'oui' && (needs.trier.outputs.ok == 'oui' || github.event.action == 'opened') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERDICT: ${{ needs.juger.outputs.verdict }}
+      TICKET: ${{ needs.trier.outputs.ticket }}
+      OK: ${{ needs.trier.outputs.ok }}
+      GROS: ${{ needs.trier.outputs.gros }}
+    steps:
+      - run: |
+          if [ "$OK" != oui ]; then
+            gh issue comment "$NUMERO" --repo "$DEPOT" --body "Plus de 20 dépôts, ou de 60 contrôles, en 24 heures : celui-ci n'est pas contrôlé. Demain, ferme ce ticket puis rouvre-le : le contrôle repartira. Sans contrôle sept jours après son ouverture, il se ferme ; rien n'est perdu, il se refait."
+            exit 0
+          fi
+          if [ -z "$TICKET$GROS" ]; then
+            gh issue comment "$NUMERO" --repo "$DEPOT" --body "Une panne a empêché de lire ce dépôt : il n'y est pour rien. Pour recommencer, ferme ce ticket puis rouvre-le, sans toucher à son texte."
+            exit 0
+          fi
+          git clone -q --depth 1 "https://github.com/$DEPOT.git" code
+          if [ -n "$GROS" ]; then
+            python3 code/juge/repondre.py --gros "$GROS" > reponse.md
+            gh issue comment "$NUMERO" --repo "$DEPOT" --body-file reponse.md
+            exit 0
+          fi
+          printf '%s' "$TICKET" | base64 -d | gunzip > ticket.json
+          printf '%s' "$VERDICT" | base64 -d > verdict.json || true
+          python3 code/juge/repondre.py --ticket ticket.json --verdict verdict.json > reponse.md
+          gh issue comment "$NUMERO" --repo "$DEPOT" --body-file reponse.md

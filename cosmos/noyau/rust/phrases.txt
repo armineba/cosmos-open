@@ -1,0 +1,92 @@
+# Les phrases que rust_noyau.py montre quand il refuse un programme, ou quand la machine ne permet pas d'en juger. Une par ligne : sa clé, « : », son texte ; %s et %d y sont remplis, dans l'ordre (%% pour un signe %).
+# Ce fichier ne compte pas dans la marque du bac : une phrase se corrige sans la changer. Rien ne le lit que « dire », et rien ne dépend de ce qu'il dit : ni verdict, ni valeur, ni pas, ni preuve
+# (test_phrases_rust.py). Ce qui entre dans une preuve, comme « budget de pas épuisé », reste dans rust_noyau.py et pont.py, et compte.
+
+# Un programme refusé avant que rustc soit lancé
+refus : programme refusé : %s
+refus_ligne : programme refusé, ligne %d : %s
+interdit_signe : un signe ou un début de ligne que Rust ne connaît pas, hors d'un texte et d'un commentaire
+interdit_include : il lit un autre fichier que sa source (include!, include_str!, include_bytes!) ; lui passer ce contenu en argument
+interdit_mod : un module dans un autre fichier (« mod x; ») : tout écrire dans la source
+interdit_detour : une macro qui reçoit « mod » ou « include », et pourrait lui faire lire un autre fichier : écrire le module hors de la macro, ou donner un autre nom à ce qui s'appelle « include »
+interdit_env : il lit une variable de la machine (env!)
+interdit_env_renomme : « env » sous un autre nom (« use std::env as … ») pourrait lire une variable de la machine : lui laisser le sien
+interdit_macro : une macro qui ne va pas avec un Rust stable (« ${…} », « macro », « rustc_builtin_macro »)
+interdit_visualizer : il lit un autre fichier que sa source (debugger_visualizer) ; lui passer ce contenu en argument
+interdit_link : il demande une bibliothèque de la machine (« #[link(…)] ») : le noyau n'en donne aucune
+interdit_feature : « #![feature] » ne va pas avec un Rust stable
+emboite : plus de %d choses emboîtées (parenthèses, blocs, types, signes devant une valeur) ; en sortir une partie dans un « let » ou une fonction
+suite : plus de %d opérations à la suite dans une seule expression ; la couper en plusieurs « let », ou parcourir un tableau
+utf8 : programme refusé : ce n'est pas un texte UTF-8
+
+# Un programme refusé pendant ou après sa compilation
+lecture : programme refusé : il fait lire à rustc un autre fichier que sa source, ou une de ses macros l'arrête en route ; passer ce contenu en argument
+bavard : programme refusé : rustc écrit plus de %d Mo de messages sur cette source ; écrire en tête « #![allow(warnings)] », et couper les lignes trop longues
+rustc_tombe_deux_fois : programme refusé : rustc tombe en le compilant, deux fois de suite, alors que la même machine compile un autre programme : trop de choses emboîtées, ou trop gros (au plus %d Mo de mémoire)
+trop_long_refuse : programme refusé : trop long à compiler (plus de %d s de processeur pour %s)
+deux_fois : programme refusé : %s, deux fois de suite, alors que la même machine compile un autre programme
+sans_edition : programme refusé : il lit le cosmos (« cosmos:: »), et aucune édition ne lui est donnée. La ligne de commande ne sait pas en donner ; en Python : m = compiler(source, cosmos=True), puis m.appeler(…, hote=…) ; voir « Lire une édition du cosmos » dans cosmos/noyau/rust/LISEZMOI.md
+sans_raison : rustc refuse la source, sans dire pourquoi
+sans_fin : programme refusé : rustc trouve chaque fois d'autres erreurs autour de ses fonctions
+sans_fonction : programme refusé : aucune fonction à appeler%s. En écrire une hors de tout module et de tout « impl » : « pub fn nom(x: i64) -> i64 { … } »
+trop_gros : programme refusé : compilé, il fait %d Mo ; au plus %d
+wasmtime_tombe_deux_fois : programme refusé : wasmtime tombe en le compilant, deux fois de suite, alors que la même machine compile un autre programme : trop gros (au plus %d Mo de mémoire)
+wasmtime_refuse : module refusé par wasmtime : %s
+
+# La machine ne permet pas d'en juger
+arretee : compilation arrêtée : %s. %s
+arretee_machine : Cela dépend de la machine et ne dit rien du programme
+arretee_longue : La machine compile pourtant un autre programme aussitôt après : c'est la source qui est trop longue à compiler
+trop_long : plus de %d s de processeur pour %s
+attente : %d s d'attente sans avoir eu %d s de processeur
+rustc_tombe : rustc est tombé (code %s)
+erreur_muette : rustc rend une erreur sans la dire
+python_memoire : Python manque de mémoire
+wasmtime_tombe : wasmtime est tombé sur un module de %d Ko
+wasmtime_muet : wasmtime ne répond pas
+disque_muet : le disque ne répond pas
+disque_plein : il reste %d Mo sur le disque, il en faut %d pour en juger
+memoire : il reste %s Mo de mémoire (sur la machine ou dans le conteneur), il en faut %d pour en juger
+temoin : un autre programme, d'une ligne, ne se compile pas non plus
+pas_un_pc : pas de calcul sur cette machine (%s) : il faut un PC, processeur x86-64, sous Windows ou Linux ; le noyau n'a été éprouvé que là
+machine_illisible : %s, processeur illisible
+machine_processeur : %s, processeur %s
+machine_imite : %s, processeur %s qui imite un PC
+machine_imite_autre : %s, un autre processeur qui imite un PC
+machine_mac : macOS, processeur %s, jamais essayé
+machine_autre : système « %s », jamais essayé
+sans_enclos : enclos absent : ce Linux ne sait pas enfermer rustc (il faut Landlock, Linux 5.13 ou plus) ; il reste le refus de la source et le contrôle des lectures
+
+# Ce qui manque à la machine, et ce qu'il faut taper
+python_ancien : il faut Python %d.%d ou plus récent ; « %s » est un Python %d.%d
+wasmtime_manque : il manque « wasmtime » à Python sur cette machine. %s
+wasmtime_a_part : Ce Python est tenu par le système et refuse « pip install ». En faire un à part, puis lancer le noyau avec lui : "%s" -m venv "%s" ; "%s" -m pip install "wasmtime==51.*"
+wasmtime_prendre : Le prendre : "%s" -m pip install "wasmtime==51.*"
+rustc_absent : rustc ne se lance pas sur cette machine%s. %s
+bibliotheque_manque : la bibliothèque de Rust pour le noyau manque (%s). %s
+bibliotheque_abimee : la bibliothèque de Rust pour le noyau est abîmée (%s). %s
+bibliotheque_autre : bibliothèque faite pour rustc %s, cette machine prend %s. %s
+rustc_taper : Il faut rustc %s. Taper, depuis la racine du dépôt : %s
+rustc_installer : Il faut rustc %s. Installer rustup (https://rustup.rs), ouvrir une autre fenêtre, puis taper, depuis la racine du dépôt : %s
+la_faire : La faire : %s
+oter_variable : %s . Avant, ôter la variable RUSTUP_TOOLCHAIN : elle passe avant ce choix, et vaut « %s »
+
+# Ce qu'abaisser.py et compteur.py ne savent pas lire dans un module
+module_place : place calculée
+module_place_loin : place au-delà de 4 Go
+module_instruction : instruction %s
+module_memoires : plusieurs mémoires
+module_type : type %s
+module_demande : il demande à la machine « %s »
+module_elements : éléments de sorte %d
+module_donnees : données de sorte %d
+module_importe : un module qui importe
+module_valeurs : une fonction qui rend plusieurs valeurs
+module_entrees : les entrées du cosmos ne sont pas celles que l'hôte connaît
+
+# La demande elle-même
+arguments : les arguments ne se lisent pas%s : une liste JSON, un élément par paramètre de la fonction, le tout entre apostrophes. Par exemple '[[1, 2, 3], 0.5]' ; pour un seul nombre, '[41]'
+aucun_essai_de_ce_nom : rien n'a été essayé : aucun essai dont le nom contient « %s »
+aucun_essai : rien n'a été essayé : aucun « #[test] » dans ce fichier
+edition_a_donner : un programme compilé avec cosmos=True se lance avec une édition (hote=), et lui seul
+argument_inconnu : argument de type %s : pas transmis à un programme Rust

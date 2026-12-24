@@ -1,0 +1,254 @@
+{
+ "version": 3,
+ "quoi": "L'examen d'un modèle local : des publications réelles, et si chacune répond déjà à la question. Titre, année et adresse sont ceux de la publication. Le texte dit ce qu'elle fait et trouve ; « texte_de » dit de qui il est. « nous » : écrit par le projet, avec ses mots, d'après le résumé. « source » : recopié, et alors « licence » et « phrase » disent ce qui le permet. Les questions sont resserrées sur ce qui est déjà fait : l'examen est plus facile que le vrai travail, où presque rien ne répond.",
+ "questions": [
+  {
+   "question": "L'effort que demande un geste écologique fait-il baisser la valeur du gain promis, et de combien ?",
+   "anglais": "Does the effort required by a pro-environmental action lower the value of the promised gain, and by how much?",
+   "mecanisme": "Plus un geste demande d'effort, moins le gain promis paraît valoir la peine.",
+   "ailleurs": "baisse de valeur d'un gain quand il demande un effort",
+   "cas": [
+    {
+     "titre": "Measuring the subjective cost of listening effort using a discounting task",
+     "annee": 2020,
+     "adresse": "https://doi.org/10.31234/osf.io/zc9jg",
+     "resume": "Younger and older adults listen to spoken sentences buried in noise, at several levels of difficulty. They then choose between a hard listening trial and an easier one that pays less. The authors move the smaller payment up and down until both options look equally good, which puts a price on the effort of listening. The aim is to compare the two age groups and to see how much individuals differ.",
+     "reponse": false,
+     "texte_de": "nous"
+    },
+    {
+     "titre": "Effort and time costs influence motivational asymmetries in self-benefitting vs pro-environmental decisions",
+     "annee": 2025,
+     "adresse": "https://doi.org/10.1038/s44271-025-00347-x",
+     "resume": "Seventy-four volunteers squeeze a sensor in their hand or wait, and in exchange earn either money for themselves or a cut in carbon emissions. The more force or time an offer demands, the less its reward is worth to them. The drop is not a straight line: a parabola fits it best for effort, a hyperbola for waiting. People put up with more effort and more waiting for their own benefit than for the climate, above all when the rewards are large.",
+     "reponse": true,
+     "texte_de": "nous"
+    },
+    {
+     "titre": "Consumers’ Willingness to Accept Time-of-Use Tariffs for Shifting Electricity Demand",
+     "annee": 2020,
+     "adresse": "https://doi.org/10.3390/en13081895",
+     "resume": "A survey in Germany asks households to pick between three electricity contracts: one with the same price all day, and two whose price depends on the hour. The two differ in when the expensive hours fall and in how appliances are controlled during those hours. The choices are used to study how willing households are to accept a price that changes during the day.",
+     "reponse": false,
+     "texte_de": "nous"
+    }
+   ]
+  },
+  {
+   "question": "Une batterie peut-elle apprendre par essais et erreurs (apprentissage par renforcement) quand se charger et se vider selon le prix de l'électricité ?",
+   "anglais": "Can a battery learn by trial and error (reinforcement learning) when to charge and discharge according to the electricity price?",
+   "mecanisme": "Le programme essaie, voit ce que chaque choix a rapporté, et garde les choix qui paient le mieux.",
+   "ailleurs": "apprentissage par renforcement",
+   "cas": [
+    {
+     "titre": "Multi-Factor Stochastic Price Modeling for Battery Storage Real Option Valuation: A Framework with Peak/Offpeak Dynamics",
+     "annee": 2026,
+     "adresse": "https://doi.org/10.2139/ssrn.6793078",
+     "resume": "The authors build a mathematical model of wholesale electricity prices in order to put a value on a battery and to optimise its trading. Prices for busy hours and for quiet hours move at random, pushed by several sources of noise, and each returns to its average at its own speed. Fourteen numbers are fitted to the immediate market and to the futures market, so that the model agrees with the futures curve.",
+     "reponse": false,
+     "texte_de": "nous"
+    },
+    {
+     "titre": "Commodity Prices and the Option Value of Storage",
+     "annee": 2007,
+     "adresse": "https://doi.org/10.2139/ssrn.1003751",
+     "resume": "Raw materials have to be stored, unlike shares or bonds, and a decision to store cannot be freely undone. This theoretical paper studies what such obstacles do to market prices when supply and demand balance. At times, the owners of storage do nothing at all. The authors compute what the right to sell later is worth, and use it to explain the benefit of holding the material itself.",
+     "reponse": false,
+     "texte_de": "nous"
+    },
+    {
+     "titre": "An application of reinforcement learning to residential energy storage under real-time pricing",
+     "annee": 2021,
+     "adresse": "https://arxiv.org/abs/2111.11367",
+     "resume": "A few places in America offer an electricity price that changes every hour and follows the wholesale market. The paper takes a battery under such a contract and lets a simple program, which learns from the rewards it receives, control it as well as possible. The authors note that earlier studies of flexible equipment had rarely looked at this kind of price.",
+     "reponse": true,
+     "texte_de": "nous"
+    },
+    {
+     "titre": "A Multi-Use Framework of Energy Storage Systems Using Reinforcement Learning for Both Price-Based and Incentive-Based Demand Response Programs",
+     "annee": 2022,
+     "adresse": "https://doi.org/10.2139/ssrn.4073324",
+     "resume": "One storage unit serves two kinds of programme at once: in the first, customers react to a tariff that depends on the time of day; in the second, they are paid to change their use. A learning agent starts without knowing anything about its surroundings and finds out by acting how to run the storage, moving purchases from expensive hours to cheap ones. In the experiments, its decisions come close to the best possible.",
+     "reponse": true,
+     "texte_de": "nous"
+    }
+   ]
+  },
+  {
+   "question": "Pour couvrir les erreurs de prévision, une réserve électrique calculée d'après la répartition probable de ces erreurs fait-elle mieux qu'une règle fixe ?",
+   "anglais": "To cover forecast errors, does an electricity reserve computed from the probable distribution of these errors do better than a fixed rule?",
+   "mecanisme": "La répartition probable des erreurs dit quels jours sont risqués : la réserve grandit ces jours-là et diminue les autres.",
+   "ailleurs": "prévision probabiliste",
+   "cas": [
+    {
+     "titre": "Probabilistic energy storage sizing for reducing wind power forecast uncertainty",
+     "annee": 2024,
+     "adresse": "https://doi.org/10.24084/repqj08.612",
+     "resume": "How large should a storage unit be if its job is to make short-term wind forecasts more dependable? The authors look at how the errors of the forecast are distributed and at how full the storage is over time. From this they derive a size for the equipment that keeps the remaining uncertainty within a chosen bound.",
+     "reponse": false,
+     "texte_de": "nous"
+    },
+    {
+     "titre": "Operating Dynamic Reserve Dimensioning Using Probabilistic Forecasts",
+     "annee": 2021,
+     "adresse": "https://arxiv.org/abs/2108.09362",
+     "resume": "Grid operators keep spare capacity to absorb surprises from wind, sun and demand. The amount is usually set by a simple rule, or by newer tools that only look at the single most likely forecast. This work sizes the spare capacity from forecasts that give a whole range of outcomes with their chances, so that it follows the weather risk of each day. Tests on real data from the Californian operator show that the risk goes down.",
+     "reponse": true,
+     "texte_de": "nous"
+    },
+    {
+     "titre": "Source-Agnostic Sizing of Flexibility Reserves",
+     "annee": 2026,
+     "adresse": "https://arxiv.org/abs/2608.08217",
+     "resume": "Errors in forecasts of demand, wind and sun are lopsided and sometimes extreme, which a fixed rule or a bell curve describes badly. The authors work out how these errors are distributed under the conditions of the moment, merge the three sources, and read from the result how much capacity to hold in each direction. On artificial data modelled on New York, the intended level of protection is reached with less capacity than fixed rules require.",
+     "reponse": true,
+     "texte_de": "nous"
+    },
+    {
+     "titre": "Efficient Estimation of Forecast Uncertainty Based on Recent Forecast Errors",
+     "annee": 2014,
+     "adresse": "https://doi.org/10.2139/ssrn.2785357",
+     "resume": "To say how uncertain a forecast is several steps ahead, practitioners often average the squares of recent errors, separately for each distance into the future; the further ahead, the fewer errors there are to average. This statistical paper measures what is gained by estimating all distances together. The gain can be large when few past errors are available.",
+     "reponse": false,
+     "texte_de": "nous"
+    }
+   ]
+  },
+  {
+   "question": "La prédiction conforme, une méthode qui promet une fréquence de réussite, permet-elle de calculer la réserve d'un réseau électrique en tenant la fiabilité promise ?",
+   "anglais": "Can conformal prediction, a method with a guaranteed success rate, set the operating reserve of a power grid while keeping the promised reliability?",
+   "mecanisme": "On règle la marge sur les erreurs de prévision déjà vues, pour tenir une fréquence de réussite promise.",
+   "ailleurs": "prédiction conforme",
+   "cas": [
+    {
+     "titre": "End-to-End Learning of Correlated Operating Reserve Requirements in Security-Constrained Economic Dispatch",
+     "annee": 2026,
+     "adresse": "https://arxiv.org/abs/2604.05167",
+     "resume": "How much reserve a grid should hold depends on how the errors of renewable forecasts move together. Instead of fixing that link in advance, the authors learn the shape of the set of errors to guard against, so that running the grid costs as little as possible while a promised share of cases stays covered. A separate calibration step, of the conformal type, is what keeps the promise on new data. Costs fall by nearly five percent compared with a common estimate, and the coverage observed stays above the goal.",
+     "reponse": true,
+     "texte_de": "nous"
+    },
+    {
+     "titre": "Active participation of wind power in operating reserves",
+     "annee": 2015,
+     "adresse": "https://doi.org/10.1049/iet-rpg.2014.0142",
+     "resume": "Wind farms increase the need for reserves; could they also supply some? This study asks whether it makes technical and economic sense to buy reserve capacity from wind producers. If the offers rest on probabilistic forecasts and are bought one day ahead, the capacity turns out to be there often enough.",
+     "reponse": false,
+     "texte_de": "nous"
+    },
+    {
+     "titre": "The Cost of Coverage: Conformalising Native Forecast Uncertainty for GB Wind Power",
+     "annee": 2026,
+     "adresse": "https://arxiv.org/abs/2611.09815",
+     "resume": "Operators use the ranges that come with wind forecasts when they decide on reserves, but reality falls outside these ranges more often than announced. The authors correct them with conformal prediction, for six forecasting models at two British wind farms, and measure the price of the correction. On average the ranges become honest at almost no cost, yet they still fail when the wind is strong. Correcting separately for each level of expected wind cuts the energy that falls outside the ranges on windy days by more than forty percent.",
+     "reponse": false,
+     "texte_de": "nous"
+    },
+    {
+     "titre": "Adaptive Calibration of Day-Ahead Flexibility Reserve Requirements Under Distribution Shift",
+     "annee": 2026,
+     "adresse": "https://arxiv.org/abs/2610.16075",
+     "resume": "Reserves planned from past data can become unreliable when conditions change. Here, the amount planned for the next day is corrected again and again as real outcomes arrive. One version, built on adaptive conformal inference, controls how often the reserve falls short; another controls the average size of the shortfall. Replayed in time order on real Texas data, with two days before an outcome can count, the first version covers about nine cases in ten, and the misses are shared evenly between the two directions.",
+     "reponse": true,
+     "texte_de": "nous"
+    }
+   ]
+  },
+  {
+   "question": "Dans une zone pauvre en grosses machines tournantes, l'opérateur du réseau limite le solaire et l'éolien. Si un parc passe à des onduleurs capables de soutenir le réseau, cette limite tombe-t-elle, et les prix négatifs de la zone changent-ils ?",
+   "anglais": "In an area with few large rotating machines, the grid operator limits solar and wind. If a plant switches to inverters able to support the grid, does this limit fall, and do negative prices in the area change?",
+   "mecanisme": "Des onduleurs qui tiennent le réseau eux-mêmes lèvent la limite ; plus de production arrive, et le prix local change.",
+   "ailleurs": "onduleurs capables de soutenir le réseau",
+   "cas": [
+    {
+     "titre": "Does renewable electricity generation reduce electricity prices?",
+     "annee": 2025,
+     "adresse": "https://doi.org/10.2139/ssrn.5285878",
+     "resume": "Does more wind and solar power make electricity cheaper in Australia, where coal still has its defenders? The report reviews earlier studies of how renewable growth and wholesale prices are linked. It then turns to one state, South Australia, to separate three influences on the market price: renewables, the closing of coal plants, and the price of gas.",
+     "reponse": false,
+     "texte_de": "nous"
+    },
+    {
+     "titre": "Estimation of maximum non-synchronous generation of renewable energy in the South Korea power system based on the minimum level of inertia",
+     "annee": 2024,
+     "adresse": "https://doi.org/10.1049/rpg2.12964",
+     "resume": "A grid needs a minimum of spinning mass to stay stable, and this limits how much wind and solar power it can accept at one moment. The authors first work out that minimum, then deduce the largest amount of such power the system can take. They apply the method to more than twenty-two thousand records of the South Korean grid in operation.",
+     "reponse": false,
+     "texte_de": "nous"
+    }
+   ]
+  },
+  {
+   "question": "Un programme qui apprend par essais et erreurs (apprentissage par renforcement) peut-il trouver le meilleur moment pour exercer une option ?",
+   "anglais": "Can a program that learns by trial and error (reinforcement learning) find the best time to exercise an option?",
+   "mecanisme": "On apprend ce que vaut le fait d'attendre encore ; on s'arrête dès qu'agir maintenant rapporte plus.",
+   "ailleurs": "apprentissage par renforcement",
+   "cas": [
+    {
+     "titre": "Reinforcement Learning in Real Option Models",
+     "annee": 2026,
+     "adresse": "https://arxiv.org/abs/2602.15643",
+     "resume": "When should an investor act on an opportunity that can wait? The authors treat this stopping problem with reinforcement learning, and add a term that rewards some randomness so that the program keeps exploring. They solve the modified problem exactly and prove that its decision boundary meets the classical one as the randomness fades. They then give two learning procedures that find the boundary; one of them needs no model and works from observed paths alone.",
+     "reponse": true,
+     "texte_de": "nous"
+    },
+    {
+     "titre": "Learning to Optimally Stop Diffusion Processes, with Financial Applications",
+     "annee": 2024,
+     "adresse": "https://arxiv.org/abs/2408.09242",
+     "resume": "The paper looks for the best moment to stop a random process whose rules are unknown, by learning from experience in continuous time. Stopping is rewritten as a choice between two actions, go on or stop, drawn with probabilities that the program improves. The resulting algorithms work well on American put options, on an investment problem with trading fees, and on cases with many dimensions.",
+     "reponse": true,
+     "texte_de": "nous"
+    },
+    {
+     "titre": "Solar Irradiance Prediction Using Reinforcement Learning Pre-Trained with Few Historical Data",
+     "annee": 2022,
+     "adresse": "https://doi.org/10.2139/ssrn.4312790",
+     "resume": "Forecasting sunshine a day ahead normally takes years of local weather records. This study uses a reinforcement learning model that needs only two weeks of solar measurements at the site, then runs on ordinary weather forecasts for over a year. Its yearly error is 7.0 percent, against 12.8 percent for a reference model built on a recurrent neural network.",
+     "reponse": false,
+     "texte_de": "nous"
+    },
+    {
+     "titre": "A First-Order BSPDE for Swing Option Pricing: Classical Solutions",
+     "annee": 2014,
+     "adresse": "https://arxiv.org/abs/1402.6444",
+     "resume": "This is a mathematical paper about swing options, contracts that let the holder take a variable volume up to a final date. It continues earlier work by the same authors, in which the value of the contract was described by a random equation running backwards in time. Under an added assumption, they prove that this value changes smoothly with the volume the holder can still take.",
+     "reponse": false,
+     "texte_de": "nous"
+    },
+    {
+     "titre": "Solving optimal stopping problems with Deep Q-Learning",
+     "annee": 2021,
+     "adresse": "https://arxiv.org/abs/2101.09682",
+     "resume": "The authors use reinforcement learning to decide when to exercise contracts that resemble options. The program learns what each possible action is worth in each situation, and the strategy follows from that. The simple case has a single right to exercise; the method is then extended to several rights under constraints, and swing options serve as examples.",
+     "reponse": true,
+     "texte_de": "nous"
+    }
+   ]
+  },
+  {
+   "question": "Sous terre, des microbes consomment une partie de l'hydrogène stocké, et la perte grandit avec le temps. Au bout de combien de temps ne vaut-il plus la peine de le garder, même si le prix est plus haut une saison plus tard ?",
+   "anglais": "Underground, microbes consume part of the stored hydrogen, and the loss grows with time. After how long is it no longer worth keeping, even if the price is higher a season later?",
+   "mecanisme": "La perte grandit avec le temps passé sous terre ; passé une certaine durée, elle dépasse le gain attendu de la vente.",
+   "ailleurs": "consommation de l'hydrogène par des microbes",
+   "cas": [
+    {
+     "titre": "Pore-scale study of microbial hydrogen consumption and wettability alteration during underground hydrogen storage",
+     "annee": 2023,
+     "adresse": "https://doi.org/10.3389/fenrg.2023.1124621",
+     "resume": "Many microbes that live underground feed on hydrogen and turn it, for instance, into methane, which matters for anyone who wants to store this gas in salt caverns or old gas fields. The authors inject hydrogen into a tiny laboratory device whose channels imitate the pores of a rock. Two days later, a sizeable part of the gas has been eaten. They also follow how the way water wets the surfaces changes.",
+     "reponse": false,
+     "texte_de": "nous"
+    },
+    {
+     "titre": "Beyond Pore Volume: Dynamic Storage Accessibility in Depleted Gas Reservoirs for Seasonal Underground Hydrogen Storage",
+     "annee": 2026,
+     "adresse": "https://doi.org/10.2139/ssrn.7044991",
+     "resume": "How much hydrogen can be taken back each season from an old gas field? The empty volume of the rock does not tell: what counts is the part of the gas that stays connected to the zone emptied by production. With the same quantity injected and the same calendar, about 97 percent is recovered when the gas sits in that zone, and about 68 percent when much of the rock stays idle during the season.",
+     "reponse": false,
+     "texte_de": "nous"
+    }
+   ]
+  }
+ ]
+}

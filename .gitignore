@@ -1,0 +1,21 @@
+# Ce que les programmes écrivent : tout vit dans brut/, hors du dépôt
+brut/
+__pycache__/
+*.pyc
+.pytest_cache/
+cosmos/apercus/
+
+# Environnements, réglages et clés : jamais dans le dépôt
+cosmos/_venv/
+.venv/
+node_modules/
+.env
+.env.*
+_cle_*.json
+.claude/
+CLAUDE.local.md
+
+# Ce que le lanceur pose à côté de lui : son Python, et le raccourci
+/python/
+/python.neuf-*/
+/Cosmos.lnk
