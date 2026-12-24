@@ -1969,7 +1969,11 @@ def dire(*lignes):
 
 
 def vrai_chemin(dossier, chemin):
-    return os.path.normpath(os.path.join(dossier, *chemin.split('/')))
+    """Un morceau de ce chemin peut venir de la page d'un inconnu. « .. » sortirait du dépôt ; « \\ » ou « : » ferait repartir Windows d'ailleurs, jusqu'à la machine d'un autre : la regarder suffit à lui parler."""
+    morceaux = chemin.split('/')
+    if any(x and not x.strip(' .') or re.search(r'[\\:\0]', x) for x in morceaux[morceaux[0] == '..' and morceaux[1:2] in (['atelier'], ['juge']):]):
+        raise RuntimeError('chemin refusé, il sort du dépôt : ' + cite(chemin))
+    return os.path.normpath(os.path.join(dossier, *morceaux))
 
 
 def racine_de(chemin):
@@ -2484,7 +2488,7 @@ def creer(w, genre, champs, joint=None, etape=''):
             if double and genre == 'controle':                    # le même couple est arrivé d'ailleurs pendant que tu écrivais : lequel as-tu contrôlé ?
                 p.faute(1, 'deux pages pour ce couple : ton brouillon %s, et %s, arrivée d\'ailleurs ; effacer ton brouillon, ou, si ta question est autre : « wiki.py nouvelle --modele --autre %s »' % (
                     double.chemin, w.prob[vise].chemin, vise))
-            if os.path.exists(vrai_chemin(w.dossier, p.chemin)):
+            if re.fullmatch('(prob|lot)-' + SIGNES, vise) and os.path.exists(vrai_chemin(w.dossier, p.chemin)):       # sinon, la faute est déjà dite
                 p.faute(1, 'ce fichier existe déjà, au mot près : %s' % p.chemin)
         if genre == 'rejeu':
             t = w.suivi.get(p['fichier rejoué'])
@@ -2786,7 +2790,7 @@ def cmd_taches(w, metier=None):
 def preuves_a_relire(w, ident):
     """Les preuves des deux juges : chacun a ses propres pages web, le relecteur lit les deux dossiers."""
     d = ['%s/%s' % (c.chemin.rsplit('/', 1)[0], c['preuve']) for c in paire(w.prob[ident], w.de(ident, 'controle'))]
-    return ['%s/%s' % (x, f) for x in d for f in sorted(lire_code(vrai_chemin(w.dossier, x))[0]) if f.endswith('.json')]
+    return ['%s/%s' % (x, f) for x in d if re.search('/preuve-%s$' % SIGNES, x) for f in sorted(lire_code(vrai_chemin(w.dossier, x))[0]) if f.endswith('.json')]
 
 
 def pas_a_un_local(w, pour, vise, ident):
@@ -3358,11 +3362,11 @@ def comparer(j, x):
 
 
 def dossier_joint(w, t):
-    return '%s/%s' % (t.chemin.rsplit('/', 1)[0], t['code'])
+    return '%s/%s' % (t.chemin.rsplit('/', 1)[0], t[JOINTS[t.genre]])
 
 
 def rejouable(w, t):
-    return t.genre == 'tent' and t['code'].startswith('code-') and os.path.isfile(vrai_chemin(w.dossier, dossier_joint(w, t) + '/' + REJEU))
+    return bool(t.genre == 'tent' and re.fullmatch('code-' + SIGNES, t['code'])) and os.path.isfile(vrai_chemin(w.dossier, dossier_joint(w, t) + '/' + REJEU))
 
 
 def f_refait(w, tent):
@@ -3914,7 +3918,7 @@ def a_emballer(w, t):
     with open(vrai_chemin(w.dossier, t.chemin), encoding='utf-8') as h:
         r = {t.chemin.rsplit('/', 1)[1]: h.read().replace('\r\n', '\n')}
     joint = t[JOINTS[t.genre]] if t.genre in JOINTS else ''
-    if re.match(r'(code|preuve)-', joint):
+    if re.fullmatch('(code|preuve)-' + SIGNES, joint):
         r.update({joint + '/' + n: x for n, x in lire_code(vrai_chemin(w.dossier, '%s/%s' % (t.chemin.rsplit('/', 1)[0], joint)))[0].items()})
     return r
 
@@ -4014,9 +4018,15 @@ def cmd_envoyer(w, vers, base):
     dire(*('reste sur ta machine : %s : %s' % x for x in sorted(restent.items()) if x[1]))
     code = 0
     for ident, ts in sorted(colis.items()):
+        titre = 'Wiki : %s, %s' % (', '.join(dict.fromkeys(metier(t) for t in ts)), ident)
+        # Une page de « brouillon/ » retouchée à la main peut porter une clé, un courriel ou un chemin du PC, et partir avec une autre qui la cite. Regardé avant de lire ce qui lui est joint.
+        abimes = [t.chemin for t in ts if any(f.startswith((t.chemin, dossier_joint(w, t)) if t.genre in JOINTS else t.chemin) for f in w.locales)]
+        if abimes:
+            dire('%s : pas prêt, %s en faute sur ta machine : %s ; « wiki.py verifier » dit quoi corriger' % (titre, pluriel(len(abimes), 'fichier'), ', '.join(abimes)))
+            code = 1
+            continue
         fichiers = textes(ts)
         parts = couper(fichiers)
-        titre = 'Wiki : %s, %s' % (', '.join(dict.fromkeys(metier(t) for t in ts)), ident)
         faute = ouvrir_colis('\n'.join(parts))[1] if parts else 'colis trop gros : %d signes, deux fois %d au plus' % (len(emballer(fichiers)), COLIS_SIGNES)
         if voix_en_trop(ts):
             dire('%s : pas prêt, le dépôt le refuserait. Un compte n\'a qu\'une voix par sujet, même avec plusieurs agents' % titre, *('  ' + x for x in voix_en_trop(ts)),

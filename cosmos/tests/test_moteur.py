@@ -8,6 +8,7 @@ texte un vecteur tiré de son empreinte. Rien n'est écrit dans brut/ : les cons
 """
 import hashlib
 import http.client
+import http.server
 import itertools
 import json
 import math
@@ -21,6 +22,9 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+
+for nom in 'torch', 'zstandard':                                 # le moteur et son petit monde en ont besoin : sans eux, sautés avec la raison, pas 180 échecs
+    pytest.importorskip(nom)
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 TOL = 2e-4                                                      # scores arrondis à 4 décimales des deux côtés
@@ -292,7 +296,7 @@ def reference(moteur, ref, z, k, f, couches, soi=None):
     tous = []
     for nom in couches:
         r = ref[nom]
-        s = (r['code'] * ref['ech']) @ z
+        s = (r['code'] * ref['ech']).astype(np.float64) @ np.asarray(z, dtype=np.float64)      # en double : en simple, l'arrondi du processeur changeait l'ordre de deux fiches à 0,00000002 près
         ok = permis(moteur, r, nom, f)
         if soi and soi[0] == nom:
             ok[soi[1]] = False
@@ -1803,3 +1807,38 @@ def test_le_dossier_de_travail_est_cree_au_premier_ecrit(tmp_path):
                                "assert carte.vecteurs_sujets(s, Faux()).shape == (2, 1024)\n"
                                "assert sorted(os.listdir('brut/_cosmos')) == ['vecteurs.json', 'vecteurs.npy']"]):
         dans(clone_neuf(tmp_path / str(k)), '-c', debut + suite)
+
+
+def test_le_service_ne_passe_pas_par_un_mandataire(monkeypatch):
+    """La demande au service de cette machine va droit à lui : un mandataire réglé sur la machine la lirait, ou ne saurait pas la porter."""
+    import moteur
+    recus = {'service': 0, 'mandataire': 0}
+
+    def serveur(qui):
+        class Reponse(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                recus[qui] += 1
+                self.rfile.read(int(self.headers['Content-Length']))
+                corps = b'{"de": "%s"}' % qui.encode()
+                self.send_response(200)
+                self.send_header('Content-Length', str(len(corps)))
+                self.end_headers()
+                self.wfile.write(corps)
+
+            def log_message(self, *a):
+                pass
+        s = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Reponse)
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+        return s
+    service, mandataire = serveur('service'), serveur('mandataire')
+    for nom in 'NO_PROXY', 'no_proxy':
+        monkeypatch.delenv(nom, raising=False)
+    for nom in 'HTTP_PROXY', 'http_proxy', 'ALL_PROXY', 'all_proxy':
+        monkeypatch.setenv(nom, 'http://127.0.0.1:%d' % mandataire.server_port)
+    try:
+        assert moteur.demander({'commande': 'centre'}, service.server_port) == {'de': 'service'}
+    finally:
+        for s in service, mandataire:
+            s.shutdown()
+            s.server_close()
+    assert recus == {'service': 1, 'mandataire': 0}

@@ -18,6 +18,7 @@ import subprocess
 import sys
 import threading
 import time
+import types
 
 import numpy as np
 import pytest
@@ -1457,6 +1458,7 @@ def test_banc_ne_depend_pas_du_dossier_courant(tmp_path, monkeypatch):
     (cmd, k), = recu
     assert k['cwd'] == LG.RACINE and k['env']['COSMOS_MOTEUR'] == os.path.join(LG.RACINE, 'brut', '_cosmos', 'moteur_essai')
     assert all(os.path.isabs(x) for x in (cmd[0], cmd[1], k['cwd'], k['env']['COSMOS_MOTEUR'], B.F_MESURES))
+    assert cmd[0] == sys.executable                              # le Python qui joue le banc, pas celui d'un dossier de Windows
     assert dit[-1].endswith('1 / 1') and 'brut/_cosmos/moteur_essai' in dit[0]
     assert os.getcwd() == str(tmp_path) and not os.listdir(tmp_path)
 
@@ -1668,6 +1670,56 @@ def test_meas_dit_la_voie_de_chaque_publication(sonde, monkeypatch):
     assert ' W0 "T0"\n' in s and ' W1 "T1" (by words)\n' in s and ' W2 "T2" (by meaning and words)' in s
 
 
+def test_le_compteur_de_jetons_ne_va_pas_en_ligne(monkeypatch):
+    """tiktoken est là, pas son vocabulaire : il irait le chercher. SONDE s'en passe. Déjà là : il sert."""
+    demandes = []
+    t, chargeur = types.ModuleType('tiktoken'), types.ModuleType('tiktoken.load')
+    chargeur.read_file = porte = lambda adresse: demandes.append(adresse) or b''
+    t.load, t.get_encoding = chargeur, lambda nom: chargeur.read_file('https://ailleurs.example.org/' + nom)
+    monkeypatch.setitem(sys.modules, 'tiktoken', t)
+    monkeypatch.setitem(sys.modules, 'tiktoken.load', chargeur)
+    assert LG.compteur_de_jetons() is None and not demandes and chargeur.read_file is porte
+    t.get_encoding = lambda nom: 'le compteur ' + nom
+    assert LG.compteur_de_jetons() == 'le compteur o200k_base' and chargeur.read_file is porte
+    monkeypatch.setitem(sys.modules, 'tiktoken', None)
+    assert LG.compteur_de_jetons() is None
+
+
+def test_une_bibliotheque_des_liens_absente_n_arrete_pas_le_reste(monkeypatch):
+    """« state », et « kw » sur un ensemble, se passent des liens : la réponse le dit, au lieu de s'arrêter."""
+    b = LG.Briques.__new__(LG.Briques)
+    monkeypatch.setattr(LG.portable, 'manquantes', lambda sens=False: ['duckdb'])
+    monkeypatch.setattr(LG.portable, 'editions', lambda: ['x'])
+    monkeypatch.setenv('COSMOS_PORTABLE', 'x')
+    b._lr = b._G = b._lr_raison = None
+    faux = types.ModuleType('liens_reels')
+    faux.ouvrir = lambda: (_ for _ in ()).throw(ModuleNotFoundError('x', name='duckdb'))
+    monkeypatch.setitem(sys.modules, 'liens_reels', faux)
+    with pytest.raises(LG.BriqueAbsente, match='pip install duckdb'):
+        b.liens_reels()
+    monkeypatch.setattr(LG.portable, 'manquantes', lambda sens=False: [])
+    with pytest.raises(ModuleNotFoundError):                     # une bibliothèque que le guide ne connaît pas : l'erreur reste entière
+        b.liens_reels()
+
+
+def test_une_edition_installee_apres_le_depart_est_vue(monkeypatch, tmp_path):
+    """SONDE lancé d'abord, l'édition installée ensuite : la demande d'après la voit, sans relancer."""
+    b, la = LG.Briques.__new__(LG.Briques), []
+    monkeypatch.setattr(LG, 'RACINE', str(tmp_path))
+    monkeypatch.setattr(LG.portable, 'editions', lambda: la)
+    monkeypatch.delenv('COSMOS_PORTABLE', raising=False)
+    monkeypatch.setenv('LIENS_REELS_ESSAI', '')
+    b._lr = b._G = b._lr_raison = None
+    faux = types.ModuleType('liens_reels')
+    faux.ouvrir = lambda: types.SimpleNamespace(dossier='ici')
+    monkeypatch.setitem(sys.modules, 'liens_reels', faux)
+    for _ in range(2):
+        with pytest.raises(LG.BriqueAbsente, match='installer l.édition portable'):
+            b.liens_reels()
+    la.append('ici')
+    assert b.liens_reels()[0] is faux and b.lr_donnees == 'edition'
+
+
 def test_fiche_a_400_jetons_au_plus(sonde, monkeypatch):
     t = vrai_tiktoken()
 
@@ -1768,3 +1820,37 @@ def test_le_service_charge_avant_la_premiere_demande(monkeypatch, tmp_path, caps
     monkeypatch.setattr(LG, 'Executeur', lambda **k: executeurs.append(vrai(**k)) or executeurs[0])
     LG.servir(1, True, False)
     assert vus == [present] and ('sans moteur' in capsys.readouterr().err) != present
+
+
+def test_le_service_ne_passe_pas_par_un_mandataire(monkeypatch):
+    """La demande au service de cette machine va droit à lui : un mandataire réglé sur la machine la lirait, ou ne saurait pas la porter."""
+    recus = {'service': 0, 'mandataire': 0}
+
+    def serveur(qui):
+        class Reponse(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                recus[qui] += 1
+                self.rfile.read(int(self.headers['Content-Length']))
+                corps = b'{"de": "%s"}' % qui.encode()
+                self.send_response(200)
+                self.send_header('Content-Length', str(len(corps)))
+                self.end_headers()
+                self.wfile.write(corps)
+
+            def log_message(self, *a):
+                pass
+        s = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Reponse)
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+        return s
+    service, mandataire = serveur('service'), serveur('mandataire')
+    for nom in 'NO_PROXY', 'no_proxy':
+        monkeypatch.delenv(nom, raising=False)
+    for nom in 'HTTP_PROXY', 'http_proxy', 'ALL_PROXY', 'all_proxy':
+        monkeypatch.setenv(nom, 'http://127.0.0.1:%d' % mandataire.server_port)
+    try:
+        assert LG.demander_service('1', service.server_port) == '{"de": "service"}'
+    finally:
+        for s in service, mandataire:
+            s.shutdown()
+            s.server_close()
+    assert recus == {'service': 1, 'mandataire': 0}

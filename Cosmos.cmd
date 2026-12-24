@@ -21,6 +21,8 @@ exit /b 1
 :python
 rem Ouvert depuis PowerShell 7, celui de Windows chercherait ses commandes dans les dossiers de l'autre.
 set "PSModulePath="
+rem Une variable de ce nom, si quelqu'un en a pose une, cacherait le vrai code de sortie.
+set "ERRORLEVEL="
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%~dp0cosmos\lanceur\demarrer.ps1" %*
 set "CODE=%errorlevel%"
 if "%CODE%"=="0" exit /b 0

@@ -1,14 +1,19 @@
 # -*- coding: utf-8 -*-
 """Mettre à jour cette copie du cosmos : un clic de la personne, à chaque fois. Rien n'est demandé à GitHub avant ce clic.
 
-  regarder(depot, vers)     ce qui se dit sans réseau : d'où vient cette copie, et de quand elle est
-  recevoir(depot, vers)     la mise à jour, par « wiki.py recevoir » : une avance simple, ou rien ; jamais de mélange, jamais de force
+  regarder(depot, vers)            ce qui se dit sans réseau : d'où vient cette copie, et de quand elle est
+  recevoir(depot, vers, verrou)    la mise à jour, par « wiki.py recevoir » : une avance simple, ou rien ; jamais de mélange, jamais de force
+  en_cours(verrou)                 une mise à jour tourne-t-elle, même lancée par un lanceur refermé depuis ?
 
-vers : le dépôt écrit dans edition.json, et lui seul. Son adresse est comparée avant, et git n'a droit qu'à « https » : ni un autre dépôt, ni un autre chemin. Il ne demande jamais de mot de passe.
+vers : le dépôt écrit dans edition.json, et lui seul. Son adresse est comparée avant, et git n'a droit qu'à « https », certificat vérifié : ni un autre dépôt, ni un autre chemin. Il ne demande jamais
+de mot de passe.
 """
+import errno
 import os
 import re
 import subprocess
+import sys
+import time
 
 import agents
 import conduite
@@ -16,28 +21,95 @@ import edition
 
 ADRESSE, CHEMIN = 'https://github.com/%s', 'https'               # les essais y mettent un dossier de cette machine
 SANS_OUTIL = re.compile(r'(?:wiki|atelier)/(?!outils/|consignes/).*|[^/]*\.md', re.S)       # les textes ; tout le reste compte comme un outil, et demande de relancer
-DUREE = 1800                                                     # au-delà, on n'attend plus ; git n'est pas coupé : un mélange interrompu laisserait la copie à moitié changée
 
 
-def _env():
-    return dict(conduite.sans_python(os.environ), PYTHONIOENCODING='utf-8', PYTHONDONTWRITEBYTECODE='1', GIT_ALLOW_PROTOCOL=CHEMIN, GIT_TERMINAL_PROMPT='0', GIT_ASKPASS='', GCM_INTERACTIVE='never',
+def _env(url=''):
+    """L'environnement de git, et ce qu'on lui impose, quels que soient les réglages de la personne. url : l'adresse écrite dans cette copie. Le certificat est vérifié : un réglage donné pour une
+    adresse l'emporte sur le réglage général, on pose donc les deux. L'adresse est suivie telle quelle : beaucoup de gens font remplacer github.com par « ssh », auquel git n'a pas droit ici.
+    Un fichier changé des deux côtés fait refuser, au lieu de recevoir des marques de conflit."""
+    e = {k: v for k, v in conduite.sans_python(os.environ).items() if k.upper() not in ('GIT_SSL_NO_VERIFY', 'GIT_CONFIG_PARAMETERS')}
+    impose = [('merge.autoStash', 'false'), ('http.sslVerify', 'true')] + ([('http.%s.sslVerify' % url, 'true'), ('url.%s.insteadOf' % url, url)] if url else [])
+    deja = int(e['GIT_CONFIG_COUNT']) if re.fullmatch('[0-9]{1,4}', e.get('GIT_CONFIG_COUNT', ''), re.ASCII) else 0      # ceux de la personne restent, avant les nôtres : le dernier l'emporte
+    for n, (cle, valeur) in enumerate(impose, deja):
+        e['GIT_CONFIG_KEY_%d' % n], e['GIT_CONFIG_VALUE_%d' % n] = cle, valeur
+    return dict(e, GIT_CONFIG_COUNT=str(deja + len(impose)), PYTHONIOENCODING='utf-8', PYTHONDONTWRITEBYTECODE='1', GIT_ALLOW_PROTOCOL=CHEMIN, GIT_TERMINAL_PROMPT='0', GIT_ASKPASS='', GCM_INTERACTIVE='never',
                 GIT_HTTP_LOW_SPEED_LIMIT='1000', GIT_HTTP_LOW_SPEED_TIME='60')      # un site muet pendant une minute : git abandonne de lui-même
 
 
-def _lancer(commande, dossier, duree):
-    """(code de sortie, texte), ou (None, '')."""
+def _lancer(commande, dossier, duree=60, url='', erreurs=False):
+    """(code de sortie, texte), ou (None, ''). duree None : jusqu'au bout. erreurs : ce que git dit sur sa seconde sortie, en anglais."""
     try:
-        r = subprocess.run(commande, cwd=dossier, env=_env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=duree, **agents._SANS_FENETRE)
+        r = subprocess.run(commande, cwd=dossier, env=dict(_env(url), **({'LC_ALL': 'C'} if erreurs else {})), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT if erreurs else subprocess.DEVNULL, timeout=duree, **agents._SANS_FENETRE)
     except (OSError, subprocess.TimeoutExpired):
         return None, ''
     return r.returncode, r.stdout.decode('utf-8', 'replace')
 
 
-def _git(depot, *mots):
+# ================================================================ une seule à la fois
+def _tenir(verrou):
+    """Le verrou, tenu tant que ce fichier reste ouvert et que ce programme vit ; None : un autre le tient. Un disque qui ne sait pas verrouiller ne bloque rien."""
+    f = open(verrou, 'a+b')
+    try:
+        if os.name == 'nt':
+            import msvcrt
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as e:
+        if e.errno in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+            f.close()
+            return None
+    return f
+
+
+def _essayer(verrou, fois):
+    for n in range(fois):
+        f = _tenir(verrou)
+        if f:
+            return f
+        time.sleep(0.05)                                         # quelqu'un d'autre regarde peut-être, lui aussi
+
+
+def en_cours(verrou):
+    try:
+        f = os.path.exists(verrou) and _essayer(verrou, 3)
+    except OSError:
+        return False
+    if f:
+        f.close()
+    return f is None
+
+
+def principal(verrou, *commande):
+    """Un programme à part tient le verrou et mène la mise à jour jusqu'au bout, même si la fenêtre du lanceur se ferme : un mélange interrompu laisserait la copie à moitié changée."""
+    f = _essayer(verrou, 40)
+    if not f:
+        print('rien n\'est changé : une autre mise à jour est en cours')
+        return 1
+    r = subprocess.run(commande, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    f.close()
+    sys.stdout.buffer.write(r.stdout)
+    return r.returncode
+
+
+# ================================================================ cette copie
+def _git(depot, *mots, url=''):
     """Ce que dit git de cette copie, ou None. Aucune de ces questions ne va en ligne."""
     g = agents.places('git')
-    code, texte = _lancer([g[0], *mots], depot, 60) if g else (None, '')
+    code, texte = _lancer([g[0], *mots], depot, url=url) if g else (None, '')
     return texte.rstrip('\n') if code == 0 else None
+
+
+def illisible(depot):
+    """Pourquoi git ne veut pas lire cette copie, ou None. Un dossier fait par un autre compte de l'ordinateur, ou rangé sur une clé : git donne lui-même la commande qui l'accepte."""
+    g = agents.places('git')
+    code, texte = _lancer([g[0], 'rev-parse', '--git-dir'], depot, erreurs=True) if g else (0, '')
+    if code != 0:
+        m = re.search('dubious ownership|unsafe repository', texte) and re.search(r'git config --global --add safe\.directory \S.*', texte)
+        return edition.Refus('compte', texte, faire=m[0].strip()) if m else edition.Refus('inconnue', texte or 'git ne répond pas')
 
 
 def regarder(depot, vers):
@@ -49,27 +121,52 @@ def regarder(depot, vers):
     return {'phase': 'prete', 'vers': vers, 'du': int(t) if re.fullmatch('[0-9]{1,12}', t, re.ASCII) else None}
 
 
-def recevoir(depot, vers):
+def tete(depot):
+    return _git(depot, 'rev-parse', 'HEAD')
+
+
+def venu(depot, avant, apres):
+    """Ce qui a changé entre deux états de cette copie. Git ne le dit plus : on fait comme si du code était venu."""
+    bouges = [f for f in (_git(depot, 'diff', '--name-only', '--no-renames', '-z', avant, apres) or '\0?').split('\0') if f] if avant != apres else []
+    return {'fichiers': len(bouges), 'outils': any(not SANS_OUTIL.fullmatch(f) for f in bouges)}
+
+
+def _le_depot(depot, vers):
+    """(le nom que git lui donne ici, son adresse telle qu'elle est écrite). Refus : ce que git irait chercher sous ce nom n'est pas la branche ordinaire de ce dépôt-là, et d'aucun autre."""
+    lire, voulue = lambda *cle: (_git(depot, 'config', '--get-all', '.'.join(cle)) or '').splitlines(), ADRESSE % vers
+    pareil = lambda url: re.sub(r'(?:\.git)?/?$', '', url or '').lower() == voulue.lower()
+    la = 'upstream' if 'upstream' in (_git(depot, 'remote') or '').split() else 'origin'      # dans une copie de copie, le dépôt d'origine est « upstream » : c'est aussi la règle de wiki.py
+    url = next(iter(lire('remote', la, 'url')), '')
+    if not pareil(url):
+        raise edition.Refus('autre', faire='git remote %s upstream %s' % ('set-url' if la == 'upstream' else 'add', voulue))
+    suivie = _git(depot, 'remote', 'get-url', la, url=url)
+    detours = ['%s -> %s' % (url, suivie or '?')] if not pareil(suivie) else []
+    detours += ['remotes.%s = %s' % (la, x) for x in lire('remotes', la)]      # un groupe du même nom : git irait aussi chez les autres
+    detours += ['remote.%s.fetch = %s' % (la, x) for x in lire('remote', la, 'fetch') or ['?'] if not re.fullmatch(r'\+?refs/heads/(\*|[^:*]+):refs/remotes/%s/\1' % la, x)]      # la proposition d'un inconnu, prise pour la branche du dépôt
+    if detours:
+        raise edition.Refus('detour', phrases=[edition.sans_chemin(x)[:400] for x in detours[:5]])
+    if _git(depot, 'config', '--bool', '--get-urlmatch', 'http.sslVerify', url, url=url) == 'false':      # un vieux git n'écoute pas ce que _env lui impose
+        raise edition.Refus('sans_controle', faire='git config --global http.sslVerify true')
+    return la, url
+
+
+def recevoir(depot, vers, verrou):
     """{fichiers : combien ont changé, outils : est-ce que du code est venu}. Refus : rien n'est changé."""
     if not agents.places('git'):
         raise edition.Refus('sans_git')
-    noms = (_git(depot, 'remote') or '').split()
-    la = 'upstream' if 'upstream' in noms else 'origin'          # dans une copie de copie, le dépôt d'origine est « upstream » : c'est aussi la règle de wiki.py
-    voulue = ADRESSE % vers
-    if re.sub(r'(?:\.git)?/?$', '', _git(depot, 'remote', 'get-url', la) or '').lower() != voulue.lower():
-        raise edition.Refus('autre', faire='git remote %s upstream %s' % ('set-url' if la == 'upstream' else 'add', voulue))
-    avant = _git(depot, 'rev-parse', 'HEAD')
-    code, texte = _lancer([agents.python(), os.path.join('outils', 'wiki.py'), 'recevoir', '--vers', la], os.path.join(depot, 'wiki'), DUREE)
-    apres = _git(depot, 'rev-parse', 'HEAD')
-    if avant and apres and avant != apres:
-        bouges = [f for f in (_git(depot, 'diff', '--name-only', '--no-renames', '-z', avant, apres) or '\0?').split('\0') if f]      # si git ne le dit plus : on fait comme si du code était venu
-        return {'fichiers': len(bouges), 'outils': any(not SANS_OUTIL.fullmatch(f) for f in bouges)}
-    if code == 0 and avant:
-        return {'fichiers': 0, 'outils': False}
+    pourquoi = illisible(depot)
+    if pourquoi:
+        raise pourquoi
+    la, url = _le_depot(depot, vers)
+    avant = tete(depot)
+    code, texte = _lancer([agents.python(), '-B', os.path.abspath(__file__), verrou, agents.python(), os.path.join('outils', 'wiki.py'), 'recevoir', '--vers', la], os.path.join(depot, 'wiki'), None, url)
+    apres = tete(depot)
+    if avant and apres and (avant != apres or code == 0):
+        return venu(depot, avant, apres)
     lignes = [x for x in texte.splitlines() if x.strip()]
     dit = lignes[-1] if lignes else ''
     if re.match(r'mise à jour impossible (?:\(git (?:fetch|ls-remote) :|: le dépôt « [^»]*» ne répond pas )', dit):
-        raise edition.Refus('reseau', dit)
+        raise edition.Refus('certificat' if re.search('certificat|CertGet|SEC_E_(?:UNTRUSTED|WRONG|CERT)|CERT_', dit, re.I) else 'reseau', dit)
     if dit.startswith('mise à jour impossible (git merge :'):
         a_toi = [f for f in (_git(depot, 'diff', '--name-only', '-z', 'HEAD') or '').split('\0') if f and not SANS_OUTIL.fullmatch(f)]
         if a_toi:
@@ -77,3 +174,7 @@ def recevoir(depot, vers):
     if dit.startswith('rien n\'est changé : ') or dit.endswith('mettre ta version de côté, puis relancer'):
         raise edition.Refus('refuse', phrases=[x[len('rien n\'est changé : '):][:400] if x.startswith('rien n\'est changé : ') else x[:400] for x in lignes[:5]])
     raise edition.Refus('inconnue', dit or 'réponse inattendue (%s)' % code)
+
+
+if __name__ == '__main__':
+    sys.exit(principal(*sys.argv[1:]))

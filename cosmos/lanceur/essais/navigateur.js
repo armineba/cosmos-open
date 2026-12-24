@@ -41,7 +41,7 @@ const MAJ = `import time
 R, suite = lanceur.edition.Refus, []
 lanceur.maj.regarder = lambda d, v: {'phase': 'prete', 'vers': 'une-personne/cosmos', 'du': 1798000000}
 suite += [R('reseau', 'mise à jour impossible (git fetch : fatal: unable to access)'), R('autre', faire='git remote add upstream https://github.com/une-personne/cosmos'), R('refuse', phrases=['wiki/une-page-au-nom-tres-long-' + 60 * 'x' + '.md : changé ici et là-bas ; mettre ta version de côté, puis relancer']), {'fichiers': 2, 'outils': False}, {'fichiers': 5, 'outils': True}]
-def recevoir(d, v):
+def recevoir(d, v, verrou):
     time.sleep(0.8)
     x = suite.pop(0)
     if isinstance(x, Exception): raise x

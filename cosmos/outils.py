@@ -30,6 +30,22 @@ def note(*a):
     print(time.strftime('[%H:%M:%S]'), *a, flush=True)
 
 
+def fichier_de_pause():
+    """Le fichier qui, tant qu'il existe, demande à cette machine de ne rien lire ni calculer de lourd : la première ligne de brut/_pause.txt (hors du dépôt, propre à chaque
+    machine) en donne le chemin entier. '' s'il n'y en a pas : rien n'attend. Un _pause.txt vide ou illisible : comme s'il n'y en avait pas."""
+    try:
+        with open(os.path.join(RACINE, 'brut', '_pause.txt'), encoding='utf-8-sig') as f:
+            dit = f.readline(4096).strip()
+    except (OSError, ValueError):
+        return ''
+    return dit if os.path.isabs(dit) else ''                     # « . » existe toujours : tout attendrait sans fin
+
+
+def en_pause(fichier):
+    """Faut-il céder la machine ? Rend celui des fichiers de pause qui existe, ou ''. Il y en a deux au plus : celui de la machine, et celui que nomme COSMOS_PAUSE, qui s'y ajoute."""
+    return next((f for f in (fichier, os.environ.get('COSMOS_PAUSE', '')) if os.path.exists(f)), '')
+
+
 def perime(fichier, *sources):
     """Vrai si le fichier manque, ou si l'une de ses sources a été refaite après lui : une reprise ne doit pas le garder."""
     return not os.path.exists(fichier) or any(os.path.exists(s) and os.path.getmtime(s) > os.path.getmtime(fichier) for s in sources)

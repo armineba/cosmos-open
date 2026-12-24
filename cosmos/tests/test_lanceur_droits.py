@@ -410,6 +410,17 @@ def test_l_interprete_ne_vient_pas_du_depot_par_un_detour(ici, tmp_path):
         assert not juge('"%s"' % x + lit, ici), x
 
 
+def test_l_interprete_se_reconnait_a_sa_place_sur_le_disque(ici, tmp_path, monkeypatch):
+    """Un même dossier a parfois deux noms qu'aucune règle de texte ne relie : majuscules (macOS, /mnt/c), /System/Volumes/Data, /mnt/wslg. Ici, un lien que le système ne dit pas suivre."""
+    lit = " -lc '%s'" % BON
+    base.lier(tmp_path / 'Ailleurs', os.path.dirname(ici))
+    monkeypatch.setattr(droits.os.path, 'realpath', os.path.abspath)
+    nom = str(tmp_path / 'Ailleurs').replace(os.sep, '/')
+    for x in ('%s/wiki/%s/bash' % (nom, B), '%s/bash' % nom, '%s/pas/encore/la/bash' % nom):
+        assert not juge('"%s"' % x + lit, ici), x
+    assert juge('"%s/bash"' % str(tmp_path).replace(os.sep, '/') + lit, ici)
+
+
 @pytest.mark.parametrize('page', ['README.md', '../cosmos/portable.py'])
 def test_une_page_qui_est_un_lien_est_fermee(page, ici, monkeypatch):
     """À la racine de wiki/ ou dans cosmos/, un lien vers un fichier privé du même dépôt."""

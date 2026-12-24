@@ -147,12 +147,12 @@
   // ---------------------------------------------------------------- la phrase d'avant le départ
   function peindreDepart() {
     const p = $('phrase'), combien = montant(), P = M.phrase;
-    const non = E.agent.phase === 'cherche' || (E.agent.phase === 'trouve' && E.agent.connecte !== false && E.limites.phase === 'lecture') ? P.lecture
+    const non = E.maj.phase === 'cours' ? P.maj : E.agent.phase === 'cherche' || (E.agent.phase === 'trouve' && E.agent.connecte !== false && E.limites.phase === 'lecture') ? P.lecture
       : E.agent.phase !== 'trouve' || E.agent.connecte === false ? P.sansAgent : E.maj.phase === 'zip' ? P.zip : !combien ? P.plein : travail === 'resoudre' && !E.wiki.sujets.length ? P.resoudre : null;
     const x = examen(), local = E.agent.famille === 'local' && travail === 'resoudre', autre = [M.autre, reglages];
     geste = ['absent', 'casse'].includes(E.agent.phase) ? [M.brancher, reglages] : local ? autre : !x ? [M.lancer, lancer] : { aucun: [M.essayer, () => agir('essayer')], cours: [M.session.arreter, () => agir('arreter')], panne: [M.encore, () => agir('essayer')], fini: autre }[x.phase];
-    $('lancer').textContent = geste[0]; $('lancer').disabled = non === P.zip || !(local || x || geste[1] === reglages) && !!non;
-    if (local || x || non) { p.textContent = non === P.zip ? non : local ? P.essai.resoudre : x ? dire(P.essai[x.phase === 'fini' ? 'rate' : x.phase], x) : non; return; }
+    $('lancer').textContent = geste[0]; const rien = [P.zip, P.maj].includes(non); $('lancer').disabled = rien || !(local || x || geste[1] === reglages) && !!non;
+    if (local || x || non) { p.textContent = rien ? non : local ? P.essai.resoudre : x ? dire(P.essai[x.phase === 'fini' ? 'rate' : x.phase], x) : non; return; }
     p.replaceChildren((travail === 'chercher' ? P.chercher : choisis.size ? P.choisis(choisis.size) : P.file) + ' · ', el('b', '', combien));
   }
   let geste = [M.lancer, () => {}];
@@ -160,8 +160,8 @@
   function lancer() {
     const a = E.agent, d = $('avertir'), A = M.avertir, fermer = () => d.close();
     const payant = A.payer(a, montant()), vu = { genre: mesure().genre, valeur: don }, accord_ = payant ? Object.assign({ agent: a.cle, argent: a.argent }, vu) : null;      // le oui dit pour quoi il est donné : le lanceur le compare
-    if (E.reglages.averti.includes(a.cle) && !payant) return partir(vu, null);
-    const oui = bouton(A.oui, async () => { d.close(); await agir('averti', { agent: a.cle }); partir(vu, accord_); }, 'fort'), titre = el('h2', '', A.titre);
+    if (E.reglages.averti.includes(a.cle) && !payant) return partir(a, vu, null);
+    const oui = bouton(A.oui, async () => { d.close(); await agir('averti', { agent: a.cle }); partir(a, vu, accord_); }, 'fort'), titre = el('h2', '', A.titre);
     titre.id = 'avertir-titre';
     let accord = '';
     if (payant) { const c = el('input'); c.type = 'checkbox'; oui.disabled = true; c.onchange = () => { oui.disabled = !c.checked; }; accord = el('label', 'oui', c, el('span', '', payant)); }      // jamais coché d'avance, redemandé à chaque fois
@@ -169,8 +169,8 @@
     d.replaceChildren(titre, liste(A.points(a, montant())), el('details', '', el('summary', '', A.plus), liste(A.suite(a))), accord, el('div', 'boutons', bouton(A.non, fermer), oui));
     d.showModal();
   }
-  async function partir(don, accord) {
-    const r = await agir('partir', { travail, sujets: travail === 'resoudre' ? [...choisis] : [], don, accord });
+  async function partir(a, don, accord) {                       // a : l'agent que la personne avait sous les yeux
+    const r = await agir('partir', { agent: a.cle, travail, sujets: travail === 'resoudre' ? [...choisis] : [], don, accord });
     if (r && !r.ok) { $('phrase').textContent = M.phrase.change; agir('agent'); }                    // refusé : ce que la personne a vu n'est plus vrai
   }
 
@@ -224,7 +224,7 @@
       for (const b of gestes) if (b.type) b.disabled = e.phase === 'envoie' || !ou;
       return el('div', 'colis', ...lire, el('div', 'boutons', ...gestes));
     };
-    d.replaceChildren(titre, ...(attend ? [el('p', '', V.prepare)] : e.phase === 'refus' ? [el('p', '', V[e.code] || V.inconnue), e.detail ? el('details', '', el('summary', '', M.detail), el('code', '', e.detail)) : '']
+    d.replaceChildren(titre, ...(attend ? [el('p', '', V.prepare)] : e.phase === 'refus' ? [el('p', '', V[e.code] || V.inconnue), e.faire ? el('code', '', e.faire) : '', e.detail ? el('details', '', el('summary', '', M.detail), el('code', '', e.detail)) : '']
       : [e.colis.length ? el('p', ou ? '' : 'attention', ou ? V.public(ou) : V.sansDepot) : el('p', '', V.aucun), e.phase === 'envoie' ? el('p', '', V.envoie) : e.faute ? el('p', 'attention', V.faute) : '', ...e.colis.map(colis),
         e.restent.length ? el('details', '', el('summary', '', V.restent(e.restent.length)), ...e.restent.map((x) => el('p', '', x.id + ' : ' + x.pourquoi))) : '']).filter(Boolean),
     el('div', 'boutons', !attend && relie && (e.colis || []).some((c) => !c.adresse) ? bouton(V.plusTard, () => d.close()) : bouton(V.fermer, () => d.close(), 'fort')));
@@ -267,7 +267,7 @@
   }
 
   function version(groupe) {                                    // d'où vient cette copie, et le seul bouton qui va chercher du neuf
-    const V = M.maj, m = E.maj, cours = m.phase === 'cours', technique = m.phase === 'refus' && ['reseau', 'inconnue'].includes(m.code) && m.detail;
+    const V = M.maj, m = E.maj, cours = m.phase === 'cours', technique = m.phase === 'refus' && ['reseau', 'certificat', 'inconnue'].includes(m.code) && m.detail;
     if (m.phase === 'sans') return '';
     if (m.phase === 'zip') return groupe(V.titre, el('p', '', M.zip.join(' ')));
     const b = bouton(V.bouton, () => { if (E.maj.phase !== 'cours') agir('maj'); }), dit = el('p', m.phase === 'refus' ? 'attention' : '', cours ? V.cours : m.phase === 'faite' ? V.faite(m) : m.phase === 'refus' ? V.refus[m.code] || V.refus.inconnue : '');

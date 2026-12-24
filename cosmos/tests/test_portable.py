@@ -137,12 +137,13 @@ def monde(tmp_path_factory):
     ecrire_corpus(base)
     with pytest.MonkeyPatch.context() as mp:
         brancher(mp, base)
+        mp.delenv('COSMOS_PAUSE', raising=False)
         for nom, v in {'K_SQ': 10, 'BUDGET': 3000, 'PLACES_PAR_BLOC': 400, 'DRAPEAU_JEU': str(base / 'jeu'), 'borner_memoire': lambda *a: True}.items():
             mp.setattr(lr, nom, v)
         lignes = {'listes': 12, 'liens': 12, 'dates': 24, 'numeros': 16, 'titres': 8, 'publications': 100, 'notions': 40, 'notions_nombres': 50, 'forts': 24,
                   'par_numero': 12, 'premiers_numeros': 50, 'etiquettes': 60, 'etiquettes_debuts': 16, 'cite': 40, 'citee': 40, 'cite_debuts': 50, 'citee_debuts': 50}
         for nom, v in {'EDITIONS': str(base / 'editions'), 'LIGNES': lignes, 'FICHIER_MAX': 2000, 'PAQUET': 700, 'RANGES': 400, 'GROSSE': 200, 'SEAU': 333, 'CITATIONS': 900, 'PORTION': 7, 'BLOCS_VAGUE': 5,
-                       'LIBRE_MIN': 0, 'DISQUE_MIN': 0, 'PAUSE': str(base / 'pause')}.items():
+                       'LIBRE_MIN': 0, 'DISQUE_MIN': 0}.items():
             mp.setattr(po, nom, v)
         mp.setattr(po.CitationsEdition, 'PAR', 130)
         lr.construire(1)
@@ -700,7 +701,7 @@ def test_un_texte_qui_n_est_pas_de_l_utf8_est_refuse(monde, tmp_path, monkeypatc
 
 
 def test_un_fichier_plus_court_que_promis_est_une_panne_dite(monde, tmp_path, monkeypatch):
-    """Vu par la session du lanceur : installer depuis un dossier dont un fichier est coupé ne finissait jamais. Réparé, la même commande reprend."""
+    """Vu avec le lanceur : installer depuis un dossier dont un fichier est coupé ne finissait jamais. Réparé, la même commande reprend."""
     source, nom = tmp_path / 'source', po.lire_racine(la()).fichiers[po.lire_racine(la()).fichiers_de('titres')[0]][0]
     shutil.copytree(la(), source)
     entier = (source / nom).read_bytes()
@@ -1001,12 +1002,15 @@ def test_une_adresse_et_un_numero_partent_ensemble():
 @pytest.mark.parametrize('motif', ['1', '1 ', '+1', '1-', '(1', 'tel ', 'tel 1', 'tel. 303-', '303-555-', '+1 303 555 01', 'call 0', 'ISBN 1', '0303 ', '1/', '800-', '(303) ', 'a1', '. 1', '08', '+1 303 555 0100 ',
                                    'x dot y at ', ' at ab dot ', 'ab@ab. ', 'ab @ab .', 'ab(a)', 'mail: ab@ ', 'dot_', '1.8.0.0.', '1➔800➔', '1800/555/', '_1800'], ids=repr)
 def test_un_titre_hostile_ne_prend_pas_de_temps(motif):
-    """Quatre fois plus long : pas dix fois plus de temps. Sinon un seul titre arrêterait la construction, ou la demande de celui qui le cherche."""
+    """Seize fois plus long : seize fois plus de temps, pas 256. La limite est entre les deux, à quatre fois l'un et l'autre : une machine chargée n'y change rien. Sinon un seul
+    titre arrêterait la construction, ou la demande de celui qui le cherche."""
     def duree(n):
         t = (motif * (n // len(motif) + 1))[:n]
         return min(_chrono(lambda: po.titre_montre(t)) for _ in range(3))
-    a, b = duree(20_000), duree(80_000)
-    assert b < 10 * max(a, 0.002) and b < 2
+    mesures = []
+    while len(mesures) < 5 and not (mesures and mesures[-1][1] < 64 * max(mesures[-1][0], 0.002)):      # une machine occupée allonge parfois une mesure ; un vrai défaut se voit à chaque fois
+        mesures.append((duree(10_000), duree(160_000)))
+    assert mesures[-1][1] < 64 * max(mesures[-1][0], 0.002), mesures
 
 
 def _chrono(faire):
@@ -1378,14 +1382,13 @@ def test_les_voisins_reprennent_tranche_par_tranche(monde, ailleurs, monkeypatch
 
 def test_construire_attend_et_s_arrete_quand_il_faut(monde, ailleurs, tmp_path, monkeypatch, capsys):
     """Une partie ou une pause demandée : il attend, puis reprend. Trop peu de mémoire libre : il s'arrête et le dit. Une carte changée en route : il refuse."""
-    for nom in ('DRAPEAU_JEU', 'PAUSE'):
-        f = tmp_path / nom
-        f.write_text('')
-        with monkeypatch.context() as mp:
-            mp.setattr(lr if nom == 'DRAPEAU_JEU' else po, nom, str(f))
-            mp.setattr(po.time, 'sleep', lambda s: f.unlink())
-            po._patienter(lr)
-        assert not f.exists() and 'je reprends' in capsys.readouterr().err
+    f = tmp_path / 'pause'
+    f.write_text('')
+    with monkeypatch.context() as mp:
+        mp.setattr(lr, 'DRAPEAU_JEU', str(f))
+        mp.setattr(po.time, 'sleep', lambda s: f.unlink())
+        po._patienter(lr)
+    assert not f.exists() and 'je reprends' in capsys.readouterr().err
     with monkeypatch.context() as mp:
         mp.setattr(po, 'LIBRE_MIN', 1e18)
         assert 'reprend où j' in str(pytest.raises(SystemExit, po.construire, 'essai').value)
@@ -1577,12 +1580,13 @@ def depot(monde):
     """Le dépôt d'essai. Après une panne, des lectures restent en vol dans les fils du lecteur : elles finissent ici, sinon elles feraient avancer l'horloge de l'essai suivant."""
     nes, naitre = [], po.Depot.__init__
     with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(po.Depot, '__init__', lambda self, adresse: (nes.append(self), naitre(self, adresse))[1])
+        mp.setattr(po.Depot, '__init__', lambda self, *a, **k: (nes.append(self), naitre(self, *a, **k))[1])
         with Serveur(la()) as s:
             yield s
             for d in nes:
                 if getattr(d, 'fils', None):
                     d.fils.shutdown(cancel_futures=True)
+                po.retirer(d.carnet)                             # un refus retenu ne vaut que pour cet essai
     nes.clear()
     gc.collect()
 
@@ -1618,7 +1622,7 @@ def test_installer_depuis_un_dossier(E, ailleurs):
     assert po.verifier() and demander(po.ouvrir(lr), *ABSENTS) == demander(E, *ABSENTS)
 
 
-def test_la_memoire_libre_se_lit_sans_psutil(monkeypatch):
+def test_la_memoire_libre_se_lit_sans_psutil(monkeypatch, capsys):
     """Le guide ne demande pas psutil : sans lui, moteur.py plantait à l'ouverture sous Linux et macOS, et « construire » ne surveillait plus la mémoire."""
     import moteur as M
     assert M.ram_libre is po.ram_libre
@@ -1628,12 +1632,14 @@ def test_la_memoire_libre_se_lit_sans_psutil(monkeypatch):
     assert M.ram_libre('posix') == 50 * 1024
     monkeypatch.setattr(po, 'open', lambda *a, **k: io.StringIO('MemTotal: 900 kB\n'))
     monkeypatch.setattr(M.os, 'sysconf', {'SC_PAGE_SIZE': 4096, 'SC_PHYS_PAGES': 7}.__getitem__, raising=False)
-    assert M.ram_libre('posix') == 7 * 4096
+    po.dire_une_fois.cache_clear()
+    capsys.readouterr()
+    assert M.ram_libre('posix') == M.ram_libre('posix') == 7 * 4096
+    assert capsys.readouterr().err.count('la mémoire libre ne se lit pas') == 1      # macOS : dit, une fois
     monkeypatch.setattr(po, 'ram_libre', lambda: 10)
     monkeypatch.setattr(po, 'LIBRE_MIN', 11)
-    monkeypatch.setattr(po, 'PAUSE', 'ce/fichier/n_existe_pas')
     with pytest.raises(SystemExit, match='de mémoire libre : je m.arrête'):
-        po._patienter(types.SimpleNamespace(DRAPEAU_JEU='ce/fichier/n_existe_pas'))
+        po._patienter(types.SimpleNamespace(DRAPEAU_JEU='', en_pause=lambda f: f))
 
 
 def test_le_modele_de_langue_dit_la_memoire_qu_il_faut(monkeypatch):
@@ -1644,11 +1650,15 @@ def test_le_modele_de_langue_dit_la_memoire_qu_il_faut(monkeypatch):
     monkeypatch.setattr(M, 'charger_grand', lambda ou: charges.append(ou) or 'le modèle')
     monkeypatch.setattr(M, 'ram_libre', lambda: M.MEMOIRE_MODELE - 1)
     monkeypatch.delenv('COSMOS_MODELE_QUAND_MEME', raising=False)
-    with pytest.raises(ValueError, match='modèle de langue qui prend 3.5 Go.*partir d.une publication.*COSMOS_MODELE_QUAND_MEME=1 pour') as e:
+    with pytest.raises(ValueError, match='modèle de langue qui prend 3.5 Go.*partir d.une publication.*à la personne d.en décider') as e:
         m.grand()
-    assert len(str(e.value)) <= 400                              # SONDE coupe là
+    assert len(str(e.value)) <= 400 and 'QUAND_MEME' not in str(e.value)      # SONDE coupe là ; et la phrase ne donne pas à un agent de quoi passer outre
     assert not charges
     monkeypatch.setenv('COSMOS_MODELE_QUAND_MEME', '1')
+    monkeypatch.setenv('COSMOS_BAC', 'x')
+    with pytest.raises(ValueError, match='à la personne'):       # un agent qui l'aurait posée
+        m.grand()
+    monkeypatch.delenv('COSMOS_BAC')
     assert m.grand() == 'le modèle' and m.grand() == 'le modèle' and charges == ['cpu']
     monkeypatch.delenv('COSMOS_MODELE_QUAND_MEME')
     for m._grand, m.pol, libre in ((None, {'modele': 'cuda'}, 0), (None, {}, M.MEMOIRE_MODELE)):          # sur la carte graphique, ou avec assez de place : rien ne change
@@ -1708,7 +1718,7 @@ def test_mauvais_depot_refuse(E, ailleurs, tmp_path):
 
 
 def test_un_verrou_date_de_plus_tard_ne_bloque_pas(E, depot, ailleurs):
-    """Vu par la session du lanceur : l'horloge recule, le verrou d'un programme mort est daté de demain ; l'installation attendait sans fin."""
+    """Vu avec le lanceur : l'horloge recule, le verrou d'un programme mort est daté de demain ; l'installation attendait sans fin."""
     nom, fois = E.racine.fichiers[1][0], []
     os.makedirs(ailleurs / 'essai')
     (ailleurs / 'essai' / (nom + '.verrou')).write_bytes(b'')
@@ -1730,7 +1740,7 @@ def test_ecrire_attend_le_disque_avant_de_renommer(tmp_path, monkeypatch):
 
 
 def test_le_cache_sert_a_plusieurs_fils(tmp_path):
-    """Vu par la session du lanceur : dès qu'un second fil lisait un titre de loin, le cache était abandonné."""
+    """Vu avec le lanceur : dès qu'un second fil lisait un titre de loin, le cache était abandonné."""
     c, vus = po.Cache(str(tmp_path / 'cache.sqlite')), []
 
     def fil(k):
@@ -1744,8 +1754,60 @@ def test_le_cache_sert_a_plusieurs_fils(tmp_path):
     c.b.close()
 
 
+def test_un_cache_mis_de_cote_pendant_qu_un_fil_ecrit(tmp_path):
+    """Un fil attend son tour pour écrire ; un autre, qui avait le sien, tombe sur une panne et met le cache de côté."""
+    c, fautes = po.Cache(str(tmp_path / 'cache.sqlite')), []
+
+    def fil(f, *a):
+        try:
+            f(*a)
+        except BaseException as e:
+            fautes.append(repr(e))
+    c.verrou.acquire()
+    fils = [threading.Thread(target=fil, args=x) for x in ((c.garder, [(1, 0, b'x')]), (c.oublier, 1, 0), (c.lire, 1, 0))]
+    [f.start() for f in fils]
+    time.sleep(0.3)
+    b, c.b = c.b, None
+    c.verrou.release()
+    [f.join() for f in fils]
+    b.close()
+    assert not fautes and c.lire(1, 0) is None
+
+
+@pytest.mark.parametrize('page', ['cp850', 'cp437', 'cp1252', None, 'utf-8-sig', 'utf-8'])
+def test_une_reponse_mise_en_fichier_par_la_console(page):
+    """« > » de PowerShell 5.1 : vu le 24/12/2026 sous Windows 11, avec ces trois pages de code, puis avec une console en UTF-8 (None)."""
+    juste = {'a': 'électricité — ‘green’ 量子 À Ý \u0301', 'b': [1, None]}
+    octets = json.dumps(juste, ensure_ascii=False).encode() + b'\n'
+    if page in ('utf-8', 'utf-8-sig'):
+        o = octets.decode().encode(page)
+    elif page:
+        o = b'\xff\xfe' + ''.join(chr(x) if page == 'cp1252' and x in (0x81, 0x8d, 0x8f, 0x90, 0x9d) else bytes([x]).decode(page) for x in octets).replace('\n', '\r\n').encode('utf-16-le')
+    else:
+        o = octets.decode().encode('utf-16')
+    assert po.lire_reponse(o) == juste
+    for mot in ('énergie', 'électricité', 'prévision', 'réseau électrique'):      # un seul accent, toujours le même : une autre page de code saurait le lire, de travers
+        o = json.dumps(mot, ensure_ascii=False).encode()
+        for p in ('cp850', 'cp437', 'cp1252'):
+            assert po.lire_reponse(b'\xff\xfe' + o.decode(p).encode('utf-16-le')) == mot
+    for x in (b'\xff\xfe{', b'\xff', b'\xff\xfe' + 'pas du JSON'.encode('utf-16-le'), b''):
+        with pytest.raises(ValueError):
+            po.lire_reponse(x)
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='PowerShell 5.1 est celui de Windows')
+def test_une_preuve_ecrite_par_powershell_se_rejoue(monde, tmp_path):
+    """De bout en bout, comme le guide le dit : la réponse mise en fichier par « > », puis « rejouer »."""
+    env = {**os.environ, 'COSMOS_PORTABLE': la()}
+    commande = "[Console]::OutputEncoding = [Text.Encoding]::GetEncoding(850); & '%s' '%s' lien 'Topic energy' 'Topic finance' > '%s'" % (sys.executable, os.path.join(ICI, 'liens_reels.py'), tmp_path / 'r.json')
+    p = subprocess.run(['powershell.exe', '-NoProfile', '-Command', commande], env=env, capture_output=True, timeout=120)
+    assert (tmp_path / 'r.json').read_bytes()[:2] == b'\xff\xfe', p.stderr[-500:]
+    r = subprocess.run([sys.executable, os.path.join(ICI, 'portable.py'), 'rejouer', str(tmp_path / 'r.json')], env=env, capture_output=True, timeout=120)
+    assert r.returncode == 0 and json.loads(r.stdout)['verdict'] == 'identique', (r.stdout[-500:], r.stderr[-500:])
+
+
 def test_une_racine_a_mille_lots_est_refusee():
-    """Vu par la session du lanceur : la lire prenait un temps qui croît comme le carré du nombre de lots."""
+    """Vu avec le lanceur : la lire prenait un temps qui croît comme le carré du nombre de lots."""
     racine = lambda n: ('\n'.join([po.ENTETE, 'nom petite', 'lot socle'] + ['lot x%s' % ''.join(chr(97 + int(c)) for c in str(i)) for i in range(n - 1)]) + '\n').encode()
     assert len(po.Racine(racine(po.LOTS_MAX)).lots) == po.LOTS_MAX
     with pytest.raises(ValueError, match='ligne refusée : lot'):
@@ -1772,7 +1834,22 @@ def test_installer_dit_ou_il_en_est_et_se_laisse_arreter(E, depot, ailleurs, mon
     assert po.installer(depot.adresse, None, True, lambda *x: vus.append(x)) == str(d)
     assert total // 4 < vus[0][0] <= vus[1][0] <= arret <= vus[2][0] and vus == sorted(vus) and vus[-1] == (total, total) and po.verifier()
     vus.clear()
-    assert po.installer(depot.adresse, None, True, lambda *x: vus.append(x)) and vus == [(total, total)]      # rien à prendre : dit quand même
+    assert po.installer(depot.adresse, None, True, lambda *x: vus.append(x)) and vus == sorted(vus) and vus[-1] == (total, total) and vus[0][0] == total      # rien à prendre : dit quand même
+    os.remove(d / 'racine.txt')                                  # l'installation à refaire, un fichier abîmé : ce qui est relu ne passe pas pour du téléchargement, et l'arrêt est entendu
+    nom, taille = max(E.racine.fichiers.values(), key=lambda x: x[1])[:2]
+    b = bytearray((d / nom).read_bytes())
+    b[taille // 2] ^= 1
+    (d / nom).write_bytes(b)
+    vus.clear()
+
+    class Vite(Horloge):                                         # neuf secondes à chaque regard
+        def monotonic(self):
+            self.t += 9
+            return self.t
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(po, 'time', Vite())
+        po.installer(depot.adresse, None, True, lambda *x: vus.append(x))
+    assert vus[0] == (total, total) and len(vus) > len(E.racine.fichiers) and min(vus) == (total - taille, total) and vus[-1] == (total, total) and po.verifier()
 
 
 def test_installer_dit_ce_qui_manque(E, ailleurs, monkeypatch, capsys):
@@ -1788,8 +1865,8 @@ def test_installer_dit_ce_qui_manque(E, ailleurs, monkeypatch, capsys):
     libre[0] = total - 100
     assert pytest.raises(po.InstallationImpossible, po.installer, E.dossier).value.cause == 'demande'
     with pytest.raises(SystemExit, match='ajouter --tout'):
-        po.principal(['installer', E.dossier])                   # la commande : une phrase et le code 1
-    assert po.principal(['installer', E.dossier, '--tout']) in (0, None) and 'crue sur parole' in capsys.readouterr().out and po.verifier()
+        po.principal(['installer', E.dossier, '--sans-empreinte'])       # la commande : une phrase et le code 1
+    assert po.principal(['installer', E.dossier, '--tout', '--sans-empreinte']) in (0, None) and 'Rien ne garantit cette édition' in capsys.readouterr().out and po.verifier()
     assert pytest.raises(po.InstallationImpossible, po.installer, E.dossier, '0' * 32, True).value.cause == 'édition'
 
 
@@ -1823,7 +1900,7 @@ def test_installer_sans_rien_d_autre_que_python(monde, tmp_path):
     """Sur une machine neuve : ni numpy, ni pyarrow, ni duckdb pour installer et vérifier (-S : les bibliothèques ajoutées ne sont pas vues)."""
     os.makedirs(tmp_path / 'cosmos')
     shutil.copy(po.__file__, tmp_path / 'cosmos' / 'portable.py')
-    for args in (['installer', la(), '--tout'], ['tailles'], ['verifier']):
+    for args in (['installer', la(), '--tout', '--sans-empreinte'], ['tailles'], ['verifier']):
         r = subprocess.run([sys.executable, '-S', '-I', str(tmp_path / 'cosmos' / 'portable.py'), *args], capture_output=True, timeout=120)
         assert r.returncode == 0, r.stderr.decode('utf-8', 'replace')
     assert 'fichiers bons' in r.stdout.decode('utf-8') and os.path.exists(tmp_path / 'brut' / '_cosmos' / 'portable' / 'essai' / 'racine.txt')
@@ -1843,11 +1920,14 @@ while file:
             file += [x for x in md.requires(d) or [] if 'extra ==' not in x]
         except md.PackageNotFoundError:
             pass
-ou = md.packages_distributions()
-caches = {m for m, ds in ou.items() if not any(x.lower().replace('_', '-') in vus for x in ds)}
+caches, gardes = set(), set()                                  # les modules de chaque bibliothèque, d'après ses fichiers : md.packages_distributions en oublie sous Python 3.10
+for x in md.distributions():
+    noms = {f.parts[0].split('.')[0] for f in x.files or [] if f.parts[0] != '..' and not f.parts[0].endswith(('.dist-info', '.data')) and (len(f.parts) > 1 or f.suffix in ('.py', '.pyd', '.so'))}
+    (gardes if (x.metadata['Name'] or '').lower().replace('_', '-') in vus else caches).update(noms)
+caches -= gardes
 chercher = importlib.machinery.PathFinder.find_spec
 importlib.machinery.PathFinder.find_spec = staticmethod(lambda nom, path=None, target=None: None if nom in caches else chercher(nom, path, target))
-assert 'pytest' in caches and 'numpy' not in caches
+assert 'pytest' in caches and 'numpy' in gardes
 sys.argv = sys.argv[1:]
 sys.path.insert(0, os.path.dirname(sys.argv[0]))
 runpy.run_path(sys.argv[0], run_name='__main__')
@@ -1949,11 +2029,11 @@ def test_la_commande_affichee_est_celle_de_la_machine(monkeypatch, tmp_path):
 
 def test_installer_dit_ce_qui_manque_avant_d_essayer(E, ailleurs, monkeypatch, capsys):
     monkeypatch.setattr(po, 'manquantes', lambda sens=False: ['pyarrow', 'duckdb'])
-    assert not po.principal(['installer', E.dossier, '--tout'])
+    assert not po.principal(['installer', E.dossier, '--tout', '--empreinte', E.racine.empreinte.upper()])
     dit = capsys.readouterr().out
     assert dit.index('il manque pyarrow, duckdb à ce Python') < dit.index('Pour essayer : %s cosmos/liens_reels.py lien' % po.nom_python())
     monkeypatch.setattr(po, 'manquantes', lambda sens=False: [])
-    po.principal(['installer', E.dossier, '--tout'])
+    po.principal(['installer', E.dossier, '--tout', '--empreinte', E.racine.empreinte])
     assert 'pip install' not in capsys.readouterr().out
 
 
@@ -2023,6 +2103,7 @@ def auteur(monkeypatch, tmp_path):
         threading.Thread(target=site.serve_forever, daemon=True).start()
         x.port = site.server_port
         monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'hub'))
+        monkeypatch.setattr(po, 'EDITIONS', str(tmp_path / 'editions'))
         monkeypatch.delenv('COSMOS_BAC', raising=False)
         monkeypatch.setattr(po, 'PLAGE_MAX', 1000)
         monkeypatch.setattr(po, 'MODELE_CHEZ', ('http://127.0.0.1:%d' % x.port, ('127.0.0.1',)))
@@ -2047,12 +2128,43 @@ def test_prendre_le_modele(auteur, capsys):
     n = len(auteur.journal)
     assert prendre(capsys)[0] == 0 and len(auteur.journal) == n
     (auteur.dossier / 'config.json').write_bytes(b'{"a": 2}')
-    code, dit = prendre(capsys)
-    assert code == 1 and 'ABÎMÉ : config.json' in dit and po.modele_ici('un/autre') == 'un/autre'
+    assert po.modele_ici('un/autre') == 'un/autre'
+    with pytest.raises(ValueError, match=r'abîmé \(config.json\) : il ne sert pas.*portable.py modele'):
+        po.modele_ici()
+    assert prendre(capsys)[0] == 0 and po.modele_ici() and (auteur.dossier / 'config.json').read_bytes() == auteur.vrais['config.json']
+    assert auteur.journal[n:] and all('config.json' in x[0] for x in auteur.journal[n:])      # réparé : seulement ce qui était abîmé
+    f = auteur.dossier / 'config.json'
+    t = os.stat(f).st_mtime_ns
+    f.write_bytes(b'{"a": 3}')                                   # abîmé par le disque : ni sa taille ni sa date ne le disent
+    os.utime(f, ns=(t, t))
+    assert prendre(capsys)[0] == 0 and f.read_bytes() == auteur.vrais['config.json']      # la commande de réparation relit tout, sans croire ce qui était retenu
+
+
+def test_le_modele_est_compare_avant_de_servir(auteur, capsys, monkeypatch):
+    """Six fichiers de la bonne taille, remplis de zéros : ils ne servent pas. Les bons sont relus une fois, pas à chaque demande ; et là où l'on ne peut pas le retenir, à chaque fois."""
+    os.makedirs(auteur.dossier)
+    for f, o in auteur.vrais.items():
+        (auteur.dossier / f).write_bytes(bytes(len(o)))
+    for _ in range(2):
+        with pytest.raises(ValueError, match=r'abîmé \(config.json, model.safetensors\)'):
+            po.modele_ici()
+    for f, o in auteur.vrais.items():
+        (auteur.dossier / f).write_bytes(o)
+    vraie, relus = po.empreinte_fichier, []
+    monkeypatch.setattr(po, 'empreinte_fichier', lambda f: relus.append(os.path.basename(f)) or vraie(f))
+    assert po.modele_ici() == po.modele_ici() == str(auteur.dossier) and relus == ['config.json', 'model.safetensors']
+    os.utime(auteur.dossier / 'config.json', (1, 1))             # changé depuis
+    assert po.modele_ici() and len(relus) == 4
+    monkeypatch.setattr(po, 'EDITIONS', str(auteur.dossier / 'config.json'))      # un dossier qui ne peut pas exister
+    assert po.modele_ici() and po.modele_ici() and len(relus) == 8 and not auteur.journal
+    monkeypatch.setattr(po, 'empreinte_fichier', lambda f: (_ for _ in ()).throw(PermissionError(13, 'interdit', f)))      # à quelqu'un d'autre
+    with pytest.raises(ValueError, match='ne se lit pas : le disque refuse .interdit : config.json'):
+        po.modele_ici()
+    assert prendre(capsys)[1].startswith('le disque refuse (interdit : config.json) : rien n') and not auteur.journal
 
 
 @pytest.mark.parametrize('panne, mot, combien', [(401, 'réponse 401', 1), (403, 'réponse 403', 1), (404, "réponse 404) : ce fichier n'y est pas", 1), ('page', 'une page est venue à la place de config.json', 1),
-                                                 ('court', 'refuse config.json', 2), ('change', 'model.safetensors : empreinte différente', None), ('ailleurs', 'adresse refusée (hors de 127.0.0.1)', 1)])
+                                                 ('court', 'il manque la fin de config.json', 2), ('change', 'model.safetensors : empreinte différente', None), ('ailleurs', 'adresse refusée (hors de 127.0.0.1)', 1)])
 def test_prendre_le_modele_un_refus_arrete_tout(auteur, capsys, panne, mot, combien):
     """Un refus, une page contre les robots, un renvoi hors du site de l'auteur, un fichier court ou changé : une phrase, aucune insistance, et aucun fichier sous son vrai nom."""
     auteur.panne, auteur.vers = panne, 'http://localhost:%d/stock/' % auteur.port if panne == 'ailleurs' else None
@@ -2062,15 +2174,19 @@ def test_prendre_le_modele_un_refus_arrete_tout(auteur, capsys, panne, mot, comb
     assert set(os.listdir(auteur.dossier)) <= {'config.json.recu'} | ({'config.json'} if panne == 'change' else set())
     pytest.raises(ValueError, po.modele_ici)
     auteur.panne = auteur.vers = None
+    if panne in (401, 403):                                      # un refus net : la même commande ne redemande rien avant un jour
+        assert prendre(capsys)[0] == 1 and len(auteur.journal) == combien
+        os.remove(os.path.join(po.EDITIONS, 'refus.json'))
     assert prendre(capsys)[0] == 0 and (auteur.dossier / 'model.safetensors').read_bytes() == auteur.vrais['model.safetensors']
 
 
 def test_prendre_le_modele_attend_une_fois(auteur, capsys, horloge):
     auteur.panne = 'attendre'
     code, dit = prendre(capsys)
-    assert code == 1 and 'demande d\'attendre (429, 7 s) : réessayer plus tard. Ce qui' in dit and horloge.pauses == [7] and len(auteur.journal) == 2
+    assert code == 1 and re.search(r'demande d.attendre \(429, 7 s\) : réessayer plus tard. Rien ne lui est redemandé avant le \d\d/\d\d à \d\d:\d\d. Ce qui', dit) and horloge.pauses == [1] * 7 and len(auteur.journal) == 2
+    os.remove(os.path.join(po.EDITIONS, 'refus.json'))
     auteur.panne = 'attendre une fois'
-    assert prendre(capsys)[0] == 0 and horloge.pauses == [7, 7]
+    assert prendre(capsys)[0] == 0 and horloge.pauses == [1] * 14
 
 
 def test_prendre_le_modele_coupe_au_milieu_reprend(auteur, capsys):
@@ -2087,9 +2203,17 @@ def test_prendre_le_modele_coupe_au_milieu_reprend(auteur, capsys):
     assert prendre(capsys)[0] == 0 and (auteur.dossier / 'config.json').read_bytes() == auteur.vrais['config.json']
 
 
-def test_prendre_le_modele_pas_par_un_agent(auteur, capsys, monkeypatch):
-    """COSMOS_BAC : le lanceur la pose à tout agent qu'il lance."""
-    monkeypatch.setenv('COSMOS_BAC', 'x')
+@pytest.mark.parametrize('ou', ['COSMOS_BAC', 'wiki/brouillon/x', 'wiki/brouillon', 'wiki/essaim-7/x'])
+def test_prendre_le_modele_pas_par_un_agent(auteur, capsys, monkeypatch, tmp_path, ou):
+    """COSMOS_BAC : le lanceur la pose à tout agent qu'il lance. Sinon, le dossier d'où part la commande."""
+    if ou == 'COSMOS_BAC':
+        monkeypatch.setenv('COSMOS_BAC', 'x')
+    else:
+        monkeypatch.setattr(po, 'ICI', str(tmp_path / 'projet' / 'cosmos'))
+        os.makedirs(tmp_path / 'projet' / ou)
+        monkeypatch.chdir(tmp_path / 'projet' / 'wiki')
+        assert not po.chez_un_agent()
+        monkeypatch.chdir(tmp_path / 'projet' / ou)
     code, dit = prendre(capsys)
     assert code == 1 and 'à la personne' in dit and not auteur.journal and not auteur.dossier.exists()
 
@@ -2097,7 +2221,9 @@ def test_prendre_le_modele_pas_par_un_agent(auteur, capsys, monkeypatch):
 def test_prendre_le_modele_sans_place(auteur, capsys, monkeypatch):
     monkeypatch.setattr(po.shutil, 'disk_usage', lambda d: types.SimpleNamespace(free=100))
     code, dit = prendre(capsys)
-    assert code == 1 and "rien n'a été téléchargé" in dit and not auteur.journal
+    assert code == 1 and "rien de plus n'a été téléchargé" in dit and not auteur.journal
+    (auteur.dossier / 'model.safetensors.recu').write_bytes(auteur.vrais['model.safetensors'][:-50])      # presque fini : ce qui manque tient sur le disque
+    assert prendre(capsys)[0] == 0 and {x[1] for x in auteur.journal if 'model' in x[0]} == {'bytes=%d-%d' % (len(auteur.vrais['model.safetensors']) - 50, len(auteur.vrais['model.safetensors']) - 1)}
 
 
 def test_le_modele_vient_de_chez_son_auteur_seulement():
@@ -2209,15 +2335,19 @@ def test_de_loin_une_panne_n_est_jamais_une_reponse(E, depot, loin, horloge, pan
     depot.panne = panne
     for d in (LIEN, ABSENTS, VOISINS):
         r = demander(loin, *d)
-        assert set(r) == {'erreur'} and mot in r['erreur'], r
-    assert pauses.count(30) == (panne == 'attendre') and 600 not in pauses                              # une attente courte, une fois ; une longue, jamais
+        assert set(r) == {'erreur'} | ({'jusqua'} if panne.startswith('attendre') else set()) and mot in r['erreur'], r
+    if panne.startswith('attendre'):                             # retenu : ni les questions suivantes, ni le programme suivant ne redemandent
+        n = len(depot.journal)
+        assert 'jusqua' in demander(po.ouvrir(lr, loin.source.dossier), *LIEN) and len(depot.journal) == n
+        os.remove(loin.source.depot.carnet)
+    assert 30 * (panne == 'attendre') <= pauses.count(1) <= 46 * (panne == 'attendre') and max(pauses, default=0) < 4      # une attente courte, une fois, seconde par seconde (seize demandes en vol) ; une longue, jamais
     depot.panne = None                                           # rien de faux n'est resté dans le cache
     assert demander(loin, *LIEN) == demander(E, *LIEN)
 
 
 def test_de_loin_attente_demandee(E, depot, loin, horloge):
     depot.panne = 'attendre une fois'
-    assert demander(loin, *LIEN) == demander(E, *LIEN) and horloge.pauses == [7]
+    assert demander(loin, *LIEN) == demander(E, *LIEN) and 7 <= horloge.pauses.count(1) == len(horloge.pauses) <= 22
 
 
 def test_de_loin_seize_a_la_fois(E, depot, loin, horloge, monkeypatch):
@@ -2238,7 +2368,7 @@ def test_de_loin_seize_a_la_fois(E, depot, loin, horloge, monkeypatch):
             horloge.t += po.RENVOI + 1
         assert D.plages(plages) == attendu and renvois() == {'/depot/' + x: 1 for x in noms}
     depot.horloge, depot.ferme_jusqua = horloge, horloge.t + 7
-    assert D.plages(plages) == attendu and all(p == 7 for p in horloge.pauses) and 1 <= len(horloge.pauses) <= 16
+    assert D.plages(plages) == attendu and set(horloge.pauses) == {1} and 7 <= len(horloge.pauses) <= 7 * 16
     depot.ferme_jusqua = horloge.t + 7                           # il le redemande : on n'insiste pas
     with pytest.raises(SystemExit, match='réessayer plus tard'):
         D.plages(plages)
@@ -2334,6 +2464,8 @@ def test_un_depot_en_ligne_ne_fait_pas_interroger_la_machine(chemin, monkeypatch
     demandes, renvois = [], chemin[1:] + ['http://127.0.0.1:8789/x?y=1']
 
     class Liaison:
+        sock = None
+
         def __init__(self, u):
             self.u = u
 
@@ -2725,13 +2857,16 @@ REGIONS = [{'nom': 'Énergie', 'niveau': 0, 'dir': [0.6, -0.48, 0.64], 'd': 0.25
 
 @pytest.fixture(scope='module')
 def S(tmp_path_factory):
+    for nom in 'torch', 'transformers', 'zstandard':
+        pytest.importorskip(nom, reason='%s manque : le petit monde du moteur ne se fabrique pas' % nom)
     base = tmp_path_factory.mktemp('sens')
     with pytest.MonkeyPatch.context() as mp:
         M, L, ref, entier = petit_monde(mp, base)
+        mp.delenv('COSMOS_PAUSE', raising=False)
         lignes = {'notions_nombres': 10, 'codes': 16, 'reperes': 24, 'directions': 24, 'zone': 16, 'zone_codes': 16, 'groupes_vecteurs': 4, 'groupes_voisins': 4, 'groupes_representants': 4, 'eleve_mots': 4,
                   'moissons_codes': 16, 'moissons_textes': 8, 'pieces_octets': 1 << 14, 'mots_comptes': 1000, 'listes': 100, 'liens': 100, 'numeros': 16, 'titres': 8, 'par_numero': 12,
                   'mots_listes': 32, 'mots_debuts': 64, 'titres_exacts': 16, 'titres_debuts': 16, 'proches': 16, 'sujets_proches': 8, 'moissons_proches': 8, 'moissons_origine': 5}
-        for nom, v in {'EDITIONS': str(base / 'editions'), 'LIGNES': lignes, 'FICHIER_MAX': 9000, 'PAQUET': 2400, 'RANGES': 400, 'LIBRE_MIN': 0, 'DISQUE_MIN': 0, 'PAUSE': str(base / 'pause')}.items():
+        for nom, v in {'EDITIONS': str(base / 'editions'), 'LIGNES': lignes, 'FICHIER_MAX': 9000, 'PAQUET': 2400, 'RANGES': 400, 'LIBRE_MIN': 0, 'DISQUE_MIN': 0}.items():
             mp.setattr(po, nom, v)
         for nom, v in {'K_SQ': 10, 'BUDGET': 3000, 'PLACES_PAR_BLOC': 400, 'DRAPEAU_JEU': str(base / 'jeu'), 'borner_memoire': lambda *a: True}.items():
             mp.setattr(lr, nom, v)
@@ -3156,7 +3291,7 @@ def test_sens_une_edition_n_apporte_aucun_programme(S, tmp_path, monkeypatch):
 
 
 def test_les_poids_reviennent_tels_quels(tmp_path):
-    import torch
+    torch = pytest.importorskip('torch', reason='torch manque : le modèle et les poids ne se lisent pas')
     x = {'mu': torch.randn(5), 'V': torch.randn(3, 4).T, 'pente': 0.957216891446706, 'themes': ['T1', 'T2'], 'cat': torch.tensor([1, 2], dtype=torch.uint8), 'etat': {'a.weight': torch.randn(2, 2).half(), 'b.bias': torch.randn(1)}}
     o = po.archive_de_poids(x, {'etat/mots.weight': (7, 3)})
     assert o == po.archive_de_poids(x, {'etat/mots.weight': (7, 3)})
@@ -3257,6 +3392,8 @@ def test_sens_la_preuve_se_rejoue_sans_modele_de_langue(S, tmp_path):
         assert r['verdict'] == 'identique' and r['reponse']['preuve'] == p, (dem, r)
         assert po.empreinte((tmp_path / 'lectures.txt').read_bytes()) == p['lectures']['liste'], dem
         assert bool(r['pas_controle']) == bool(p['vecteurs'])
+        r = rejouer(S, court)                                    # la réponse ordinaire, mise en fichier sans rien demander de plus
+        assert r['verdict'] == ('impossible' if p['vecteurs'] else 'identique') and ('--preuve FICHIER' in r.get('raison', '')) == bool(p['vecteurs']), (dem, r)
         vues += bool(p['vecteurs'])
     assert vues > 20
 
@@ -3554,7 +3691,7 @@ def test_sens_l_etat_de_l_index_compte_comme_l_edition(S, tmp_path, champ):
 
 
 def test_des_poids_absents_demesures_sont_refuses(tmp_path):
-    import torch
+    torch = pytest.importorskip('torch', reason='torch manque : le modèle et les poids ne se lisent pas')
     for forme in ((7, 10 ** 12), (7, 0), (-1, 3), (7, 2.5)):
         (tmp_path / 'x.npz').write_bytes(po.archive_de_poids({'mu': torch.zeros(2)}, {'etat/mots.weight': forme}))
         assert 'tableau démesuré' in str(pic(lambda: po.lire_poids(str(tmp_path / 'x.npz')))[0])

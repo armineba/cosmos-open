@@ -66,7 +66,7 @@ FICHIERS (brut/_cosmos/moteur/)
 
 IDENTIFIANTS DANS LES RÉPONSES : « W123 » publication OpenAlex, « S12 » sujet de rang 12, « M345 » moisson de rang 345.
 
-COMMANDES (depuis la racine du dépôt, avec PYTHONIOENCODING=utf-8 cosmos\\_venv\\Scripts\\python.exe cosmos\\moteur.py …)
+COMMANDES (depuis le dossier du projet, avec PYTHONIOENCODING=utf-8 : python cosmos/moteur.py …)
   base [--dim D] [--processeur]            ajuste la réduction, mesure la fidélité (≈ 2 min)
   codes [--fichiers N] [--preparateurs P] [--couche oa,sujets,moissons] [--processeur]
                                            passage complet, reprenable ; arrêter le service avant.
@@ -1239,9 +1239,9 @@ class Moteur:
     def grand(self):
         if self._grand is None:
             ou, libre = self.pol.get('modele', 'cpu'), ram_libre()
-            if ou == 'cpu' and libre < MEMOIRE_MODELE and os.environ.get('COSMOS_MODELE_QUAND_MEME') != '1':      # dit avant de charger : la machine se figerait
-                raise ValueError('lire un texte charge un modèle de langue qui prend %.1f Go de mémoire ; il en reste %.1f. Fermer des programmes, partir d\'une publication (W…), '
-                                 'ou COSMOS_MODELE_QUAND_MEME=1 pour le charger quand même.' % (MEMOIRE_MODELE / 1e9, libre / 1e9))
+            if ou == 'cpu' and libre < MEMOIRE_MODELE and (os.environ.get('COSMOS_MODELE_QUAND_MEME') != '1' or portable.chez_un_agent()):      # dit avant de charger : la machine se figerait
+                raise ValueError('lire un texte charge un modèle de langue qui prend %.1f Go de mémoire ; il en reste %.1f. Fermer des programmes, ou partir d\'une publication (W…). '
+                                 'Le charger quand même peut figer la machine : à la personne d\'en décider (cosmos/PORTABLE.md, « Ce qu\'il faut »).' % (MEMOIRE_MODELE / 1e9, libre / 1e9))
             self._grand = charger_grand(ou)
         return self._grand
 
@@ -3276,7 +3276,7 @@ def demander(dem, port):
     req = urllib.request.Request('http://127.0.0.1:%d/' % port, data=json.dumps(dem).encode('utf-8'),
                                  headers={'Content-Type': 'application/json'})
     try:
-        with urllib.request.urlopen(req, timeout=900) as r:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=900) as r:      # cette machine : jamais par le mandataire réglé sur elle
             return json.loads(r.read().decode('utf-8'))
     except urllib.error.HTTPError as e:
         return json.loads(e.read().decode('utf-8'))

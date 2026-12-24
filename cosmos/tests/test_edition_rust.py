@@ -19,6 +19,7 @@ NOYAU = os.path.join(COSMOS, 'noyau')
 sys.path[:0] = [os.path.join(NOYAU, 'rust'), NOYAU, ICI]
 
 import pont
+import portable as P
 import rust_noyau as R
 from edition_essai import OCTETS, comprimer, court, forme, ranger
 
@@ -281,6 +282,20 @@ def test_racine_a_la_limite(lecteur):
     h.fichiers[0] = texte.replace('table t ', 'table %s 0 0 1 0 0 0 x:u8\ntable %s ' % (vide, long)).replace(' t_00.bin', ' %s_00.bin' % long).encode()
     assert lecteur.appeler('nombres', [long], hote=h).valeur == [1, 2, 3] and lecteur.appeler('nombres', [vide], hote=h).valeur == []
 
+
+
+@pytest.mark.parametrize('combien', [100, 101])
+def test_cent_lots_au_plus(lecteur, combien):
+    """Les deux lecteurs refusent les mêmes éditions : la même racine, lue par portable.py et par celui-ci."""
+    h, noms = seule(['x:u32'], [[1, 2, 3]], 2), ['x' + chr(97 + i // 26) + chr(97 + i % 26) for i in range(combien - 1)]
+    h.fichiers[0] += ''.join('lot %s\n' % x for x in noms).encode()
+    r = lecteur.appeler('ouvrir', hote=h)
+    if combien <= P.LOTS_MAX:
+        assert list(r.valeur[1]) == ['socle'] + noms == list(P.Racine(bytes(h.fichiers[0])).lots)
+    else:
+        assert 'édition refusée : ' in r.erreur and 'de la racine : lot ' + noms[-1] in r.erreur
+        with pytest.raises(ValueError, match='lot ' + noms[-1]):
+            P.Racine(bytes(h.fichiers[0]))
 
 
 @pytest.mark.parametrize('avant, apres, message', RACINE)

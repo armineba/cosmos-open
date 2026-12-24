@@ -14,9 +14,11 @@ Sites fermés : brut/_sites_fermes.jsonl, gardé d'un lancement à l'autre ; la 
 import datetime
 import email.utils
 import functools
+import ipaddress
 import json
 import os
 import re
+import stat
 import sys
 import threading
 import time
@@ -28,13 +30,14 @@ import urllib.robotparser
 CLIENT = 'research-mapper/1.0'
 PAUSE_MIN, PAUSE_SANS_ROBOTS = 1, 5                                # secondes entre deux demandes à un site : jamais moins, et sans robots.txt
 JOUR = 24 * 3600
-DERNIERE = datetime.datetime(9999, 12, 31, tzinfo=datetime.timezone.utc)   # une fin plus lointaine s'écrit ainsi (même règle dans oai_commun.js)
-DATE = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)', re.A)    # la seule forme de date lue dans une liste (la même dans oai_commun.js)
+DERNIERE = datetime.datetime(9999, 12, 31, tzinfo=datetime.timezone.utc)   # une fin plus lointaine s'écrit ainsi
+DATE = re.compile(r'(?!0000)\d{4}-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)', re.A)    # la seule forme de date lue dans une liste
 CONTROLE = re.compile(r'captcha|not a (?:robot|bot)|are you (?:a )?(?:human|robot)|unusual traffic|too many requests|(?:access|request) (?:denied|blocked)', re.I)
 
 _verrou = threading.RLock()
 _lus = {}                                                          # hôte → règles
 _tours = {}                                                        # site → [pause, instant d'où elle se compte (perf_counter : time.time() retarde de 15 ms)]
+_journal_perdu = ''
 _pour_ce_lancement = {}                                            # site → raison, durée en secondes (0 : ce lancement ; inf : jusqu'à réouverture)
 
 
@@ -61,9 +64,14 @@ def _programme():
 
 
 def noter(adresse, texte):
+    global _journal_perdu
     ligne = '[%sZ] %s : %s : %s' % (_date(_maintenant())[:19], _programme(), urllib.parse.urlsplit(adresse).hostname, texte)   # jamais l'adresse complète
     print(ligne, flush=True)
-    _ecrire('_journal_refus.txt', ligne + '\n')
+    try:
+        _ecrire('_journal_refus.txt', ligne + '\n')
+    except OSError as e:                                            # la fermeture qui suit s'écrit quand même ; plus rien n'est demandé après
+        _journal_perdu = "le journal des refus ne s'écrit pas (%s)" % e.strerror
+        print(_journal_perdu, flush=True)
 
 
 _SECOND = '(?:ac|co|com|edu|gov|gob|gouv|gub|govt|go|or|org|net|ne|nic|mil|sch|res|web|info|asso|id|gen|nom|name|biz|firm|ltd|plc|nhs|police|lg|re|pe|art|blog|eco|jus|leg|mp|k12|in|my|me)'
@@ -78,7 +86,7 @@ def site(adresse):
     u = urllib.parse.urlsplit(adresse)
     h = re.sub(r'\.s3[.-][a-z0-9-]+\.amazonaws\.com$', '.s3.amazonaws.com', u.hostname.rstrip('.'))
     if re.fullmatch(r'[\d.]+', h) or ':' in h:
-        return u.netloc.split('@')[-1].lower()
+        return re.sub(':80$' if u.scheme == 'http' else ':443$', '', u.netloc.split('@')[-1].lower())    # le port d'office ne s'écrit pas, comme en JavaScript
     m = h.split('.')
     if re.fullmatch(_PARTAGES, h) or len(m) < 3:
         return h
@@ -86,21 +94,78 @@ def site(adresse):
     return '.'.join(m[-3 if long else -2:])
 
 
+NOM = re.compile(r'([a-z0-9_-]+(\.[a-z0-9_-]+)*\.?|\[[0-9a-f:]+\])(:[1-9][0-9]*)?', re.I | re.A)    # un nom écrit dans une liste : autre chose ne fermerait rien
+
+
+def _jumeaux(nom):
+    """Ce nom, et le même avec ou sans « www. » quand site() en fait deux noms : fermé sous l'un, « gov.br » l'est sous l'autre. nouveaute.py nomme ses lignes avec site() : elle ne change pas."""
+    if nom.startswith('www.'):
+        return {nom, nom[4:]}
+    return {nom, 'www.' + nom} if re.search('[a-z]$', nom) and site('https://www.' + nom) == 'www.' + nom else {nom}
+
+
+def _est_un_nom(nom):
+    """Vrai pour un nom de site ou d'hôte. Un port ou une adresse IP impossibles ne fermeraient rien."""
+    adresse = 'https://' + nom
+    return bool(NOM.fullmatch(nom)) and not _deguisee(adresse) and (urllib.parse.urlsplit(adresse).port or 0) < 65536    # au-delà, port lève ValueError
+
+
+@functools.lru_cache(4096)
+def _noms_ecrits(nom):
+    """Un nom écrit à la main se lit comme une adresse : « A.ORG », « a.org. », « a.org:443 », « sous.a.org » ferment a.org, et « 127.0.0.1:80 » ferme 127.0.0.1."""
+    return frozenset().union(*map(_jumeaux, (nom, site('https://' + nom), site('http://' + nom))))
+
+
 def _noms(x):
-    """Les noms d'une fermeture : le site écrit, et celui que site() donne aujourd'hui à son hôte."""
+    """Les noms d'une fermeture : le site écrit, celui que site() lui donne aujourd'hui, à lui et à son hôte, et leurs jumeaux."""
+    if not _est_un_nom(x['site']) or x.get('hote') is not None and not _est_un_nom(x['hote']):
+        raise ValueError
+    return _noms_ecrits(x['site']) | (_noms_ecrits(x['hote']) if x.get('hote') is not None else set())
+
+
+def _json(texte):
+    """Le JSON que JavaScript lit aussi : ni NaN ni Infinity, que Python accepte. Une liste se lit pareil dans les deux portes."""
+    def refuse(mot):
+        raise ValueError(mot)
     try:
-        return {x['site'], site('https://' + x['hote'])}
-    except (KeyError, TypeError, ValueError, AttributeError):
-        return {x['site']}
+        return json.loads(texte, parse_constant=refuse)
+    except RecursionError:
+        raise ValueError('trop emboîté') from None
+
+
+TAILLE_MAX = 64_000_000                                             # octets, mille fois la plus longue de nos listes
+_vues = {}                                                          # liste → vrai : lue par ce lancement ; faux : cherchée, jamais écrite
+
+
+def _texte(fichier):
+    """Le texte d'un fichier ordinaire : un tube nommé bloquerait le programme, /dev/zero remplirait la mémoire. Zéro octet : une écriture coupée ; nos
+    programmes ne créent jamais une liste vide."""
+    with open(fichier, 'rb', opener=lambda f, mode: os.open(f, mode | getattr(os, 'O_NONBLOCK', 0))) as f:
+        s = os.fstat(f.fileno())
+        if not stat.S_ISREG(s.st_mode):
+            raise OSError('pas un fichier ordinaire')
+        if not 0 < s.st_size <= TAILLE_MAX:
+            raise OSError('démesurée' if s.st_size else 'vide, zéro octet')
+        return f.read().decode('utf-8')
+
+
+def _ecrit(t):
+    """Une raison, une signature : au moins une lettre ou un chiffre, pas un signe invisible."""
+    return isinstance(t, str) and any(c.isalnum() for c in t)
 
 
 def _lire_liste(fichier):
     """Le texte d'une liste, ou None si elle n'a jamais été écrite : son dossier, ou le premier au-dessus qui existe, s'ouvre et ne la contient pas. Tout
     le reste lève une erreur (dossier interdit, lien cassé ou en rond, disque débranché) : une liste qu'on ne sait pas lire n'est jamais prise pour une
-    liste vide. os.path.exists, lui, répond « non » dans tous ces cas. Même règle que lireListe, dans oai_commun.js."""
+    liste vide. os.path.exists, lui, répond « non » dans tous ces cas. Une liste déjà lue ne disparaît pas :
+    quelqu'un l'a déplacée. La première fois, on regarde deux fois : un éditeur qui enregistre l'enlève un instant."""
     try:
-        with open(fichier, encoding='utf-8') as f:
-            return f.read()
+        texte = _texte(fichier)
+        if texte.strip():
+            _vues[fichier] = True
+        elif _vues.get(fichier):
+            raise ValueError('vidée depuis sa dernière lecture')
+        return texte
     except FileNotFoundError:
         chemin = os.path.abspath(fichier)
     while True:
@@ -113,7 +178,28 @@ def _lire_liste(fichier):
             chemin = os.path.dirname(chemin)
     if not os.path.isdir(chemin):
         raise OSError('lien cassé, ou pas un dossier')
-    return None
+    if _vues.get(fichier):
+        raise OSError('disparue depuis sa dernière lecture')
+    if fichier in _vues:
+        return None
+    _vues[fichier] = False
+    threading.Event().wait(0.05)
+    return _lire_liste(fichier)
+
+
+def _ecrivable(fichier):
+    """Vrai si cette liste s'ouvre en écriture (rien n'y est mis) ; pas encore là, le premier dossier au-dessus qui existe. Un refus qui ne peut pas s'écrire
+    serait redemandé au lancement suivant."""
+    chemin = os.path.abspath(fichier)
+    try:
+        open(chemin, 'r+b').close()
+        return True
+    except FileNotFoundError:
+        while not os.path.exists(chemin) and os.path.dirname(chemin) != chemin:
+            chemin = os.path.dirname(chemin)
+        return os.access(chemin, os.W_OK)
+    except OSError:
+        return False
 
 
 def _fermeture(fichier, nom):
@@ -125,16 +211,14 @@ def _fermeture(fichier, nom):
         dit = getattr(e, 'strerror', None) or e                     # sans le chemin du disque : nouveaute.py rend cette phrase aux agents
         return '%s illisible (%s) : à réparer' % (os.path.basename(fichier), dit), float('inf'), set()
     for n, ligne in enumerate(texte.split('\n'), 1):
-        if not ligne.strip():
+        if not ligne.strip(' \t\r'):
             continue
         try:
-            x = json.loads(ligne)
-            if not isinstance(x['site'], str) or not x['site']:
-                raise ValueError
+            x = _json(ligne)
             noms = _noms(x)
-        except (ValueError, KeyError, TypeError):
+        except (ValueError, KeyError, TypeError, AttributeError):
             return '%s, ligne %d illisible : à réparer' % (os.path.basename(fichier), n), float('inf'), set()   # elle cache peut-être un site fermé
-        if x.get('rouvert'):
+        if _ecrit(x.get('rouvert')):                                # un texte, une date ; sinon la ligne se lit comme si le mot n'y était pas : elle ferme
             if trouvee and x['site'] in {nom, *trouvee[2]}:
                 trouvee = None
             continue
@@ -165,13 +249,15 @@ def _fermee_par_nouveaute(adresse):
         texte = _lire_liste(fichier)
         if texte is None:
             return None
-        tout = json.loads(texte)
+        tout = _json(texte)
         exact, projet = urllib.parse.urlsplit(adresse).netloc.lower(), _brut_du_projet()
         for h, x in tout.items():
             sauf = x.get('sauf', [])
             if not isinstance(sauf, list) or not all(isinstance(s, str) and s.endswith('.' + h) for s in sauf):
                 raise ValueError(h)
-            if 'sauf' in x and not (isinstance(x.get('sauf_decide'), str) and x['sauf_decide'].strip()):   # personne ne dit l'avoir décidé
+            if 'sauf' in x and not _ecrit(x.get('sauf_decide')):   # personne ne dit l'avoir décidé
+                raise ValueError(h)
+            if not _est_un_nom(h.removesuffix(':sens')):
                 raise ValueError(h)
             fin, nomme = x['fin'], x['etat'] == 'fermé' and str(x.get('raison')).startswith('robots.txt : refus nommé')
             if x['etat'] not in ('fermé', 'attente') or not (fin is None and x['etat'] == 'fermé' or type(fin) in (int, float) and abs(fin) <= sys.float_info.max):    # ni NaN ni l'infini
@@ -182,21 +268,47 @@ def _fermee_par_nouveaute(adresse):
                 h = h[:-5]
             if x['etat'] == 'fermé' and projet and exact in sauf:                                         # rouvert ici ; une autre entrée peut encore le fermer
                 continue
-            if (fin is None or fin > time.time()) and (hote == h or hote.endswith('.' + h) if nomme else site('https://' + h) == nom):
+            nu = urllib.parse.urlsplit('https://' + h).hostname.rstrip('.')                              # « A.ORG:443 » nomme a.org
+            if (fin is None or fin > time.time()) and (hote == nu or hote.endswith('.' + nu) or 'www.' + hote == nu if nomme else nom in _noms_ecrits(h)):
                 trouvee = trouvee or '%s depuis le %s (%s, liste de nouveaute.py)' % (x['etat'], str(x.get('quand'))[:10], x.get('raison'))
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return 'nouveaute/sites_fermes.json illisible : à réparer'                                  # elle cache peut-être un site fermé
     return trouvee
 
 
+def _deguisee(adresse):
+    """Vrai si le nom d'hôte n'est pas écrit en clair. urllib lit « b%2Eorg » ou « ｂ.org » comme b.org, et 1572394766 comme une adresse IP : la demande partait
+    vers un site fermé que ce nom ne montrait pas. JavaScript remet lui-même ces noms en clair ; ici, ils sont refusés. Un nom accentué s'écrit en « xn-- ».
+    Une barre oblique inverse aussi : dans « https://a.org\\@b.org/ », JavaScript lit a.org et Python b.org."""
+    if '\\' in re.split('[?#]', adresse, maxsplit=1)[0]:
+        return True
+    u = urllib.parse.urlsplit(adresse)
+    h = u.hostname or ''
+    if re.search(r':(?![1-9][0-9]*$)[^\]]*$', u.netloc.split('@')[-1], re.A):       # un port vide, « 0443 », « +443 » : le site d'une adresse IP porte son port
+        return True
+    if ':' in h or re.search(r'(^|\.)(\d+|0x[0-9a-f]*)\.*$', h, re.A):    # une adresse IP n'a qu'une écriture, sans point final ni zone « % »
+        try:
+            ip = ipaddress.ip_address(h)
+        except ValueError:
+            return True
+        v4 = getattr(ip, 'ipv4_mapped', None)                       # JavaScript écrit [::ffff:c000:207] ; Python 3.13 et après, ::ffff:192.0.2.7
+        return h != ('::ffff:%x:%x' % divmod(int(v4), 65536) if v4 else str(ip)) or '%' in h
+    return not re.fullmatch(r'[a-z0-9_-]+(\.[a-z0-9_-]+)*\.?', h)
+
+
+def _fin_commune(nom):
+    """« gouv.fr », « github.io », « org » : la fin de beaucoup d'adresses, pas un site."""
+    dessus = nom.split('.', 1)[-1]
+    return re.search('[a-z]$', nom) and site('https://x.' + nom) == 'x.' + nom and site('https://x.y.' + dessus) != 'x.y.' + dessus
+
+
 @functools.lru_cache(None)                                          # une table illisible n'est pas gardée : elle est relue à la demande suivante
 def _interdits():
-    """sites_interdits.json, à côté de ce fichier : {site: {raison, lu_le, source}} (règle et contrôles dans oai_commun.js, sitesInterdits). Lève une
-    erreur si elle est illisible. nouveaute.py l'appelle aussi : garder ce nom et cette forme."""
-    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sites_interdits.json'), encoding='utf-8') as f:
-        tout = json.load(f)
-    for nom, x in tout.items():                                     # urlsplit, plus large que JavaScript, laisse passer une espace ou un accent
-        if not re.fullmatch(r'[a-z0-9_.-]+', nom) or site('https://' + nom) != nom or not all(isinstance(x[k], str) and x[k].strip() for k in ('raison', 'lu_le', 'source')):
+    """sites_interdits.json, à côté de ce fichier : {site: {raison, lu_le, source}}. Lève une
+    erreur si elle est illisible. nouveaute.py s'en servira (sa livraison 18) : garder ce nom et cette forme."""
+    tout = _json(_texte(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sites_interdits.json')))
+    for nom, x in tout.items():
+        if not re.fullmatch(r'[a-z0-9_-]+(\.[a-z0-9_-]+)*', nom) or _deguisee('https://' + nom) or site('https://' + nom) != nom or _fin_commune(nom) or not all(_ecrit(x[k]) for k in ('raison', 'lu_le', 'source')):
             raise ValueError(nom)
     if not tout:
         raise ValueError('aucun site')
@@ -205,9 +317,13 @@ def _interdits():
 
 def ferme(adresse):
     """Pourquoi le site de cette adresse est fermé, ou None. Les trois listes sont relues à chaque fois : un autre programme a pu y écrire."""
+    if _journal_perdu:
+        return _journal_perdu + ' : un refus serait perdu'
+    if _deguisee(adresse):
+        return "nom d'hôte déguisé, à écrire en clair"
     nom = site(adresse)
     try:
-        interdit = _interdits().get(nom)
+        interdit = next((x for x in map(_interdits().get, _jumeaux(nom)) if x), None)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return 'sites_interdits.json illisible : à réparer'                                         # elle ferme peut-être ce site
     if interdit:
@@ -230,9 +346,13 @@ def fermer(adresse, motif, duree=None):
             return
         _pour_ce_lancement[nom] = motif, longueur
         jusqua = None if duree is None else _date(_maintenant() + datetime.timedelta(seconds=min(duree, (DERNIERE - _maintenant()).total_seconds())))
+        if duree != 0:                                              # la liste avant le journal : si l'un des deux ne s'écrit pas, que ce ne soit pas elle
+            ligne = json.dumps({'site': nom, 'hote': urllib.parse.urlsplit(adresse).netloc, 'raison': motif, 'le': _date(_maintenant()), 'jusqua': jusqua, 'programme': _programme()}, ensure_ascii=False)
+            try:
+                _ecrire('_sites_fermes.jsonl', '\n' + ligne + '\n')
+            except OSError as e:
+                sys.exit("un refus n'a pas pu s'écrire (%s), plus rien n'est demandé. À ajouter à la main à _sites_fermes.jsonl : %s" % (e.strerror, ligne))
         noter(adresse, 'site %s fermé %s : %s' % (nom, "jusqu'à réouverture" if duree is None else "jusqu'au " + jusqua if duree else 'pour ce lancement', motif))
-        if duree != 0:
-            _ecrire('_sites_fermes.jsonl', '\n' + json.dumps({'site': nom, 'hote': urllib.parse.urlsplit(adresse).netloc, 'raison': motif, 'le': _date(_maintenant()), 'jusqua': jusqua, 'programme': _programme()}, ensure_ascii=False) + '\n')
 
 
 class _SansRenvoi(urllib.request.HTTPRedirectHandler):
@@ -255,14 +375,19 @@ def _demander_robots(adresse):
 
 
 def attente_demandee(entetes):
-    """Retry-After, en secondes ou en date → secondes."""
-    v = (entetes.get('Retry-After') or '').strip()
-    if v.isdigit():
-        return int(v)
-    try:
-        return max(0, email.utils.parsedate_to_datetime(v).timestamp() - time.time())
-    except (TypeError, ValueError):
-        return 0
+    """Retry-After, en secondes ou en date → secondes. « 7200s » est lu ; plusieurs durées ou dates (deux en-têtes) : la plus longue, sans compter ce qui ne se
+    lit pas. Une date sans fuseau est à l'heure universelle, comme dans toute réponse HTTP."""
+    tous, dites = entetes.get_all('Retry-After') if hasattr(entetes, 'get_all') else [entetes.get('Retry-After')], [0]
+    for x in (m.strip() for v in tous or [] for m in re.split(r',(?!\s*\d\d?[ -][a-z]{3})', v or '', flags=re.I | re.A)):    # la virgule de « Thu, 24 Dec » reste
+        if re.fullmatch(r'\d+\s*s?', x, re.I | re.A):                                       # pas isdigit() : « ² » en est un pour lui, pas pour float()
+            dites.append(int(min(float(re.match(r'\d+', x, re.A)[0]), 1e12)))              # int() refuse plus de 4 300 chiffres ; fermer() écrira le 31/12/9999
+        elif re.search(r'\d:\d\d', x, re.A):
+            try:
+                d = datetime.datetime.fromisoformat(x.replace('Z', '+00:00')) if re.match(r'\d{4}-', x, re.A) else email.utils.parsedate_to_datetime(x)
+                dites.append((d if d.tzinfo else d.replace(tzinfo=datetime.timezone.utc)).timestamp() - time.time())
+            except (TypeError, ValueError, OverflowError, OSError):
+                pass
+    return max(dites)
 
 
 def _son_tour(adresse):
@@ -284,6 +409,10 @@ def _lire_robots(hote):
     adresse, essai, sauts = hote + '/robots.txt', 1, 0
     while True:
         _son_tour(adresse)
+        if ferme(adresse):                                                                # fermé par un autre programme pendant l'attente
+            if not ferme(hote):
+                fermer(hote, 'robots.txt illisible (renvoi vers un site fermé)', 0)
+            return None, 0
         code, texte, entetes = _demander_robots(adresse)
         _tour_fini(adresse)
         anti_robot = bool(entetes.get('cf-mitigated') or entetes.get('x-amzn-waf-action'))
@@ -319,6 +448,8 @@ def refus(adresse):
     raison = ferme(adresse)
     if raison:
         return raison
+    if not _ecrivable(_brut('_sites_fermes.jsonl')):
+        return '_sites_fermes.jsonl ne peut pas être écrite : un refus serait perdu'
     if hote not in _lus:
         texte, pause = _lire_robots(hote)
         if texte is None:
@@ -343,6 +474,10 @@ def exiger(*adresses):
                 sys.exit('%s : %s ; rien demandé' % (adresse, motif))
         for adresse in {site(a): a for a in adresses}.values():                           # un site, un tour
             _son_tour(adresse)
+        for adresse in adresses:                                                          # un autre programme a pu fermer le site pendant l'attente
+            motif = ferme(adresse)
+            if motif:
+                sys.exit('%s : %s ; rien demandé' % (adresse, motif))
 
 
 class AutreChose(Exception):

@@ -45,7 +45,7 @@ FICHIERS (brut/_cosmos/liens_reels/)
   Années : 1900 dans les tables (et « ≤1900 » dans les réponses) = 1900 ou avant, souvent une date par défaut
   douteuse ; 0 dans les tables = année inconnue (3,5 % des publications).
 
-COMMANDES (depuis la racine du dépôt : PYTHONIOENCODING=utf-8 cosmos/_venv/Scripts/python.exe cosmos/liens_reels.py …)
+COMMANDES (depuis le dossier du projet, avec PYTHONIOENCODING=utf-8 : python cosmos/liens_reels.py …)
   construire [--seuil S] [--fils 6]   toutes les étapes dans l'ordre ; reprend là où elle s'était arrêtée
   (étapes seules : proprietaires, vocabulaire, index, postings, graphe, assemblage)
   epreuve [--annees 2015 2018] [--sources 300]   l'épreuve du passé (ancienne définition, epreuve.json)
@@ -96,7 +96,7 @@ except ModuleNotFoundError as e:
     portable.bibliotheque_absente(e)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from outils import CACHE, RACINE  # noqa: E402
+from outils import CACHE, RACINE, en_pause, fichier_de_pause  # noqa: E402
 
 # Ce fichier ne change PAS le dossier courant : importer un module ne doit rien changer chez qui l'importe
 # (l'entraînement de nuit le recharge à chaque passe). Tous les chemins sont entiers, construits sur RACINE.
@@ -121,7 +121,7 @@ FILS_LECTURE = 32                          # comptes exacts : lectures de places
                                            # processeur ; mesuré le 22/12/2026 : 4,3 fois plus vite à 32, 3,1 à 16) ; 1 = comme avant
 PAS_LECTURE = 2_000                        # places confiées d'un coup à un fil de lecture
 PAQUET_LECTURE = 1_000_000                 # valeurs reçues avant de compter (un bincount coûte un tableau de NN cases)
-DRAPEAU_JEU = os.environ.get('COSMOS_PAUSE', '')   # un fichier à toi : tant qu'il existe, aucune lecture lourde
+DRAPEAU_JEU = fichier_de_pause()           # tant qu'il existe : aucune lecture lourde ; '' sur une machine qui n'en a pas
 
 
 
@@ -1275,7 +1275,7 @@ def fils_lecture(demande=None):
     d'environnement COSMOS_FILS_LECTURE, sinon FILS_LECTURE ; 32 au plus. Une seule tant que le drapeau de jeu existe
     (aucune lecture lourde pendant une partie). Un fil n'attend que le disque et ne compte rien : ce réglage ne demande
     pas un cœur de plus."""
-    if os.path.exists(DRAPEAU_JEU):
+    if en_pause(DRAPEAU_JEU):
         return 1
     return max(1, min(32, int(demande or os.environ.get('COSMOS_FILS_LECTURE') or FILS_LECTURE)))
 

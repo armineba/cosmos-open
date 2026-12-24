@@ -45,33 +45,39 @@ if (parent) {
 const F = process.env.GARDE_ESSAIS, PORTS = process.env.GARDE_RESEAU_PORTS;
 function refuse(nom, quoi = ' n\'est pas cette machine') { fs.appendFileSync(F, nom + '\n'); return Object.assign(new Error('garde des essais : ' + nom + quoi), { code: 'GARDE_ESSAIS' }); }
 
-// La liste : un port par ligne ; « +8080 » plus loin rend aux essais le port qu'ils ont ouvert depuis. Sans liste : les mandataires que nomment les variables.
-function liste() { if (!PORTS || !fs.existsSync(PORTS)) return null; const m = lis(PORTS).split(/\s+/); return new Set(m.filter((x) => /^\d+$/.test(x) && !m.includes('+' + x)).map(Number)); }
+// La liste : un port par ligne ; « +8080 » plus loin rend aux essais le port qu'ils ont ouvert depuis, « +8080u » en UDP seulement. Sans liste : les mandataires que nomment les variables.
+function liste(udp) { if (!PORTS || !fs.existsSync(PORTS)) return null; const m = lis(PORTS).split(/\s+/); return new Set(m.filter((x) => /^\d+$/.test(x) && !m.includes('+' + x) && !(udp && m.includes(`+${x}u`))).map(Number)); }
 const fermes = liste() || new Set(nommes());
-function ferme(port) { if (!fermes.has(port) || !(liste() || fermes).has(port)) return false; const vus = aLEcoute(); return !vus || vus.has(port); } // personne n'y écoute : rien ne sort
+function ferme(port, udp) { if (!fermes.has(port) || !(liste(udp) || fermes).has(port)) return false; const vus = aLEcoute(); return !vus || vus.has(port); } // personne n'y écoute : rien ne sort
 // Le refus de cette adresse, ou rien si elle est aux essais.
-function refus(nom, port) { return !ICI.test(nom) ? refuse(nom) : ferme(port) ? refuse(`${nom}:${port}`, ' est un autre programme de cette machine, qui peut porter la demande dehors') : null; }
-for (const [p, n] of [[net.Server.prototype, 'listen'], [dgram.Socket.prototype, 'bind']]) {
-  const vrai = p[n]; p[n] = function (...a) { this.prependOnceListener('listening', () => { const { port } = this.address() || {}; if (fermes.delete(port) && PORTS) fs.appendFileSync(PORTS, `+${port}\n`); }); return vrai.apply(this, a); };
+function refus(nom, port, udp) { return !ICI.test(nom) ? refuse(nom) : ferme(port, udp) ? refuse(`${nom}:${port}`, ' est un autre programme de cette machine, qui peut porter la demande dehors') : null; }
+for (const [p, n, udp] of [[net.Server.prototype, 'listen', ''], [dgram.Socket.prototype, 'bind', 'u']]) {
+  const vrai = p[n]; p[n] = function (...a) {
+    const tenu = !udp && ferme(Number(a[0] && typeof a[0] === 'object' ? a[0].port : a[0])); // un autre programme y écoute déjà, à une autre adresse : le port reste fermé
+    this.prependOnceListener('listening', () => { const { port } = this.address() || {}; if (!tenu && fermes.has(port)) { if (!udp) fermes.delete(port); if (PORTS) fs.appendFileSync(PORTS, `+${port}${udp}\n`); } });
+    return vrai.apply(this, a);
+  };
 }
 
 const connect = net.Socket.prototype.connect;
+// Le nom est de cette machine, mais l'adresse trouvée ne l'est pas : « lookup » écrit par l'appelant, ou machine qui ne connaît pas localhost.
+function trouvee(e, adresse) { if (adresse && !ICI.test(adresse)) this.destroy(refuse(adresse)); }
 net.Socket.prototype.connect = function (...a) { // (port, hôte), ({ port, host }), ([{ … }, suite]) ou un canal de cette machine (« path »)
   const o = Array.isArray(a[0]) ? a[0][0] : a[0], canal = typeof o === 'string' && !/^\d+$/.test(o);
   const nom = canal || (o && o.path && !o.port) ? 'localhost' : String((typeof o === 'object' && o ? o.host : typeof a[1] === 'string' ? a[1] : '') || 'localhost');
-  const e = refus(nom, canal ? 0 : Number(typeof o === 'object' && o ? o.port : o)); if (!e) return connect.apply(this, a);
+  const e = refus(nom, canal ? 0 : Number(typeof o === 'object' && o ? o.port : o)); if (!e) { if (!this.listeners('lookup').includes(trouvee)) this.prependListener('lookup', trouvee); return connect.apply(this, a); }
   this.connecting = true; process.nextTick(() => this.destroy(e)); return this; // au tour suivant : l'appelant finit de préparer sa prise
 };
 for (const n of ['send', 'connect']) { // send(octets, … port, hôte, suite) et connect(port, hôte, suite) ; sans hôte : cette machine
   const vrai = dgram.Socket.prototype[n]; dgram.Socket.prototype[n] = function (...a) {
     const i = a.findIndex((x, j) => j && typeof x === 'string'), nombres = a.slice(0, i < 0 ? a.length : i).filter((x) => typeof x === 'number'), suite = a[a.length - 1];
-    const e = refus((i > 0 && a[i]) || 'localhost', nombres.pop()); if (!e) return vrai.apply(this, a);
+    const e = refus((i > 0 && a[i]) || 'localhost', nombres.pop(), true); if (!e) return vrai.apply(this, a);
     process.nextTick(() => (typeof suite === 'function' ? suite(e) : this.emit('error', e))); return this;
   };
 }
 for (const m of [dns, dns.promises, dns.Resolver.prototype, dns.promises.Resolver.prototype]) for (const n of Object.getOwnPropertyNames(m)) if (/^(?:lookup|resolve|reverse)/.test(n) && typeof m[n] === 'function') {
   const vrai = m[n]; m[n] = function (nom, ...a) {
-    if (ICI.test(nom)) return vrai.call(this, nom, ...a);
+    if (n === 'lookup' && ICI.test(nom)) return vrai.call(this, nom, ...a); // les autres demandent toujours à un serveur, même pour localhost
     const e = refuse(String(nom)), suite = a[a.length - 1]; if (m === dns.promises || m === dns.promises.Resolver.prototype) return Promise.reject(e); process.nextTick(suite, e);
   };
 }

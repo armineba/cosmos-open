@@ -1,7 +1,7 @@
 {
  "rustc": "1.93.0 (254b59607 2026-01-19)",
  "systeme": "linux",
- "marque": "f67ead66b282ac4e",
+ "marque": "06ce1c8a1dde0810",
  "bibliotheque": {
   "liballoc.rlib": "06cdf88a6f74638f",
   "libcfg_if.rlib": "184653bdcee3fac8",
@@ -623,7 +623,7 @@
     },
     "rustc": "1.93.0 (254b59607 2026-01-19)",
     "bibliotheque": "c68de8e0c3c7a60904e337e00cfd07729a1e2aa72844829d4fde6935bc42a938",
-    "marque": "f67ead66b282ac4e",
+    "marque": "06ce1c8a1dde0810",
     "format": 1,
     "edition": "6c2e6cc0b9002d1fb076ca9580636a1024a06894883d5d16d6a1047e45335d85",
     "module": "7fe2d2fbd32e514947db3d83a8febfe945eaae0176dbd69b77a298b7e8892e1e",
@@ -681,7 +681,7 @@
     },
     "rustc": "1.93.0 (254b59607 2026-01-19)",
     "bibliotheque": "c68de8e0c3c7a60904e337e00cfd07729a1e2aa72844829d4fde6935bc42a938",
-    "marque": "f67ead66b282ac4e",
+    "marque": "06ce1c8a1dde0810",
     "format": 1,
     "edition": "6c2e6cc0b9002d1fb076ca9580636a1024a06894883d5d16d6a1047e45335d85",
     "module": "cc8daede97d9a308039bd4937ed39402be107993ff04be93b8d30a7eff179f6b",

@@ -125,7 +125,7 @@ dialog h2 { margin-bottom: 12px; } dialog h3 { font-size: inherit; } dialog p, d
 dialog ul { list-style: none; } dialog ul li { padding-left: 2ch; text-indent: -2ch; margin-bottom: 8px; } dialog ul li::before { content: "■ "; color: var(--soleil); white-space: pre; }
 dialog fieldset { border: 0; } dialog legend, dialog .rubrique { color: var(--encre2); margin-bottom: 4px; display: block; }
 dialog fieldset label, dialog .oui { display: grid; grid-template-columns: 18px 1fr; gap: 10px; padding: 4px 0; cursor: pointer; }
-#reglages fieldset > code { display: block; font: inherit; overflow-wrap: anywhere; margin-bottom: 8px; }
+#reglages fieldset > code, #envoi > code { display: block; font: inherit; overflow-wrap: anywhere; margin-bottom: 8px; }
 summary { cursor: pointer; width: max-content; max-width: 100%; } dialog summary { color: var(--encre2); } dialog details { margin: 6px 0 14px; } dialog details > :not(summary) { margin: 8px 0 0; }
 #reglages fieldset label { grid-template-columns: 18px 1fr auto; align-items: center; min-height: 34px; } #reglages small { font-size: inherit; color: var(--encre2); }
 .site { display: flex; justify-content: space-between; align-items: start; gap: 16px; padding: 4px 3px 6px 0; } .site > span { overflow-wrap: anywhere; } .site small, .site .attention { display: block; }

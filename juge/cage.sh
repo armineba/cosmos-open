@@ -9,7 +9,7 @@
 # tient le jeton ; /etc, /run, /var ; le réseau ; les autres programmes de la machine ; les variables de la tâche. Elle tourne sous « nobody », et ne peut pas reprendre de droits.
 # Une seule de ces choses manque ? La sonde le voit, et rien n'est lancé : le verdict reste « pas refait ». Ce que la commande écrit à l'écran est jeté : le journal d'une tâche est public.
 #
-# PAS ENCORE ESSAYÉ SUR GITHUB.
+# Essayée sur une machine de GitHub le 24/12/2026 : elle tient, et un petit programme à nous y a rendu la bonne réponse.
 set -euo pipefail
 JEU=/jeu
 ECRIT="sortie tmp rust/tmp rust/enveloppes"

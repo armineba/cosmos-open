@@ -7,8 +7,10 @@ Le mandataire (« proxy ») de la machine est joué par un petit serveur d'ici, 
 import _socket
 import asyncio
 import errno
+import io
 import json
 import os
+import random
 import re
 import shutil
 import socket
@@ -34,16 +36,22 @@ def journal(monkeypatch, tmp_path):
 def prise(genre=socket.SOCK_STREAM, famille=socket.AF_INET):
     try:
         return socket.socket(famille, genre)
-    except OSError:
-        pytest.skip('pas d\'IPv6 sur cette machine')
+    except OSError as e:
+        if famille != socket.AF_INET6:
+            raise
+        pytest.skip('pas d\'IPv6 sur cette machine : aucune prise à refuser (%s)' % e)
 
 
-def a_ipv6():
-    try:
-        socket.socket(socket.AF_INET6).close()
-        return True
-    except OSError:
-        return False
+def port_libre():
+    """Un port de cette machine où personne n'écoute, hors de ceux que le système donne à qui demande « 0 » : personne ne le prend par hasard."""
+    while True:
+        port = random.randrange(20000, 30000)
+        with socket.socket() as s:
+            try:
+                s.bind(('127.0.0.1', port))
+                return port
+            except OSError:
+                pass
 
 
 # ---------------------------------------------------------------- ce qui est refusé, et compté une seule fois
@@ -66,11 +74,12 @@ def a_ipv6():
     (lambda: _socket.socket().connect(V4), 'connexion 192.0.2.1'),                         # sans passer par le module « socket »
     (lambda: _socket.socket(type=socket.SOCK_DGRAM).sendto(b'x', V4), 'connexion 192.0.2.1'),
     (lambda: sys.audit('socket.sendmsg', None, V4), 'connexion 192.0.2.1'),                  # sendmsg n'existe pas sous Windows : l'événement seul
+    (lambda: sys.audit('socket.connect', None, (*V6, 0, 0)), 'connexion 2001:db8::1'),       # l'adresse entière, comme asyncio la donne ; sans IPv6 aussi
     (lambda: _socket.getaddrinfo(NOM, 80), 'recherche de nom ' + NOM),
     (lambda: _socket.gethostbyname(NOM), 'recherche de nom ' + NOM),
 ], ids=['connect', 'connect-v6', 'connect-nom', 'connect-udp', 'create_connection', 'create_connection-nom', 'sendto', 'sendto-drapeaux', 'sendto-v6',
         'getaddrinfo', 'getaddrinfo-octets', 'gethostbyname', 'gethostbyname_ex', 'gethostbyaddr', 'getnameinfo',
-        '_connect', '_sendto', '_sendmsg', '_getaddrinfo', '_gethostbyname'])
+        '_connect', '_sendto', '_sendmsg', '_connect-v6', '_getaddrinfo', '_gethostbyname'])
 def test_une_sortie_est_refusee_et_comptee(garde, journal, sortir, compte):
     with pytest.raises(OSError, match='garde du réseau') as e:
         sortir()
@@ -80,7 +89,10 @@ def test_une_sortie_est_refusee_et_comptee(garde, journal, sortir, compte):
     assert len(lignes) == 1 and compte.split()[-1] in lignes[0] and 'pid %d' % os.getpid() in lignes[0]
 
 
-@pytest.mark.parametrize('famille, adresse', [(socket.AF_INET, V4), (socket.AF_INET6, V6)], ids=['v4', 'v6'])
+FAMILLES = pytest.mark.parametrize('famille, adresse', [(socket.AF_INET, V4), (socket.AF_INET6, V6)], ids=['v4', 'v6'])      # sans IPv6, v6 est sauté et le dit
+
+
+@FAMILLES
 def test_connect_ex_rend_un_code(garde, famille, adresse):
     assert prise(famille=famille).connect_ex(adresse) == errno.ECONNREFUSED
     assert garde.vider() == ['connexion ' + adresse[0]]
@@ -104,7 +116,7 @@ async def paquet(adresse, relie):
     class Protocole(asyncio.DatagramProtocol):
         def error_received(self, e):
             erreurs.append(e)
-    ou = {'remote_addr': adresse} if relie else {'local_addr': ('127.0.0.1', 0)}
+    ou = {'remote_addr': adresse} if relie else {'local_addr': ('::' if ':' in adresse[0] else '127.0.0.1', 0)}
     t, _ = await asyncio.get_running_loop().create_datagram_endpoint(Protocole, **ou)
     t.sendto(b'x', None if relie else adresse)
     await asyncio.sleep(0.05)
@@ -112,27 +124,32 @@ async def paquet(adresse, relie):
     return erreurs
 
 
-def test_asyncio_ne_sort_pas(garde, boucle):
-    for adresse in (V4, V6) if a_ipv6() else (V4,):                                         # sans IPv6, asyncio n'a pas même une prise à refuser
+@FAMILLES
+def test_asyncio_ne_sort_pas(garde, boucle, famille, adresse):
+    with prise(famille=famille) as p:
         with pytest.raises(OSError):
             boucle.run_until_complete(asyncio.open_connection(*adresse))
         assert garde.vider() == ['connexion ' + adresse[0]]
+        p.setblocking(False)
+        with pytest.raises(ConnectionRefusedError, match='garde du réseau'):
+            boucle.run_until_complete(boucle.sock_connect(p, adresse))
+    assert garde.vider() == ['connexion ' + adresse[0]]
+
+
+def test_asyncio_ne_cherche_pas_de_nom(garde, boucle):
     with pytest.raises(socket.gaierror):
         boucle.run_until_complete(asyncio.open_connection(NOM, 80))
     assert garde.vider() == ['recherche de nom ' + NOM]
-    with prise() as p:
-        p.setblocking(False)
-        with pytest.raises(ConnectionRefusedError, match='garde du réseau'):
-            boucle.run_until_complete(boucle.sock_connect(p, V4))
-    assert garde.vider() == ['connexion 192.0.2.1']
 
 
-def test_asyncio_udp_ne_sort_pas(garde, boucle):
+@FAMILLES
+def test_asyncio_udp_ne_sort_pas(garde, boucle, famille, adresse):
+    prise(socket.SOCK_DGRAM, famille).close()
     with pytest.raises(ConnectionRefusedError, match='garde du réseau'):
-        boucle.run_until_complete(paquet(V4, relie=True))
-    assert garde.vider() == ['connexion 192.0.2.1']
-    boucle.run_until_complete(paquet(V4, relie=False))                                      # asyncio avale l'erreur : le compte, lui, reste
-    assert garde.vider() == ['connexion 192.0.2.1']
+        boucle.run_until_complete(paquet(adresse, relie=True))
+    assert garde.vider() == ['connexion ' + adresse[0]]
+    boucle.run_until_complete(paquet(adresse, relie=False))                                 # asyncio avale l'erreur : le compte, lui, reste
+    assert garde.vider() == ['connexion ' + adresse[0]]
 
 
 # ---------------------------------------------------------------- la machine elle-même passe
@@ -185,12 +202,24 @@ def test_asyncio_joint_la_machine(garde, serveur, boucle):
     assert garde.vider() == []
 
 
+ICI_MEME = ('127.0.0.1', '127.255.3.4', '::1', 'localhost', 'LocalHost', '0.0.0.0', '::')
+AILLEURS = ('192.0.2.1', '10.0.0.1', '172.16.0.1', '192.168.0.1', '169.254.0.1', '100.64.0.1', '126.255.255.255', '128.0.0.1', '224.0.0.1', '255.255.255.255', '0.0.0.1', '1.127.0.0',
+            '2001:db8::1', '2001:DB8:0:0::1', '::2', '::1:1', 'fe80::1', 'fd00::1', 'ff02::1', '::ffff:192.0.2.1', '::ffff:c000:201', '::127.0.0.1', '64:ff9b::7f00:1', '127.0.0.1.exemple.test',
+            'localhost.exemple.test', 'mon-localhost', 'un.localhost', 'localhost.', '127.0.0.1.', '3221225985')
+
+
 def test_ce_qui_est_la_machine(garde):
-    for h in ('127.0.0.1', b'127.0.0.1', '127.255.3.4', '::1', '::ffff:127.0.0.1', 'localhost', 'LocalHost', '', None, '0.0.0.0', '::'):
+    for h in (*ICI_MEME, b'127.0.0.1', '::ffff:127.0.0.1', '0:0:0:0:0:0:0:1', '', None):
         assert garde.ici(h), h
-    for h in ('192.0.2.1', '10.0.0.1', '126.255.255.255', '128.0.0.1', '::2', '2001:db8::1', '::ffff:192.0.2.1', '127.0.0.1.exemple.test', 'localhost.exemple.test',
-              'mon-localhost', '[::1]', '255.255.255.255', b'192.0.2.1', socket.gethostname()):
+    for h in (*AILLEURS, '[::1]', b'192.0.2.1', *{socket.gethostname()} - {'localhost'}):                     # une machine peut s'appeler ainsi
         assert not garde.ici(h), h
+
+
+def test_ce_qui_est_la_machine_pour_node(tmp_path):
+    """Par dns.lookup : une adresse en chiffres ne s'y cherche pas, donc rien ne part même si le garde se trompe."""
+    code = """Promise.all(process.argv.slice(1).map((h) => require('dns').promises.lookup(h).then(() => 'passe', (e) => e.code === 'GARDE_ESSAIS' ? 'refuse' : 'passe'))).then((l) => console.log(l.join(' ')))"""
+    dit, _, notes = lancer([shutil.which('node') or pytest.skip('node absent'), '-e', code, *ICI_MEME, *AILLEURS], tmp_path)
+    assert dict(zip(ICI_MEME + AILLEURS, dit.split())) == {**dict.fromkeys(ICI_MEME, 'passe'), **dict.fromkeys(AILLEURS, 'refuse')} and notes == list(AILLEURS)
 
 
 # ---------------------------------------------------------------- les programmes lancés
@@ -266,6 +295,26 @@ Promise.allSettled(essais).then((l) => console.log(l.map((r) => r.status === 'fu
     assert sortie.split() == ['GARDE_ESSAIS'] * 3 and sorted(notes) == ['192.0.2.1', 'essai-garde.test', 'nom-garde.test']
 
 
+def test_node_ne_sort_par_aucun_chemin(tmp_path):
+    """Chaque façon de donner l'adresse à net et à dgram, et toutes les fonctions de dns, à rappel et à promesse."""
+    code = """const net = require('net'), dns = require('dns'), dgram = require('dgram'), H = '192.0.2.1', dit = [];
+const suite = (nom, ok) => (e) => { dit.push(nom + ':' + (e && e.code || 'SORTI')); ok(); };
+const prise = (nom, ...a) => [nom, (ok) => { const f = suite(nom, ok), s = net.connect(...a, () => f()); s.on('error', f); }];
+const essais = [prise('port', 80, H), prise('port en texte', '80', H), prise('objet', { port: 80, host: H }), prise('objet en texte', { port: '80', host: H }), prise('path vide', { port: 80, host: H, path: undefined }),
+  prise('v4 dans v6', 80, '::ffff:192.0.2.1'), prise('v6', { port: 80, host: '2001:db8::1' }),
+  ...[80, '80'].map((port) => ['Socket ' + typeof port, (ok) => { const f = suite('Socket ' + typeof port, ok), s = new net.Socket(); s.on('error', f); s.connect(port, H, () => f()); }]),
+  ['tls', (ok) => { const f = suite('tls', ok); require('tls').connect(443, H, () => f()).on('error', f); }], ['http2', (ok) => { const f = suite('http2', ok); require('http2').connect('http://' + H).on('error', f); }]];
+for (const n of Object.keys(dns).filter((n) => /^(lookup|resolve|reverse)/.test(n))) {
+  const a = n === 'reverse' ? [H] : n === 'lookupService' ? [H, 80] : ['noms.test'];
+  essais.push([n, (ok) => dns[n](...a, suite(n, ok))], ['promise ' + n, (ok) => { const f = suite('promise ' + n, ok); dns.promises[n](...a).then(() => f(), f); }]);
+}
+(async () => { for (const [, f] of essais) await new Promise(f); console.log(JSON.stringify(dit)); process.exit(); })();"""
+    dit, _, notes = lancer([shutil.which('node') or pytest.skip('node absent'), '-e', code], tmp_path)
+    vus = json.loads(dit)
+    assert len(vus) > 30 and [v for v in vus if not v.endswith(':GARDE_ESSAIS')] == [] and len(notes) == len(vus), vus
+    assert set(notes) == {'192.0.2.1', '::ffff:192.0.2.1', '2001:db8::1', 'noms.test'}         # refusés pour ce qu'ils sont, pas pour un port fermé d'ici
+
+
 # ---------------------------------------------------------------- pytest lui-même, comme le lance celui qui vient de cloner le dépôt
 @pytest.fixture(scope='module')
 def clone(tmp_path_factory):
@@ -318,6 +367,9 @@ def finit_mal():
     yield
     sort()
 def test_a_la_fin(finit_mal): pass
+@pytest.fixture
+def commence_mal(): sort()
+def test_au_debut(commence_mal): pass
 def test_sage(): pass
 def test_rate():
     sort()
@@ -326,9 +378,9 @@ def test_rate():
     assert code == 1, dit
     assert sorted(re.findall(r'^(FAILED|ERROR|PASSED) \S+::(\w+)', dit, re.M)) == sorted([
         ('FAILED', 'test_avale'), ('FAILED', 'test_avale_puis_saute'), ('FAILED', 'test_avale_puis_xfail'), ('FAILED', 'test_fil'), ('FAILED', 'test_rate'),
-        ('ERROR', 'test_a_la_fin'), ('PASSED', 'test_a_la_fin'), ('PASSED', 'test_sage')]), dit
+        ('ERROR', 'test_a_la_fin'), ('PASSED', 'test_a_la_fin'), ('ERROR', 'test_au_debut'), ('PASSED', 'test_sage')]), dit
     assert 'cet essai a voulu sortir de cette machine (connexion 192.0.2.1)' in dit and 'assert 1 == 2' in dit
-    assert len(journal) == 6 and 'programme lancé' not in dit
+    assert len(journal) == 7 and 'programme lancé' not in dit
     code, dit, _ = clone(SORT + '@pytest.mark.xfail(reason="défaut connu")\ndef test_xfail():\n    sort()\n    assert False\n')
     assert code == 1 and '1 failed' in dit, dit                                              # seul, il suffit à faire finir pytest en échec
 
@@ -359,6 +411,11 @@ def test_une_sortie_hors_de_tout_essai_fait_finir_pytest_en_echec(clone):
     assert code == 1 and '1 passed' in dit and 'hors de tout essai : connexion 192.0.2.1' in dit, dit
     code, dit, _ = clone('''subprocess.run([sys.executable, '-c', "import socket; socket.socket().connect_ex(('192.0.2.1', 80))"], check=True)\n''')
     assert code == 1 and 'programme lancé par un essai : hors de tout essai : connexion 192.0.2.1' in dit, dit      # aucun essai, un enfant
+
+
+def test_une_sortie_sans_aucun_essai_fait_finir_pytest_en_echec(clone):
+    code, dit, _ = clone(SORT + 'sort()\n')
+    assert code == 1 and 'hors de tout essai : connexion 192.0.2.1' in dit, dit
 
 
 def test_sans_le_garde_de_node_rien_ne_part(tmp_path):
@@ -474,7 +531,8 @@ SAGES = {
     'serveur_de_l_essai_node': """assert dit([programme('node'), '-e', "fetch('http://localhost:' + process.argv[1]).then((r) => r.text()).then(console.log)", str(a_moi.server_address[1])]).stdout.split() == ['bon']""",
     'mandataire_de_l_essai': """monkeypatch.setenv('HTTP_PROXY', 'http://127.0.0.1:%d' % a_moi.server_address[1])
     assert urllib.request.build_opener().open('http://base.test/x', timeout=20).read() == b'bon' and a_moi.vue.startswith('GET http://base.test/x ')""",
-    'port_nomme_ou_personne_n_ecoute': """assert socket.socket().connect_ex(('127.0.0.1', MORT))
+    'port_nomme_ou_personne_n_ecoute': """assert str(MORT) in open(os.environ['GARDE_RESEAU_PORTS']).read().split()      # il peut s'ouvrir plus tard
+    assert socket.socket().connect_ex(('127.0.0.1', MORT))
     assert 'SORTI' not in dit([sys.executable, '-c', JOINDRE, str(MORT)]).stdout""",
     'comme_sans_mandataire': """assert urllib.request.getproxies() == {} and not urllib.request.proxy_bypass('un.test')
     assert {k.upper() for k in os.environ if k.lower().endswith('proxy')} == {'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY'}
@@ -489,8 +547,7 @@ SAGES = {
 def machine(clone, tmp_path_factory):
     """Un pytest lancé sur une machine qui a deux mandataires, un que nomment les variables et un qu'aucune ne nomme → (code, sortie, ports, demandes reçues)"""
     nomme, cache = Mandataire(), Mandataire()
-    with socket.create_server(('127.0.0.1', 0)) as p:
-        mort = p.getsockname()[1]
+    mort = port_libre()
     reglage = tmp_path_factory.mktemp('reglage') / 'ports.txt'
     reglage.write_text('%d %d %d' % (nomme.port, cache.port, mort), encoding='utf-8')
     par = 'http://127.0.0.1:%d' % nomme.port
@@ -545,9 +602,7 @@ def test_ce_qui_reste_sur_la_machine_passe(machine, nom):
 
 def test_un_port_rendu_est_a_l_essai_qui_l_ouvre(garde, node, monkeypatch, tmp_path):
     """Un port de la liste, rendu par l'autre programme, peut échoir au faux serveur d'un essai : lui, et les programmes lancés, le joignent."""
-    liste = tmp_path / 'ports.txt'
-    with socket.create_server(('127.0.0.1', 0)) as s:
-        port = s.getsockname()[1]
+    liste, port = tmp_path / 'ports.txt', port_libre()
     liste.write_text('%d\n' % port, encoding='utf-8')
     monkeypatch.setenv('GARDE_RESEAU_PORTS', str(liste))
     monkeypatch.setattr(garde, 'FERMES', {port})
@@ -575,6 +630,72 @@ def test_un_port_rendu_est_a_l_essai_qui_l_ouvre(garde, node, monkeypatch, tmp_p
     finally:
         p.communicate()
     assert garde.vider() == []
+
+
+@pytest.fixture
+def cache(garde, monkeypatch, tmp_path):
+    """Un mandataire de la machine, ouvert avant les essais : son port est dans la liste."""
+    m = Mandataire()
+    (tmp_path / 'ports.txt').write_text('%d\n' % m.port, encoding='utf-8')
+    monkeypatch.setenv('GARDE_RESEAU_PORTS', str(tmp_path / 'ports.txt'))
+    monkeypatch.setattr(garde, 'FERMES', {m.port})
+    yield m
+    m.shutdown()
+    m.server_close()
+
+
+def prise_liee(hote, port, genre=socket.SOCK_STREAM):
+    p = socket.socket(type=genre)
+    try:
+        p.bind((hote, port))
+    except OSError as e:
+        p.close()
+        pytest.skip('%s:%d ne se prend pas sur cette machine (%s)' % (hote, port, e))
+    return p
+
+
+def test_ecouter_a_cote_du_mandataire_ne_l_ouvre_pas(garde, cache):
+    """Un essai qui prend le même numéro de port en UDP, ou à une autre adresse de la machine, ne rend pas celui du mandataire."""
+    def refuse():
+        with pytest.raises(ConnectionRefusedError, match='autre programme de cette machine'):
+            socket.create_connection(('127.0.0.1', cache.port), 5)
+        assert garde.vider() == ['connexion 127.0.0.1:%d' % cache.port]
+    with prise_liee('127.0.0.1', cache.port, socket.SOCK_DGRAM) as a, prise(socket.SOCK_DGRAM) as b:
+        a.settimeout(5)
+        b.sendto(b'un', a.getsockname())                                                     # en UDP, ce port est bien à l'essai…
+        b.connect(a.getsockname())
+        b.send(b'deux')
+        assert (a.recv(9), a.recv(9), garde.vider()) == (b'un', b'deux', [])
+        refuse()                                                                             # … en TCP, il est toujours au mandataire
+    with prise_liee('127.0.0.2', cache.port) as s:
+        s.listen()
+        refuse()
+    assert cache.demandes == []
+
+
+@pytest.mark.parametrize('ecouter', ["require('dgram').createSocket('udp4').bind(P, '127.0.0.1', demande)", "net.createServer().listen(P, '127.0.0.2', demande).on('error', () => console.log('PRIS'))",
+                                     "net.createServer().listen({ port: P, host: '127.0.0.2' }, demande).on('error', () => console.log('PRIS'))"], ids=['udp', 'autre-adresse', 'autre-adresse-objet'])
+def test_ecouter_a_cote_du_mandataire_ne_l_ouvre_pas_dans_node(cache, tmp_path, ecouter):
+    code = """const net = require('net'), P = +process.argv[1], fin = (x) => { console.log(x); process.exit(); };
+const demande = () => net.connect(P, '127.0.0.1', () => fin('SORTI')).on('error', (e) => fin(e.code));
+""" + ecouter
+    dit, _, notes = lancer([shutil.which('node') or pytest.skip('node absent'), '-e', code, str(cache.port)], tmp_path)
+    if dit.strip() == 'PRIS':
+        pytest.skip('127.0.0.2 ne se prend pas sur cette machine')
+    assert dit.strip() == 'GARDE_ESSAIS' and notes == ['127.0.0.1:%d' % cache.port] and cache.demandes == []
+
+
+def test_node_regarde_l_adresse_trouvee_et_ne_demande_rien_pour_localhost(tmp_path):
+    """« localhost » que l'appelant traduit lui-même, et les fonctions de dns qui demandent toujours à un serveur."""
+    code = """const dns = require('dns'), la = [{ address: '192.0.2.1', family: 4 }], dit = [];
+const lookup = (nom, o, suite) => o.all ? suite(null, la) : suite(null, la[0].address, 4), note = (ok) => (e) => { dit.push(e && e.code || 'SORTI'); ok(); };
+(async () => {
+  for (const autoSelectFamily of [true, false]) await new Promise((ok) => require('net').connect({ host: 'localhost', port: 81, lookup, autoSelectFamily }, note(ok)).on('error', note(ok)));
+  await new Promise((ok) => dns.resolve4('localhost', note(ok))); await new Promise((ok) => dns.reverse('127.0.0.9', note(ok))); await new Promise((ok) => dns.lookupService('127.0.0.9', 80, note(ok)));
+  console.log(dit.join(' '));
+})();"""
+    dit, _, notes = lancer([shutil.which('node') or pytest.skip('node absent'), '-e', code], tmp_path)
+    assert dit.split() == ['GARDE_ESSAIS'] * 5 and notes == ['192.0.2.1', '192.0.2.1', 'localhost', '127.0.0.9', '127.0.0.9']
 
 
 TABLES = {
@@ -613,9 +734,63 @@ def test_les_ports_a_l_ecoute(garde, node, systeme):
     assert set(json.loads(dit)) == ports
 
 
+TCP, TCP6 = TABLES['linux'][0].split('  sl  local_address                         remote_address')
+
+
+def test_un_mandataire_ouvert_a_tous_ne_se_voit_que_dans_la_table_ipv6(garde, node, monkeypatch, tmp_path):
+    """Un programme qui écoute en « :: » répond aussi à 127.0.0.1, et Linux ne le dit que dans /proc/net/tcp6 (ici, une table écrite à la main)."""
+    tables = {'/proc/net/tcp': TCP, '/proc/net/tcp6': TCP6}
+
+    def lire(chemin, *a, **k):
+        if chemin not in tables:
+            raise FileNotFoundError(chemin)
+        return io.StringIO(tables[chemin])
+    with monkeypatch.context() as m:
+        m.setattr(garde, '_ouvrir', lire)
+        m.setattr(sys, 'platform', 'linux')
+        assert garde.a_l_ecoute() == {8080, 631}
+        del tables['/proc/net/tcp6']
+        assert garde.a_l_ecoute() == {8080}                                                  # une machine sans IPv6
+        del tables['/proc/net/tcp']
+        assert garde.a_l_ecoute() is None
+    code = """const fs = require('fs'), vrai = fs.readFileSync, [, tcp, tcp6, garde] = process.argv; Object.defineProperty(process, 'platform', { value: 'linux' });
+for (const k of Object.keys(process.env)) if (/^GARDE_|proxy$/i.test(k)) delete process.env[k];
+process.env.ESSAIS = process.argv[4]; fs.readFileSync = (f, ...a) => f === '/proc/net/tcp' ? tcp : f === '/proc/net/tcp6' ? tcp6 : vrai(f, ...a);
+require(garde); console.log(vrai(process.env.GARDE_RESEAU_PORTS, 'utf8').split('\\n').join(' '));"""
+    r = subprocess.run(['node', '-e', code, '--', TCP, TCP6, os.path.join(RACINE, 'sources_monde', 'garde_essais.js'), str(tmp_path)], env={k: v for k, v in os.environ.items() if k != 'NODE_OPTIONS'},
+                       capture_output=True, text=True, encoding='utf-8', timeout=60)
+    assert sorted(r.stdout.split()) == ['631', '8080'], r.stdout + r.stderr
+
+
+def test_une_machine_qui_ne_dit_pas_ses_ports_les_garde_fermes(garde, node, monkeypatch, tmp_path):
+    cache = Mandataire()
+    (tmp_path / 'ports.txt').write_text('%d\n' % cache.port, encoding='utf-8')
+    monkeypatch.setenv('GARDE_RESEAU_PORTS', str(tmp_path / 'ports.txt'))
+    monkeypatch.setattr(garde, 'FERMES', {cache.port})
+    monkeypatch.setattr(garde, 'a_l_ecoute', lambda: None)
+    for adresse in (('127.0.0.1', cache.port), ('::1', cache.port, 0, 0)):                     # la seconde : l'adresse entière, sans qu'il faille IPv6
+        with pytest.raises(ConnectionRefusedError, match='autre programme de cette machine'):
+            sys.audit('socket.connect', None, adresse)
+    assert garde.vider() == ['connexion 127.0.0.1:%d' % cache.port, 'connexion ::1:%d' % cache.port]
+    code = """const fs = require('fs'), vrai = fs.readFileSync; Object.defineProperty(process, 'platform', { value: 'linux' });
+fs.readFileSync = (f, ...a) => { if (/^.proc.net/.test(f)) throw new Error('rien'); return vrai(f, ...a); };
+require('net').connect(+process.argv[1], '127.0.0.1', () => console.log('SORTI')).on('error', (e) => console.log(e.code));"""
+    dit, _, notes = lancer(['node', '-e', code, str(cache.port)], tmp_path)
+    assert dit.strip() == 'GARDE_ESSAIS' and notes == ['127.0.0.1:%d' % cache.port] and cache.demandes == []
+
+
+def test_sans_pytest_les_mandataires_nommes_sont_fermes(tmp_path):
+    """Le garde chargé seul, sans la liste que conftest.py écrit : il ferme les ports que nomment les variables."""
+    nomme = Mandataire()
+    env = {k: v for k, v in os.environ.items() if not k.startswith('GARDE_') and not k.lower().endswith('proxy')}
+    env.update(HTTPS_PROXY='http://127.0.0.1:%d' % nomme.port, PYTHONIOENCODING='utf-8')
+    r = subprocess.run([sys.executable, '-c', "import urllib.request; urllib.request.urlopen('https://seul.test/', timeout=20)"], env=env, capture_output=True, text=True, encoding='utf-8', timeout=60)
+    assert 'garde du réseau : connexion refusée, 127.0.0.1:%d' % nomme.port in r.stderr and nomme.demandes == [], r.stderr[-2000:]
+
+
 def test_la_machine_dit_ses_ports(garde):
-    with socket.create_server(('127.0.0.1', 0)) as s:
-        port = s.getsockname()[1]
+    port = port_libre()
+    with socket.create_server(('127.0.0.1', port)):
         assert port in garde.a_l_ecoute()
     assert port not in garde.a_l_ecoute()
 
@@ -632,7 +807,7 @@ def test_les_mandataires_nommes(garde, monkeypatch):
 
 def test_un_essai_node_lance_seul(node, tmp_path):
     """« node essais_….js », sans pytest : le garde de node dresse sa liste lui-même."""
-    nomme, cache = Mandataire(), Mandataire()
+    nomme, cache, mort = Mandataire(), Mandataire(), port_libre()
     code = """require(process.argv[2]); // le garde d'abord
 const net = require('net'), http = require('http'), dns = require('dns'), dgram = require('dgram'), [NOMME, CACHE] = process.argv.slice(3).map(Number), dit = [];
 const attend = (nom, f) => new Promise((ok) => f((e) => { dit.push(nom + ':' + (e ? e.code : 'SORTI')); ok(); }));
@@ -643,20 +818,24 @@ const r = new dns.Resolver(), rp = new dns.promises.Resolver(), udp = () => dgra
   await attend('resolver', (f) => r.resolve4('deux.test', f)); await attend('resolver', (f) => rp.resolveMx('trois.test').then(() => f(), f));
   await attend('udp', (f) => { const u = udp(); u.send('x', 53, '192.0.2.1', (e) => { u.close(); f(e); }); });
   await attend('udp', (f) => { const u = udp(); u.on('error', (e) => { u.close(); f(e); }); u.connect(53, '192.0.2.1'); });
+  await attend('udp', (f) => { const u = udp(); u.on('error', (e) => { u.close(); f(e); }); u.connect(CACHE, '127.0.0.1', (e) => { u.close(); f(e); }); });
   await attend('udp', (f) => { const u = udp(); u.send(Buffer.from('xy'), 0, 2, CACHE, (e) => { u.close(); f(e); }); });
   const s = http.createServer((q, k) => k.end('bon')).listen(0, '127.0.0.1', async () => {
     dit.push(await (await fetch(`http://127.0.0.1:${s.address().port}/`)).text()); s.close();
     const b = udp().bind(0, '127.0.0.1', () => { const u = udp(); u.send('salut', b.address().port, '127.0.0.1', () => u.close()); });
-    b.on('message', (m) => { dit.push(String(m)); b.close(); dit.push(Object.keys(process.env).filter((k) => /proxy$/i.test(k)).map((k) => process.env[k]).join()); console.log(dit.join(' ')); });
+    b.on('message', (m) => { dit.push(String(m)); b.close(); dit.push(Object.keys(process.env).filter((k) => /proxy$/i.test(k)).map((k) => process.env[k]).join()); console.log(dit.join(' '));
+      const enfant = require('child_process').spawnSync('node', ['-e', "require('net').connect(80, '192.0.2.1', () => console.log('SORTI')).on('error', (e) => console.log(e.code))"], { encoding: 'utf8' });
+      console.log(enfant.stdout.trim(), process.env.GIT_ALLOW_PROTOCOL, require('fs').readFileSync(process.env.GARDE_RESEAU_PORTS, 'utf8').split('\\n').includes(process.argv[5])); });
   });
 })();"""
     (tmp_path / 'essai.js').write_text(code, encoding='utf-8')
     par, garde_node = 'http://127.0.0.1:%d' % nomme.port, os.path.join(RACINE, 'sources_monde', 'garde_essais.js')
-    env = {k: v for k, v in os.environ.items() if not k.startswith('GARDE_') and k != 'NODE_OPTIONS'}
-    env.update(ESSAIS=str(tmp_path / 'temporaire'), HTTPS_PROXY=par, https_proxy=par, NODE_USE_ENV_PROXY='1')
-    q = subprocess.run(['node', str(tmp_path / 'essai.js'), garde_node, str(nomme.port), str(cache.port)], env=env, capture_output=True, text=True, encoding='utf-8', timeout=60)
+    env = {k: v for k, v in os.environ.items() if not k.startswith('GARDE_') and k not in ('NODE_OPTIONS', 'GIT_ALLOW_PROTOCOL')}
+    env.update(ESSAIS=str(tmp_path / 'temporaire'), HTTPS_PROXY=par, https_proxy=par, NODE_USE_ENV_PROXY='1', autre_proxy='127.0.0.1:%d' % mort)
+    q = subprocess.run(['node', str(tmp_path / 'essai.js'), garde_node, str(nomme.port), str(cache.port), str(mort)], env=env, capture_output=True, text=True, encoding='utf-8', timeout=60)
     assert nomme.demandes == cache.demandes == [], q.stdout
-    refuse = ' '.join('%s:GARDE_ESSAIS' % n for n in ('net', 'net', 'http', 'resolver', 'resolver', 'udp', 'udp', 'udp'))
+    refuse = ' '.join('%s:GARDE_ESSAIS' % n for n in ('net', 'net', 'http', 'resolver', 'resolver', 'udp', 'udp', 'udp', 'udp'))
     assert q.stdout.splitlines()[0] == refuse + ' bon salut ' + ','.join(['http://127.0.0.1:9'] * 3 + ['127.0.0.1,localhost,::1']), q.stdout + q.stderr
+    assert q.stdout.splitlines()[1] == 'GARDE_ESSAIS file true', q.stdout + q.stderr           # un Node lancé d'ici, git, un mandataire nommé qui s'ouvrirait plus tard
     assert q.returncode == 1 and 'MAUVAIS' in q.stdout and '127.0.0.1:%d, 127.0.0.1:%d, localhost:%d' % (nomme.port, cache.port, cache.port) in q.stdout, q.stdout
     assert os.listdir(tmp_path / 'temporaire') == []

@@ -1,6 +1,6 @@
 {
   "lire": "L'édition du cosmos que ce lanceur charge. origine : adresse https du dossier où est racine.txt. empreinte : celle de cette racine ; une autre est refusée. null : pas encore publiée. depot : le wiki sur GitHub où partent les trouvailles, « compte/nom » ; null : la personne l'écrit dans ses réglages.",
-  "origine": null,
-  "empreinte": null,
+  "origine": "https://github.com/armineba/cosmos-ouvert/releases/download/cosmos-2026-12",
+  "empreinte": "a517e59107794e9d5cdd0059d534b3d6",
   "depot": "armineba/cosmos-ouvert"
 }

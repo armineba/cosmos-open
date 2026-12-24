@@ -3,8 +3,8 @@
 Une carte de la recherche mondiale en 3D. Au centre : l'énergie, la finance et les maths. Plus un point est loin du centre, moins il en
 parle. Deux points voisins parlent de choses voisines.
 
-**Avec le dépôt seul, tu verras les grands domaines de la recherche et les sujets vérifiés du wiki, pas les 312 millions de
-publications.** Elles ne sont pas dans le dépôt, et personne ne peut encore les télécharger.
+**Cette page montre les grands domaines de la recherche et les sujets vérifiés du wiki, pas les 312 millions de publications.**
+Elles s'interrogent avec d'autres commandes : [PORTABLE.md](PORTABLE.md).
 
 *English summary at the end.*
 
@@ -32,7 +32,7 @@ Ce qui manque : le nuage des publications, les noms des régions, la recherche e
 Le curseur du bas, « Distances », rapproche ou écarte ce qui est loin du centre. Les nombres sur les cercles sont ces distances : 0 au
 centre, 1 au plus loin.
 
-**Peut-on avoir les publications ?** Pas pour l'instant. Une édition légère de 43 Mo existe, mais elle n'est distribuée nulle part :
+**Peut-on avoir les publications ?** Pour les interroger, oui : [PORTABLE.md](PORTABLE.md). Pour les voir ici, pas encore. Une édition légère de 43 Mo existe, mais elle n'est distribuée nulle part :
 la décision n'est pas prise, et il n'y a personne à qui la demander. Le jour où elle le sera, cette commande la vérifiera et la rangera ; il
 suffira ensuite de relancer la première :
 
@@ -127,8 +127,8 @@ depuis zéro demande bien plus : toute la collecte, une carte graphique et de lo
 
 ## In English
 
-`python cosmos/serveur.py --ouvrir` opens the map in your browser (Python 3.9+, nothing to install). The 312 million publications
-behind the map are not in the repository: they are not distributed for now, and the page says so. A fresh clone shows the 26 broad
+`python cosmos/serveur.py --ouvrir` opens the map in your browser (Python 3.9+, nothing to install). This page does not show the 312 million
+publications behind the map; other commands query them ([PORTABLE.md](PORTABLE.md), in French). A fresh clone shows the 26 broad
 fields of research as landmarks, and the verified topics of the [wiki](../wiki/README.md). A topic is listed only after two agents
 searched online, each on their own, a third one reviewed their work, and a fourth one tried to refute it, without finding anything identical.
 This check can miss an idea that already exists; the page says how often, when it has been measured. Each topic is a link that publications have not made between

@@ -42,6 +42,7 @@ FICHIERS (dans brut/_cosmos/portable/<nom>/, et les mêmes, à plat, dans un dé
   <table>_NN.bin   les blocs d'une table, bout à bout. Moins de 2 Go chacun.
   origine.json     (sur la machine seulement) l'adresse du dépôt, si tout n'a pas été téléchargé
   cache.sqlite     (sur la machine seulement) les blocs déjà venus de loin
+  ../refus.json    (sur la machine seulement, à côté du dossier) un dépôt qui a refusé, et l'heure avant laquelle rien ne lui est redemandé
   Une empreinte = les 16 premiers octets de SHA-256.
 
 UN BLOC
@@ -126,8 +127,8 @@ PREUVE REJOUABLE
   « --lectures F » écrit la liste : fichier, début, longueur, empreinte. Un juge n'a besoin que de la base et de ces blocs-là.
 
 COMMANDES (depuis la racine du dépôt ; construire et comparer demandent les données complètes)
-  python cosmos/portable.py installer ADRESSE|DOSSIER [--empreinte E] [--tout]
-                                      la base seulement (le reste sera lu de loin), ou tout. Chaque fichier est vérifié ; reprend après une coupure
+  python cosmos/portable.py installer ADRESSE|DOSSIER --empreinte E [--tout]      (--sans-empreinte au lieu de --empreinte E : l'édition est crue sur parole)
+                                      la base seulement (le reste sera lu de loin), ou tout. Chaque fichier est vérifié ; reprend après une coupure, et remplace un fichier abîmé
   python cosmos/portable.py tailles   ce qui est installé, et ce que cela pèse
   python cosmos/portable.py verifier  relit chaque fichier présent et compare son empreinte
   python cosmos/portable.py sources   les sources des fiches récoltées, leurs licences et leurs mentions, une ligne de JSON par édition ; refait SOURCES.md s'il manque
@@ -139,12 +140,16 @@ COMMANDES (depuis la racine du dépôt ; construire et comparer demandent les do
   python cosmos/portable.py comparer NOM [--demandes 1000] [--graine 1] [--operations lien,absents,…] [--journal F.jsonl]
                                       l'édition répond-elle comme les données complètes ? Reprend si le journal existe
 Variables : COSMOS_PORTABLE=<dossier d'une édition> : lire celle-là, même si les données complètes sont là. COSMOS_LECTURE_MAX_MO (300) : au-delà, une
-demande est refusée au lieu de lire de loin. COSMOS_CACHE_MO (2000). COSMOS_PAUSE=<fichier> : tant qu'il existe, « construire » attend.
+demande est refusée au lieu de lire de loin. COSMOS_CACHE_MO (2000). COSMOS_EN_VOL (16, jamais plus) : demandes à la fois. COSMOS_PAUSE=<fichier> : tant qu'il existe,
+« construire » et « comparer » attendent ; de même pour le fichier nommé dans brut/_pause.txt, s'il y en a un.
 """
 import argparse
 import base64
 import bisect
 import collections
+import contextlib
+import errno
+import functools
 import hashlib
 import importlib.util
 import itertools
@@ -169,9 +174,13 @@ LOTS_MAX = 100                                 # une racine n'en annonce pas plu
 ECART = 32_768                                 # octets : deux blocs plus proches que cela partent dans la même demande de plage
 PLAGE_MAX = 8_000_000                          # octets par demande de plage
 CLIENT = 'edition-portable/1'                  # le nom que ce programme donne à tout site, toujours le même : ni personne, ni machine, ni projet
-EN_VOL = int(os.environ.get('COSMOS_EN_VOL', 16))      # demandes de plage en même temps, au plus
+EN_VOL = max(1, min(16, int(os.environ.get('COSMOS_EN_VOL', 16))))      # demandes de plage en même temps, au plus ; jamais plus de seize
 RENVOI = 1500                                  # secondes : l'adresse signée où un dépôt renvoie est redemandée avant qu'elle expire
 ATTENTE = 60                                   # secondes : attente demandée par un dépôt, respectée une fois jusque-là ; au-delà, refus
+REFUS, REFUS_MAX = 3600, 86_400                # secondes : un dépôt qui dit d'attendre sans dire combien ; et le plus long refus retenu (celui d'un 401 ou d'un 403 sans durée, ou de la troisième fois de suite)
+MUET = 60                                      # secondes : une attente ne reste pas plus longtemps sans une phrase
+DUREE, DEBIT_MIN = 90, 8000                    # secondes, octets par seconde : une demande, renvois compris, finit en DUREE, plus le temps de ses octets à ce débit-là ; sinon le dépôt fait traîner, et on s'arrête
+RACINE_MAX = 8_000_000                         # octets de racine.txt, au plus : celle du cosmos entier en fait un million
 PREVU_MAX = 64_000_000                         # octets annoncés et pas encore lus, au plus ; une annonce qui dépasse est ignorée
 LIRE_MAX = 64_000_000                          # octets demandés en une fois à la porte, au plus
 DEMANDES_DITES = 300                           # demandes de plage pour une seule réponse : au-delà, c'est dit
@@ -262,7 +271,6 @@ while '«' in NUMERO:
 NUMERO = re.compile(NUMERO)
 CHIFFRES_OCTETS = re.compile(rb'[0-9](?:[^0-9A-Za-z]{0,16}[0-9O]){6}')      # aucun numéro sans cela
 CODE = re.compile(r'(?:ISBN|ISSN|doi|DOI|PMID)(?:[^A-Za-z]|\([A-Za-z. ]{2,12}\)){0,60}$')      # ce qui le précède : ce n'est pas un téléphone
-PAUSE = os.environ.get('COSMOS_PAUSE', '')     # un fichier : tant qu'il existe, le constructeur attend entre deux morceaux
 FILS = int(os.environ.get('COSMOS_FILS', 4))   # constructeur : blocs comprimés en même temps ; les octets écrits n'en dépendent pas
 PAQUET = 8_000_000                             # constructeur : entiers traités d'un coup
 RANGES = 30_000_000                            # constructeur : publications triées d'un coup
@@ -365,19 +373,127 @@ def note(*a):
     print(time.strftime('[%H:%M:%S]'), *a, file=sys.stderr, flush=True)
 
 
+@functools.lru_cache(maxsize=None)
+def dire_une_fois(texte):
+    note(texte)
+
+
 def lire_json(*chemin):
     with open(os.path.join(*chemin), encoding='utf-8') as f:
         return json.load(f)
 
 
+def lire_reponse(octets):
+    """Le JSON d'une réponse mise en fichier par « > ». PowerShell 5.1, celui de Windows, l'écrit en UTF-16, après avoir pris chaque octet d'un accent pour une lettre : on le défait."""
+    if octets[:2] not in (b'\xff\xfe', b'\xfe\xff'):
+        return json.loads(octets.decode('utf-8-sig'))
+    texte = octets.decode('utf-16')
+    for page in ('cp1252', 'cp850', 'cp437'):                    # l'ancien Windows, puis les consoles d'Europe et d'Amérique. Dans cet ordre : cp1252 ne sait pas écrire un « é » abîmé par les deux autres
+        try:
+            return json.loads(b''.join(bytes([ord(x)]) if page == 'cp1252' and '\x80' <= x < '\xa0' else x.encode(page) for x in texte).decode('utf-8'))
+        except ValueError:
+            pass
+    return json.loads(texte)
+
+
 def ecrire(chemin, octets):
-    """D'un seul coup : un fichier à moitié écrit n'existe jamais sous son nom, même après une coupure de courant."""
+    """D'un seul coup : un fichier à moitié écrit n'existe jamais sous son nom, même après une coupure de courant. Le nom d'attente est à ce fil seul : deux
+    programmes peuvent écrire le même fichier."""
     os.makedirs(os.path.dirname(chemin), exist_ok=True)
-    with open(chemin + '.tmp', 'wb') as f:
-        f.write(octets)
-        f.flush()
-        os.fsync(f.fileno())                                     # sans cela, le nom peut arriver sur le disque avant le contenu
-    os.replace(chemin + '.tmp', chemin)
+    attente = '%s.%d.%d.tmp' % (chemin, os.getpid(), threading.get_ident())
+    try:
+        with open(attente, 'wb') as f:
+            f.write(octets)
+            f.flush()
+            os.fsync(f.fileno())                                 # sans cela, le nom peut arriver sur le disque avant le contenu
+        nommer(attente, chemin)
+    except BaseException:
+        retirer(attente)
+        raise
+
+
+def nommer(attente, chemin):
+    """Donne son vrai nom à un fichier fini. Windows refuse tant qu'un autre programme lit celui qui le porte déjà : on attend un peu."""
+    for essai in range(50):
+        try:
+            return os.replace(attente, chemin)
+        except PermissionError:
+            if os.name != 'nt' or essai == 49:
+                raise
+            time.sleep(0.05)
+
+
+def lu_ou_rien(chemin):
+    """Les octets d'un fichier ; None s'il n'existe pas, ou plus : Windows répond « interdit », un instant, d'un fichier en train de disparaître."""
+    for essai in range(50):
+        try:
+            with open(chemin, 'rb') as f:
+                return f.read()
+        except FileNotFoundError:
+            return None
+        except PermissionError:
+            if os.name != 'nt' or essai == 49:
+                raise
+            time.sleep(0.05)
+
+
+def retirer(chemin):
+    """Ce fichier n'est plus là, que ce soit nous ou un autre programme qui l'ait retiré ; tenu par un autre (Windows), il reste."""
+    try:
+        os.remove(chemin)
+    except (FileNotFoundError, PermissionError):
+        pass
+
+
+def taille_de(chemin):
+    """Ses octets ; 0 s'il n'existe pas, ou plus."""
+    try:
+        return os.path.getsize(chemin)
+    except FileNotFoundError:
+        return 0
+
+
+class Verrou:
+    """Un travail à un seul programme à la fois. C'est le système qui tient le verrou, et il le rend tout seul quand le programme meurt : rien à dater, donc ni attente
+    après une coupure nette, ni verrou pris à un programme lent mais vivant."""
+
+    def __init__(self, chemin):
+        self.chemin, self.f, self.refus = chemin, None, 0
+
+    def prendre(self):
+        """Vrai s'il est à nous ; faux si un autre le tient. Un dossier où l'on n'écrit pas : l'erreur du disque, pas une attente sans fin."""
+        f = None
+        try:
+            f = open(self.chemin, 'ab')
+            if os.name == 'nt':
+                import msvcrt
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                if not os.path.samestat(os.fstat(f.fileno()), os.stat(self.chemin)):      # celui d'avant vient de le rendre et de le retirer : ce fichier-ci n'a plus de nom
+                    raise FileNotFoundError
+        except (BlockingIOError, PermissionError, FileNotFoundError) as e:
+            if f:
+                f.close()
+            else:
+                self.refus += 1                                  # Windows répond aussi cela d'un fichier en train de disparaître : il a le temps de partir
+                if os.name != 'nt' or isinstance(e, FileNotFoundError) or self.refus > 20:
+                    raise
+            return False
+        except OSError:                                          # un disque qui ne sait pas verrouiller (certains partages) : comme si nous étions seuls ; un disque plein, lui, se dit
+            if not f:
+                raise
+        self.f, self.refus = f, 0
+        return True
+
+    def rendre(self):
+        if os.name != 'nt':
+            retirer(self.chemin)
+        self.f.close()
+        if os.name == 'nt':                                      # Windows ne retire pas un fichier encore ouvert ; pris par un autre entre-temps, il reste
+            retirer(self.chemin)
 
 
 def en_json(objet, **k):
@@ -406,7 +522,7 @@ def titre_montre(texte):
 
 def _nombre_ecrit(mot):
     if not ENTIER.fullmatch(mot):
-        raise ValueError('entier refusé : ' + mot[:40])
+        raise ValueError('entier refusé : ' + montre(mot, 40))
     return int(mot)
 
 
@@ -438,6 +554,7 @@ def ram_libre(systeme=os.name):
                 with open('/proc/meminfo', encoding='ascii') as f:
                     return next(int(l.split()[1]) * 1024 for l in f if l.startswith('MemAvailable:'))
             except (OSError, StopIteration):
+                dire_une_fois('la mémoire libre ne se lit pas sur ce système sans psutil : je ne m\'arrêterai pas si elle vient à manquer (« pip install psutil » pour qu\'elle soit surveillée)')
                 return os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES')
         import ctypes
 
@@ -453,6 +570,23 @@ def ram_libre(systeme=os.name):
 
 def milliers(n):
     return '{:,}'.format(int(n)).replace(',', ' ')
+
+
+def montre(texte, n=80):
+    """Un texte venu d'ailleurs, montré sans danger : une ligne, sans signe de contrôle (ils effacent l'écran et y écrivent autre chose), court."""
+    return ''.join(x if x.isprintable() else '?' for x in str(texte)[:n])
+
+
+def phrase_du_disque(e):
+    """Une erreur du disque, dite."""
+    return 'il ne reste plus de place sur ce disque' if e.errno == errno.ENOSPC else 'le disque refuse (%s%s)' % (
+        e.strerror or type(e).__name__, ' : ' + os.path.basename(str(e.filename)) if e.filename else '')
+
+
+def arrete():
+    """La personne a dit d'arrêter (Ctrl-C). Tout de suite : une demande encore en vol retiendrait le programme jusqu'à une minute."""
+    note('arrêté ; la même commande reprendra')
+    os._exit(130)
 
 
 def erreur(texte, **k):
@@ -528,32 +662,80 @@ def dossier_du_modele():
     return os.path.join(os.path.expanduser(cache), 'models--' + MODELE[0].replace('/', '--'), 'snapshots', MODELE[1])
 
 
-def _modele_a_prendre(d):
-    """[(fichier, taille, SHA-256)] : ce qui manque, le plus petit d'abord (un refus du site se voit tout de suite)."""
-    l = [(f, n, h) for f, (n, h) in MODELE[2].items() if not os.path.exists(os.path.join(d, f)) or os.path.getsize(os.path.join(d, f)) != n]
-    return sorted(l, key=lambda x: x[1])
+def _modele_absents(d):
+    """Les fichiers du modèle qui manquent, ou n'ont pas leur taille."""
+    return [f for f, (n, _) in MODELE[2].items() if taille_de(os.path.join(d, f)) != n]
+
+
+def _modele_faux(d, relire=False):
+    """Ceux qui ont leur taille et pas leur empreinte. Relire 2,3 Go prend des secondes : fait une fois, retenu dans modele.json à côté des éditions, et refait dès qu'un
+    fichier a changé de taille ou de date."""
+    absents, carnet = _modele_absents(d), os.path.join(EDITIONS, 'modele.json')
+    la = [f for f in MODELE[2] if f not in absents]
+    vu = {'dossier': d, 'fichiers': {f: [os.path.getsize(os.path.join(d, f)), os.stat(os.path.join(d, f)).st_mtime_ns, MODELE[2][f][1]] for f in la}}
+    try:
+        if not relire and lire_json(carnet) == vu:
+            return []
+    except (OSError, ValueError, RecursionError):
+        pass
+    faux = [f for f in la if empreinte_fichier(os.path.join(d, f)) != MODELE[2][f][1]]
+    if not faux:
+        try:
+            ecrire(carnet, en_json(vu))
+        except OSError:                                          # un dossier où l'on n'écrit pas : ce sera relu la fois d'après
+            pass
+    return faux
 
 
 def modele_ici(nom=MODELE[0]):
-    """Le dossier du modèle de langue sur cette machine ; s'il n'y est pas, une phrase le dit (ValueError) : rien ne se télécharge d'ici. Un autre modèle que celui des éditions : son nom, tel quel."""
+    """Le dossier du modèle de langue sur cette machine, comparé à son empreinte ; s'il n'y est pas, ou abîmé, une phrase le dit (ValueError) : rien ne se télécharge d'ici. Un autre modèle que
+    celui des éditions : son nom, tel quel."""
     if nom != MODELE[0]:
         return nom
     d = dossier_du_modele()
-    if _modele_a_prendre(d):
+    try:
+        absents = _modele_absents(d)
+        faux = [] if absents else _modele_faux(d)
+    except OSError as e:
+        raise ValueError('le modèle de langue de cette machine ne se lit pas : %s' % phrase_du_disque(e)) from None
+    if absents:
         raise ValueError('lire un texte demande un modèle de langue, absent de cette machine. Sans lui marchent liens_reels.py et tout ce qui part d\'un numéro (W…). '
                          'À la personne de décider si elle le prend (2,3 Go, gratuit) : « %s cosmos/portable.py modele ».' % nom_python())
+    if faux:
+        raise ValueError('le modèle de langue de cette machine est abîmé (%s) : il ne sert pas. À la personne de le réparer : « %s cosmos/portable.py modele ».' % (', '.join(faux), nom_python()))
     return d
+
+
+def chez_un_agent():
+    """Est-ce un agent qui lance ce programme ? Oui si le lanceur l'a dit (COSMOS_BAC), ou si la commande part d'un dossier de contrôle, wiki/brouillon/… ou wiki/essaim-…/… :
+    la règle de nouveaute.py. Un agent ouvert à la main ailleurs ne se voit pas d'ici."""
+    if os.environ.get('COSMOS_BAC'):
+        return True
+    try:
+        r = os.path.normcase(os.path.relpath(os.path.realpath(os.getcwd()), os.path.realpath(os.path.dirname(ICI)))).split(os.sep)
+    except (OSError, ValueError):                                # un autre disque
+        return False
+    return len(r) > 1 and r[0] == 'wiki' and (r[1] == 'brouillon' or r[1].startswith('essaim-'))
 
 
 def prendre_le_modele():
     """Prend le modèle de langue chez son auteur s'il n'est pas déjà là. Chaque fichier est écrit sous un nom provisoire et ne prend le sien qu'une fois son empreinte
     contrôlée ; une coupure se reprend. Une commande de la personne : aucun programme ne l'appelle. Rend vrai si le modèle est bon."""
-    if os.environ.get('COSMOS_BAC'):                             # posée par le lanceur : c'est un agent qui demande
+    if chez_un_agent():
         print('« modele » va en ligne et prend 2,3 Go : à la personne de lancer cette commande, pas à un agent. Rien n\'a été téléchargé.')
         return False
-    d = dossier_du_modele()
-    os.makedirs(d, exist_ok=True)
-    a_prendre, dits = _modele_a_prendre(d), [0]
+    d, dits = dossier_du_modele(), [0]
+    try:
+        os.makedirs(d, exist_ok=True)
+        if taille_de(os.path.join(d, 'model.safetensors')):
+            note('je compare à son empreinte le modèle déjà là')
+        faux = _modele_faux(d, relire=True)
+    except OSError as e:
+        print('%s : rien n\'a été téléchargé' % phrase_du_disque(e))
+        return False
+    for f in faux:
+        note('%s est abîmé : je le reprends' % f)
+    a_prendre = sorted(((f, *MODELE[2][f]) for f in _modele_absents(d) + faux), key=lambda x: x[1])      # le plus petit d'abord : un refus du site se voit tout de suite
     poids = sum(n for _, n, _ in a_prendre)
 
     def avancee(recus):
@@ -561,20 +743,21 @@ def prendre_le_modele():
             dits[0] = recus * 10 // poids
             note('modèle de langue : %d %%' % (10 * dits[0]))
     if a_prendre:
-        place = shutil.disk_usage(d).free
-        if poids > place:
-            print('il faut %.1f Go, il reste %.1f Go sur ce disque : rien n\'a été téléchargé' % (poids / 1e9, place / 1e9))
+        manque, place = sum(n - min(n, taille_de(os.path.join(d, f + '.recu'))) for f, n, _ in a_prendre), shutil.disk_usage(d).free
+        if manque > place:
+            print('il faut encore %.1f Go, il reste %.1f Go sur ce disque : rien de plus n\'a été téléchargé' % (manque / 1e9, place / 1e9))
             return False
         print('%s, de %s, licence déclarée : %s ; %.1f Go, une seule fois, dans %s' % (MODELE[0], MODELE_DE[0], MODELE_DE[1], poids / 1e9, d), flush=True)
         try:
-            telecharger(Depot(MODELE_CHEZ[0] + '/%s/resolve/%s' % MODELE[:2], MODELE_CHEZ[1]), d, a_prendre, avancee)
-        except LectureImpossible as e:
-            print('le modèle n\'est pas là en entier : %s. Ce qui est arrivé est gardé, la même commande reprend.' % json.loads(str(e))['erreur'].rstrip('.'))
+            telecharger(Depot(MODELE_CHEZ[0] + '/%s/resolve/%s' % MODELE[:2], MODELE_CHEZ[1]), d, a_prendre, avancee, faux)
+            faux = _modele_faux(d)                               # retenu : la première demande n'aura pas à le relire
+        except (LectureImpossible, OSError) as e:
+            print('le modèle n\'est pas là en entier : %s. Ce qui est arrivé est gardé, la même commande reprend.' % (
+                phrase_du_disque(e) if isinstance(e, OSError) else json.loads(str(e))['erreur'].rstrip('.')))
             return False
-    faux = [f for f, (_, h) in MODELE[2].items() if empreinte_fichier(os.path.join(d, f)) != h]
-    if faux:
-        print('ABÎMÉ : %s. Effacer %s, puis relancer.' % (', '.join(faux), d))
-        return False
+        if faux:
+            print('ce disque ne rend pas ce qu\'on y écrit : le modèle ne servira pas')
+            return False
     print('modèle de langue prêt, empreintes bonnes. Pour l\'enlever, effacer %s' % os.path.dirname(os.path.dirname(d)))
     return True
 
@@ -594,11 +777,12 @@ class LectureImpossible(SystemExit):
 
 class InstallationImpossible(Exception):
     """L'édition n'a pas pu être installée ; la phrase dit pourquoi. cause : « édition » (ce n'est pas celle attendue, ou elle est refusée), « place » (faut, reste : en
-    octets), « déjà » (une autre édition porte ce nom), « panne » (réseau, fichier coupé ou abîmé : la même commande reprend), « demande »."""
+    octets), « déjà » (une autre édition porte ce nom), « panne » (réseau, fichier coupé ou abîmé : la même commande reprend), « demande ». jusqua : l'heure (en
+    secondes, comme time.time()) avant laquelle rien ne sera redemandé à un dépôt qui a refusé ; None s'il n'a pas refusé."""
 
-    def __init__(self, cause, texte, faut=0, reste=0):
+    def __init__(self, cause, texte, faut=0, reste=0, jusqua=None):
         super().__init__(texte)
-        self.cause, self.faut, self.reste = cause, faut, reste
+        self.cause, self.faut, self.reste, self.jusqua = cause, faut, reste, jusqua
 
 
 class DemandeFausse(ValueError):
@@ -635,18 +819,18 @@ class Racine:
             elif quoi == 'table' and self.lots and len(m) >= 8 and re.fullmatch('[a-z0-9_]{1,40}', m[0]) and m[0] not in self.tables and m[1] in ('0', '1'):
                 champs = [tuple(c.split(':')) for c in m[7:]]
                 if not all(len(c) in (2, 3) and c[1] in TYPES and (len(c) == 2 or c[1] != 'texte' and c[2] in ('ecarts', 'liste')) for c in champs):
-                    raise ValueError('champ inconnu : ' + l[:80])
+                    raise ValueError('champ inconnu : ' + montre(l))
                 if len({c[0] for c in champs}) != len(champs):
-                    raise ValueError('deux champs du même nom : ' + l[:80])
+                    raise ValueError('deux champs du même nom : ' + montre(l))
                 self.tables[m[0]] = x = Table(m[0], list(self.lots.values())[-1], m[1] == '1', *map(_nombre_ecrit, m[2:7]), champs)
                 if largeur(champs) * x.par_bloc > BLOC_MAX:
-                    raise ValueError('blocs trop gros : ' + l[:80])
+                    raise ValueError('blocs trop gros : ' + montre(l))
                 if x.par_bloc > 65536 and any(c[2:] == ('liste',) for c in champs):
-                    raise ValueError('blocs trop longs pour une liste : ' + l[:80])
+                    raise ValueError('blocs trop longs pour une liste : ' + montre(l))
             elif quoi == 'page' and len(m) == 1 and re.fullmatch('[0-9a-f]{32}', m[0]):
                 self.pages.append(bytes.fromhex(m[0]))
             else:
-                raise ValueError('ligne refusée : ' + l[:80])
+                raise ValueError('ligne refusée : ' + montre(l))
         if not self.nom or 'socle' not in self.lots or len({f[0] for f in self.fichiers.values()}) != len(self.fichiers):
             raise ValueError('racine incomplète')
         for x in self.tables.values():
@@ -675,28 +859,195 @@ class Racine:
 
 # ================================================================ la porte : le disque, ou un dépôt de fichiers
 class Depot:
-    """Des plages d'octets d'un dépôt de fichiers en ligne (« Range »). Rien n'est envoyé que le nom du fichier et la plage voulue."""
+    """Des plages d'octets d'un dépôt de fichiers en ligne (« Range »). Rien n'est envoyé que le nom du fichier et la plage voulue. Ce qu'il répond n'est jamais cru, ni
+    montré tel quel, et ne peut ni retenir le programme sans fin, ni lui faire interroger la machine ou son réseau."""
     ICI = ('127.0.0.1', 'localhost')
 
-    def __init__(self, adresse, chez=None):
-        """chez : les seuls sites où lire, renvois compris (le modèle de langue) ; None : partout où le dépôt renvoie."""
+    def __init__(self, adresse, chez=None, carnet=None):
+        """chez : les seuls sites où lire, renvois compris (le modèle de langue) ; None : partout où le dépôt renvoie.
+        carnet : le fichier où un refus est retenu d'un programme à l'autre ; None : refus.json, dans le dossier des éditions."""
         import threading
-        self.chez = chez
+        self.chez, self.carnet, self.refuse, self.sans_carnet, self.servi, self.dit = chez, carnet or os.path.join(EDITIONS, 'refus.json'), None, False, 0, 0
         self.adresse, self.vers, self.fil, self.totaux = adresse.rstrip('/') + '/', {}, threading.local(), {}
         self.verrous, self.verrou, self.reprise, self.fils = collections.defaultdict(threading.Lock), threading.Lock(), 0, None
-        self.essai = True
+        self.rates, self.public, self.essai = {}, None, True     # rates : la dernière panne de chaque fichier ; public : le dépôt est sur internet, on l'a vu en s'y reliant
         self.essai = self._permise(self.adresse).scheme == 'http'
 
+    # ---- un refus : retenu, sinon chaque programme lancé ensuite redemanderait
+    def _refus(self):
+        """{adresse d'un dépôt: {jusqua, texte, fois}} : le carnet, ou rien s'il ne se lit pas. fois : combien de refus de suite."""
+        try:
+            return {str(k): {'jusqua': float(v['jusqua']), 'texte': str(v['texte']), 'fois': int(v.get('fois', 1))} for k, v in lire_json(self.carnet).items()}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError):
+            return {}
+
+    @contextlib.contextmanager
+    def _carnet_a_nous(self):
+        """Le lire puis le réécrire sans qu'un autre programme le fasse entre les deux ; une seconde d'attente au plus, puis tant pis."""
+        v, pris = Verrou(self.carnet + '.verrou'), False
+        try:
+            os.makedirs(os.path.dirname(self.carnet), exist_ok=True)
+            for _ in range(20):
+                pris = v.prendre()
+                if pris:
+                    break
+                time.sleep(0.05)
+        except OSError:
+            pass
+        try:
+            yield
+        finally:
+            if pris:
+                v.rendre()
+
+    def _retenu(self):
+        """Ce dépôt a dit non il y a peu, à ce programme ou à un autre : la même phrase, sans rien lui demander."""
+        with self.verrou:                                        # pas pendant qu'un refus s'écrit : l'ancien carnet l'effacerait
+            if not self.sans_carnet:
+                self.refuse = self._refus().get(self.adresse) if os.path.exists(self.carnet) else None
+            x = self.refuse
+        if self._tient(x):
+            self._dire_refus(x)
+
+    @staticmethod
+    def _tient(x, quand=None):
+        """Ce refus-là vaut encore ; ou valait, à l'heure « quand »."""
+        return bool(x) and 0 < x['jusqua'] - (time.time() if quand is None else quand) <= REFUS_MAX
+
+    @staticmethod
+    def _dire_refus(x):
+        t = time.localtime(x['jusqua'] + 60)
+        impossible('%s. Rien ne lui est redemandé avant le %s à %s' % (montre(x['texte'], 200), time.strftime('%d/%m', t), time.strftime('%H:%M', t)), jusqua=math.ceil(x['jusqua']))
+
+    def _refuser(self, texte, duree, partie):
+        """Le dépôt a dit non, à une demande partie à l'heure « partie » : retenu, puis dit. Il va trop vite à son goût : la première fois, le temps qu'il demande ; la deuxième
+        de suite, une heure au moins ; la troisième, un jour. Une lecture réussie remet le compte à zéro."""
+        with self.verrou, self._carnet_a_nous():
+            tout, t = self._refus(), time.time()
+            x = self.refuse if self.sans_carnet else tout.get(self.adresse)      # le carnet d'abord : un autre programme a pu y remettre le compte à zéro
+            if not self._tient(x):                               # sinon une autre demande, partie en même temps, vient de le noter
+                if x and partie < x['jusqua']:                   # partie avant la fin du refus d'avant : c'est le même, pas un de plus
+                    fois = x['fois']
+                else:
+                    fois = 1 + (x['fois'] if x else self.servi < self.reprise)      # une attente déjà faite ici, pour rien, compte
+                x = self.refuse = tout[self.adresse] = {'jusqua': t + min(REFUS_MAX, (duree, max(duree, REFUS), REFUS_MAX)[min(max(fois, 1), 3) - 1]), 'texte': texte, 'fois': fois}
+                try:
+                    ecrire(self.carnet, en_json({k: v for k, v in tout.items() if v['jusqua'] > t - 30 * 86_400}))
+                except OSError:                                  # un dossier où l'on n'écrit pas : retenu par ce programme-ci seulement
+                    self.sans_carnet = True
+        self._dire_refus(x)
+
+    def _accepte(self, partie):
+        """Il répond de nouveau, à une demande partie à l'heure « partie » : le refus passé est oublié ; pas celui qu'une autre demande vient de recevoir, ni un refus plus
+        jeune que cette demande."""
+        vaut = lambda x: self._tient(x) or self._tient(x, partie)      # noqa: E731
+        with self.verrou, self._carnet_a_nous():
+            if vaut(self.refuse):
+                return
+            self.refuse, tout = None, self._refus()
+            if self.adresse in tout and not vaut(tout.pop(self.adresse)):
+                try:
+                    ecrire(self.carnet, en_json(tout)) if tout else retirer(self.carnet)
+                except OSError:
+                    pass
+
+    def _patience(self, texte):
+        """La personne attend : une phrase par minute muette, quel que soit le nombre de demandes en vol."""
+        with self.verrou:
+            if time.monotonic() - self.dit < 0.9 * MUET:         # un peu moins : deux réveils ne tombent jamais juste
+                return
+            self.dit = time.monotonic()
+        note(texte)
+
+    # ---- où l'on va
     def _permise(self, url, venant_de='http:'):
         """https, partout. http seulement vers cette machine, quand le dépôt lui-même y est (un essai), et jamais à la suite d'un renvoi venu de https : un dépôt en
-        ligne ne doit pas pouvoir faire interroger un programme de la machine qui le lit."""
+        ligne ne doit pas pouvoir faire interroger un programme de la machine qui le lit. Une adresse qui ne se lit pas n'est pas une adresse."""
+        import ipaddress
         from urllib.parse import urlsplit
-        u = urlsplit(url)
-        if u.scheme != 'https' and not (u.scheme == 'http' and u.hostname in self.ICI and self.essai and venant_de.startswith('http:')):
-            impossible('adresse refusée (https seulement) : ' + url[:120])
-        if self.chez and not any(u.hostname == x or (u.hostname or '').endswith('.' + x) for x in self.chez):
-            impossible('adresse refusée (hors de %s) : %s' % (self.chez[0], url[:120]))
+        try:
+            u = urlsplit(url)
+            hote, bon = u.hostname or '', u.port != 0 and url.isascii() and url.isprintable() and ' ' not in url
+            if re.fullmatch('[0-9]+|0x[0-9a-f]*', hote.rstrip('.').rsplit('.', 1)[-1]):
+                ipaddress.ip_address(hote)                       # « 2130706433 », « 127.1 » : des façons de cacher une adresse
+        except ValueError:                                       # « https://[::1 », un port trop grand
+            hote, bon = '', False
+        if bon and u.scheme != 'https' and not (u.scheme == 'http' and hote in self.ICI and self.essai and venant_de.startswith('http:')):
+            impossible('adresse refusée (https seulement) : ' + montre('%s://%s' % (u.scheme, hote)))
+        if not bon or not hote:
+            impossible('adresse refusée : elle ne se lit pas (accent, espace, ou port qui n\'existe pas)')
+        if self.chez and not any(hote == x or hote.endswith('.' + x) for x in self.chez):
+            impossible('adresse refusée (hors de %s) : %s' % (self.chez[0], montre(hote)))
         return u
+
+    @staticmethod
+    def _est_publique(hote):
+        """Faux pour un nom ou une adresse de cette machine ou de son réseau local."""
+        import ipaddress
+        nom, reseau = hote.partition('%')[0].rstrip('.'), ipaddress.ip_network
+        try:
+            ip = ipaddress.ip_address(nom)
+        except ValueError:
+            return '.' in nom and not nom.endswith(('.localhost', '.local', '.internal', '.lan', '.home.arpa'))      # « localhost », « box », « nas.local »
+        if ip.version == 6:                                      # une adresse IPv4 rangée dans une IPv6 : c'est elle que l'on juge
+            dedans = ip.ipv4_mapped or ip.sixtofour or (ipaddress.IPv4Address(int(ip) & 0xffffffff) if ip in reseau('64:ff9b::/96') else None)
+            if not dedans:
+                return ip.is_global and ip in reseau('2000::/3')
+            ip = dedans
+        return ip.is_global and not ip.is_multicast or ip in reseau('198.18.0.0/15')      # celles-là : certains relais les donnent à tous les noms
+
+    @staticmethod
+    def _chez_elle(adresse):
+        """Une IPv6 publique du même réseau que cette machine : un appareil de la maison. Rien n'est envoyé : le système dit seulement quelle adresse il prendrait pour y aller."""
+        import ipaddress
+        import socket
+        try:
+            ip = ipaddress.ip_address(adresse.partition('%')[0])
+            if ip not in ipaddress.ip_network('2000::/3'):
+                return False
+            with socket.socket(socket.AF_INET6, socket.SOCK_DGRAM) as s:
+                s.connect((str(ip), 443))
+                return int(ipaddress.ip_address(s.getsockname()[0].partition('%')[0])) >> 64 == int(ip) >> 64
+        except (OSError, ValueError):
+            return False
+
+    def _publique(self, hote):
+        """Refuse un nom ou une adresse de cette machine ou de son réseau local : dans un renvoi, c'est le dépôt qui l'a choisi, pas la personne."""
+        if not self._est_publique(hote) or ':' in hote and self._chez_elle(hote):
+            impossible('adresse refusée : le dépôt renvoie vers cette machine ou son réseau local (%s)' % montre(hote))
+
+    def _joindre(self, ou, delai=None, depuis=None, renvoi=True):
+        """socket.create_connection, à ceci près : l'adresse contrôlée est celle où l'on va, pas le résultat d'une seconde recherche ; et l'on n'en essaie que huit, vingt
+        secondes chacune. renvoi : faux pour le dépôt lui-même, que la personne a pu prendre chez elle ; mais s'il était d'abord sur internet, il y reste : son nom est à
+        lui, il peut le faire mener ailleurs."""
+        import socket
+        if renvoi:
+            self._publique(ou[0])
+        adresses, faute, vol = [a[:2] for *_, a in socket.getaddrinfo(*ou, type=socket.SOCK_STREAM)[:8]], OSError('aucune adresse'), getattr(self.fil, 'vol', None)
+        if renvoi or self.public:
+            for a in adresses:
+                self._publique(a[0])
+        for a in adresses:
+            if vol and vol['traine'].is_set():
+                break
+            try:
+                s = socket.create_connection(a, min(delai or 20, 20), depuis)
+            except OSError as e:
+                faute = e
+                continue
+            s.settimeout(delai)
+            if not renvoi and self.public is None:
+                self.public = self._est_publique(a[0]) and not self._chez_elle(a[0])
+            return s
+        raise faute
+
+    @staticmethod
+    def _entrer(c):
+        """HTTPSConnection.connect, à ceci près que la prise est connue avant la poignée de main : un site qui la fait traîner peut être coupé."""
+        import http.client
+        http.client.HTTPConnection.connect(c)
+        c.sock = c._context.wrap_socket(c.sock, server_hostname=c._tunnel_host or c.host, do_handshake_on_connect=False)
+        c.sock.do_handshake()                                    # le certificat et le nom sont contrôlés ici, comme toujours
 
     def _liaison(self, u):
         """Une liaison gardée ouverte par fil et par site ; passe par le relais du système s'il y en a un."""
@@ -709,99 +1060,203 @@ class Depot:
         cle = (u.scheme, u.hostname, u.port)
         if cle not in liaisons:
             relais = None if u.scheme == 'http' or proxy_bypass(u.hostname) else getproxies().get('https')
+            ailleurs = u.hostname != urlsplit(self.adresse).hostname      # un renvoi ; l'adresse du dépôt, elle, a été choisie par la personne
             if u.scheme == 'http':
                 c = http.client.HTTPConnection(u.hostname, u.port, timeout=60)
             elif relais:
                 r = urlsplit(relais if '//' in relais else '//' + relais)
+                if ailleurs:                                     # c'est le relais qui cherche où mène un nom ; le reste se juge ici
+                    self._publique(u.hostname)
                 c = http.client.HTTPSConnection(r.hostname, r.port or 8080, timeout=60, context=ssl.create_default_context())
                 c.set_tunnel(u.hostname, u.port or 443, {'Proxy-Authorization': 'Basic ' + base64.b64encode(
                     unquote('%s:%s' % (r.username, r.password or '')).encode()).decode()} if r.username else {})
             else:
-                c = http.client.HTTPSConnection(u.hostname, u.port, timeout=60, context=ssl.create_default_context())
+                c = http.client.HTTPSConnection(u.hostname, u.port or 443, timeout=60, context=ssl.create_default_context())      # sans le port, « ::1 » se lirait de travers
+                c._create_connection = self._joindre if ailleurs else functools.partial(self._joindre, renvoi=False)
+            if u.scheme == 'https':
+                c.connect = functools.partial(self._entrer, c)
             liaisons[cle] = c
         return liaisons, cle
 
-    def _demander(self, nom, a, b, connue):
-        """connue : (adresse de renvoi, quand) déjà donnée par le dépôt, ou None : la lui demander. Rend None si cette adresse a expiré."""
+    # ---- demander
+    def _garder(self, vol, nom):
+        """Dans un fil à part, le temps d'une demande : passé son temps, ou si une autre a déjà échoué, la prise est fermée, et celui qui attend dessus est réveillé. Les
+        60 s de la liaison sont pour chaque octet : au compte-gouttes, elles ne finiraient jamais. D'ici là, la personne sait qu'on attend."""
+        import socket
+        pas, muet = min(1, MUET, DUREE), 0
+        while not vol['fini'].wait(pas):
+            vol['reste'] -= pas
+            muet += pas
+            if muet >= MUET and not vol['arret'].is_set():
+                muet = 0
+                self._patience('le dépôt est lent : %s arrive petit à petit, j\'attends encore' % nom)
+            if vol['reste'] > 0 and not vol['arret'].is_set():
+                continue
+            vol['traine'].set()                                  # et l'on recommence au tour suivant : la prise n'était peut-être pas encore ouverte
+            try:
+                (vol['c'].sock or vol['c'].prise).shutdown(socket.SHUT_RDWR)
+            except (AttributeError, OSError, ValueError):
+                pass
+
+    @staticmethod
+    def _attente(dite):
+        """Retry-After : des secondes, ou une date. None s'il ne dit rien qui se lise."""
+        from email.utils import parsedate_to_datetime
+        if re.fullmatch('[0-9]{1,7}', dite or ''):
+            return int(dite)
+        try:
+            return max(0, math.ceil(parsedate_to_datetime(dite[:40]).timestamp() - time.time()))
+        except (TypeError, ValueError, IndexError, OverflowError, OSError):
+            return None
+
+    def _demander(self, nom, a, b, connue, arret):
+        """connue : (adresse de renvoi, quand) déjà donnée par le dépôt, ou None : la lui demander. Rend None si cette adresse a expiré. arret : posé quand une autre demande
+        de la même vague a échoué ; celle-ci ne sert plus à rien."""
+        self.fil.vol = vol = {'c': None, 'reste': DUREE + (b - a) / DEBIT_MIN, 'fini': threading.Event(), 'traine': threading.Event(), 'arret': arret}
+        threading.Thread(target=self._garder, args=(vol, nom), daemon=True).start()
+        try:
+            return self._tours(nom, a, b, connue, vol)
+        finally:
+            vol['fini'].set()
+
+    def _utile(self, vol, octets, debut):
+        """Avant chaque tour : à quoi bon, si le dépôt vient de refuser, si une autre demande a échoué, ou si le temps de celle-ci est passé."""
+        x = self.refuse                                          # lu une fois : une autre demande peut l'ôter
+        if self._tient(x):
+            self._dire_refus(x)
+        if vol['traine'].is_set():
+            impossible('dépôt injoignable (trop lent : %d octets demandés, pas finis en %d s) : aucune réponse, réessayer' % (octets, time.monotonic() - debut))
+        if vol['arret'].is_set():
+            impossible('demande abandonnée : une autre a échoué')
+
+    def _tours(self, nom, a, b, connue, vol):
         from urllib.parse import urljoin
         depart, debut = self.adresse + nom, time.monotonic()
         url = connue[0] if connue else depart
         for _ in range(8):
+            self._utile(vol, b - a, debut)
             while self.reprise > time.monotonic():               # le dépôt a demandé d'attendre : personne ne repart avant
-                time.sleep(self.reprise - time.monotonic())
-            envoyee = time.monotonic()
+                pause = min(1, max(0, self.reprise - time.monotonic()))      # une seconde à la fois : si une autre demande échoue, celle-ci n'attend plus
+                vol['reste'] += pause                            # cette attente-là n'est pas de la lenteur
+                time.sleep(pause)
+                self._utile(vol, b - a, debut)
+            envoyee, partie = time.monotonic(), time.time()
             u = self._permise(url)
             liaisons, cle = self._liaison(u)
+            vol['c'] = liaisons[cle]
             try:
                 liaisons[cle].request('GET', (u.path or '/') + ('?' + u.query if u.query else ''),
                                       headers={'Range': 'bytes=%d-%d' % (a, b - 1), 'Accept-Encoding': 'identity', 'User-Agent': CLIENT})
+                liaisons[cle].prise = liaisons[cle].sock         # gardée ici : une réponse qui annonce la fin de la liaison l'ôte de son objet, et se lit encore
                 r = liaisons[cle].getresponse()
-                plage = re.fullmatch(r'bytes (\d+)-(\d+)/(\d+)', r.getheader('Content-Range') or '')
+                plage = re.fullmatch('bytes ([0-9]{1,18})-([0-9]{1,18})/([0-9]{1,18})', r.getheader('Content-Range') or '')
                 if r.status == 206 and plage and (int(plage[1]), int(plage[2])) == (a, b - 1):
                     octets = r.read(b - a + 1)
                     if len(octets) != b - a:
                         raise OSError('réponse coupée')
-                    self.totaux[nom] = int(plage[3])
+                    self.totaux[nom], self.servi = int(plage[3]), time.monotonic()
                     if not connue:
                         self.vers[nom] = url, debut
+                    if self.refuse:
+                        self._accepte(partie)
                     return octets
                 if r.status == 200 and self.chez and a == 0:     # un petit fichier peut venir entier : le site n'a pas tenu compte de la plage
                     octets = r.read(b + 1)
                     if len(octets) == b:
                         return octets
-            except Exception:
+            except BaseException:
                 liaisons.pop(cle).close()                        # liaison dans un état inconnu : la suivante repart de zéro
+                self._utile(vol, b - a, debut)                   # coupée par nous : la raison
                 raise
+            finally:
+                vol['c'] = None
             liaisons.pop(cle).close()
             if r.status in (301, 302, 303, 307, 308) and r.getheader('Location'):
                 venant_de, url = url, urljoin(url, r.getheader('Location'))
                 self._permise(url, venant_de)
             elif r.status in (401, 403, 410) and connue and url == connue[0] != depart:
                 return None                                      # expirée plus tôt que prévu
+            elif r.status == 416 or r.status == 206 and plage and int(plage[3]) < b:
+                impossible('il manque la fin de %s dans ce dépôt' % nom)
+            elif r.status == 206:
+                impossible('ce dépôt ne sait pas servir un morceau de fichier : il en envoie un autre que celui demandé')
             elif r.status == 200:
                 impossible('ce dépôt ne sait pas servir un morceau de fichier : ' + ('une page est venue à la place de ' + nom if self.chez else 'télécharger l\'édition entière'))
             elif r.status in (429, 503):
-                pause = r.getheader('Retry-After') or ''
+                pause = self._attente(r.getheader('Retry-After'))
                 with self.verrou:                                # une seule attente, celle qu'il demande, la même pour toutes les demandes en vol
-                    if not self.reprise and pause.isdigit() and int(pause) <= ATTENTE:
-                        self.reprise = time.monotonic() + int(pause)
+                    if not self.reprise and not self.refuse and pause is not None and pause <= ATTENTE:      # déjà refusé il y a peu : pas une attente de plus
+                        self.reprise = time.monotonic() + pause
                     if envoyee < self.reprise:
                         continue
-                impossible('le dépôt demande d\'attendre (%d%s) : réessayer plus tard%s'
-                       % (r.status, ', %s s' % r.getheader('Retry-After') if r.getheader('Retry-After') else '', '' if self.chez else ', ou télécharger l\'édition entière'))
+                self._refuser('le dépôt demande d\'attendre (%d%s) : réessayer plus tard%s' % (r.status, ', %d s' % pause if pause else '', '' if self.chez else ', ou télécharger l\'édition entière'),
+                              REFUS if pause is None else pause, partie)
             elif r.status >= 500:
                 raise OSError('réponse %d' % r.status)
+            elif r.status in (401, 403):
+                dite = r.getheader('Retry-After') or ''          # certains disent aussi « 403 » à qui va trop vite, avec le temps à attendre
+                self._refuser('le dépôt refuse %s (réponse %d)' % (nom, r.status), int(dite) if re.fullmatch('[0-9]{1,7}', dite) else REFUS_MAX, partie)
             else:
                 impossible('le dépôt refuse %s (réponse %d)%s' % (nom, r.status, '' if r.status != 404 else
                            ' : l\'adresse est fausse, ou l\'édition n\'est pas encore publiée' if nom == 'racine.txt' else ' : ce fichier n\'y est pas' if self.chez else ' : il manque un fichier à l\'édition de ce dépôt'))
         impossible('trop de renvois pour ' + nom)
 
-    def plage(self, nom, a, b):
+    def plage(self, nom, a, b, arret=None):
         import http.client
+        arret = arret or threading.Event()
         for essai in range(3):
+            self._retenu()
             try:
                 v = self.vers.get(nom)
-                octets = self._demander(nom, a, b, v) if v and time.monotonic() - v[1] <= RENVOI else None
+                octets = self._demander(nom, a, b, v, arret) if v and time.monotonic() - v[1] <= RENVOI else None
                 if octets is None:                               # pas d'adresse de renvoi, ou expirée : demandée une fois, pas seize
+                    ratee = self.rates.get(nom)
                     with self.verrous[nom]:
                         neuve = self.vers.get(nom)
                         if neuve is None or neuve is v:
+                            if self.rates.get(nom) is not ratee:      # une autre vient d'échouer en la demandant : le même échec pour toutes, plutôt que seize attentes à la file
+                                raise self.rates[nom]
                             self.vers.pop(nom, None)
-                            return self._demander(nom, a, b, None)
-                    octets = self._demander(nom, a, b, neuve)
+                            try:
+                                return self._demander(nom, a, b, None, arret)
+                            except (OSError, http.client.HTTPException) as e:
+                                self.rates[nom] = e
+                                raise
+                    octets = self._demander(nom, a, b, neuve, arret)
                     if octets is None:
                         raise OSError('adresse déjà expirée')
                 return octets
-            except (OSError, http.client.HTTPException) as e:
-                raison = e
+            except (OSError, http.client.HTTPException) as e:    # le texte d'une HTTPException est celui du dépôt : il n'est pas montré
+                raison = '%s : %s' % (type(e).__name__, montre(e, 100)) if isinstance(e, OSError) else 'il répond autre chose que du HTTP'
+                if isinstance(e, TimeoutError):
+                    self._patience('le dépôt ne répond pas (essai %d sur 3), j\'attends encore' % (essai + 1))
                 time.sleep(0.2 * 4 ** essai)
-        impossible('dépôt injoignable (%s : %s) : aucune réponse, réessayer' % (type(raison).__name__, str(raison)[:100]))
+            except ValueError as e:                              # la même réponse referait la même faute
+                raison = 'réponse illisible, %s' % type(e).__name__
+                break
+        impossible('dépôt injoignable (%s) : aucune réponse, réessayer' % raison)
 
     def plages(self, voulues):
-        """[(nom, a, b)] -> leurs octets ; une plage par demande, EN_VOL demandes à la fois, sur des liaisons gardées ouvertes."""
-        from concurrent.futures import ThreadPoolExecutor
+        """[(nom, a, b)] -> leurs octets ; une plage par demande, EN_VOL demandes à la fois, sur des liaisons gardées ouvertes. Au premier refus, celles qui ne sont pas
+        parties ne partent pas, et celles qui sont en vol sont coupées."""
+        from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
         self.fils = self.fils or ThreadPoolExecutor(EN_VOL)
-        return list(self.fils.map(lambda x: self.plage(*x), voulues))
+        self.dit = time.monotonic()
+        arret = threading.Event()
+        demandes = [self.fils.submit(self.plage, *x, arret) for x in voulues]
+        reste = demandes
+        try:
+            while reste:
+                finies, reste = wait(reste, 1, FIRST_EXCEPTION)  # une seconde : sous Windows, Ctrl-C n'est entendu qu'entre deux attentes
+                for x in finies:
+                    x.result()
+                if reste:
+                    self._patience('le dépôt est lent : %d morceaux arrivés sur %d, j\'attends encore' % (len(demandes) - len(reste), len(demandes)))
+        finally:
+            arret.set()
+            for x in demandes:
+                x.cancel()
+        return [x.result() for x in demandes]
 
     def taille(self, nom):
         self.plage(nom, 0, 1)
@@ -833,13 +1288,19 @@ class Dossier:
 
 
 class Cache:
-    """Les blocs déjà venus de loin, dans un fichier SQLite. Un cache abîmé ou impossible à écrire ne sert pas, c'est tout."""
+    """Les blocs déjà venus de loin, dans un fichier SQLite. Un cache impossible à écrire ne sert pas, c'est tout ; un cache abîmé est retiré, et refait."""
 
     def __init__(self, chemin):
         import sqlite3
-        self.faute, self.b, self.verrou = sqlite3.Error, None, threading.Lock()
+        self.faute, self.b, self.verrou, self.chemin = sqlite3.Error, None, threading.Lock(), chemin
+        self._ouvrir()
+        if self.b is None and not os.path.exists(chemin):        # il était illisible, il vient d'être retiré : un neuf
+            self._ouvrir()
+
+    def _ouvrir(self):
+        import sqlite3
         try:
-            self.b = sqlite3.connect(chemin, timeout=30, check_same_thread=False)      # plusieurs fils peuvent s'en servir : un à la fois, sous le verrou
+            self.b = sqlite3.connect(self.chemin, timeout=30, check_same_thread=False)      # plusieurs fils peuvent s'en servir : un à la fois, sous le verrou
             for x in ('PRAGMA journal_mode=WAL', 'PRAGMA synchronous=NORMAL',
                       'CREATE TABLE IF NOT EXISTS blocs (ordre INTEGER PRIMARY KEY, fichier INTEGER, debut INTEGER, octets BLOB, UNIQUE (fichier, debut))'):
                 self.b.execute(x)
@@ -847,8 +1308,18 @@ class Cache:
             self._sans(e)
 
     def _sans(self, e):
-        note('cache inutilisable (%s) : chaque bloc sera redemandé' % e)
-        self.b = None
+        import sqlite3
+        abime = type(e) is sqlite3.DatabaseError                 # le fichier lui-même (pas un disque plein, ni un verrou) : retiré, sinon il ne servirait plus jamais
+        note('cache %s : chaque bloc sera redemandé' % ('abîmé, je le refais' if abime else 'inutilisable (%s)' % e))
+        with self.verrou:
+            b, self.b = self.b, None
+            if b and abime:
+                try:
+                    b.close()
+                except sqlite3.Error:
+                    pass
+                for x in ('-wal', '-shm', ''):
+                    retirer(self.chemin + x)
 
     def lire(self, f, a):
         try:
@@ -858,25 +1329,28 @@ class Cache:
         except self.faute as e:
             self._sans(e)
 
-    def garder(self, blocs):
+    @contextlib.contextmanager
+    def _a_ecrire(self):
+        """La base, à soi le temps d'une écriture ; None si un autre fil vient de la mettre de côté."""
         try:
-            if self.b:
-                with self.verrou, self.b:
-                    self.b.executemany('INSERT OR REPLACE INTO blocs (fichier, debut, octets) VALUES (?, ?, ?)', blocs)
-                    pages, vides, page = (self.b.execute('PRAGMA ' + x).fetchone()[0] for x in ('page_count', 'freelist_count', 'page_size'))
-                    if (pages - vides) * page > CACHE_MAX:       # plein : le quart le plus ancien s'en va, sa place resservira
-                        a, z = self.b.execute('SELECT min(ordre), max(ordre) FROM blocs').fetchone()
-                        self.b.execute('DELETE FROM blocs WHERE ordre <= ?', (a + (z - a) // 4,))
+            with self.verrou, self.b or contextlib.nullcontext():
+                yield self.b
         except self.faute as e:
             self._sans(e)
 
+    def garder(self, blocs):
+        with self._a_ecrire() as b:
+            if b:
+                b.executemany('INSERT OR REPLACE INTO blocs (fichier, debut, octets) VALUES (?, ?, ?)', blocs)
+                pages, vides, page = (b.execute('PRAGMA ' + x).fetchone()[0] for x in ('page_count', 'freelist_count', 'page_size'))
+                if (pages - vides) * page > CACHE_MAX:           # plein : le quart le plus ancien s'en va, sa place resservira
+                    a, z = b.execute('SELECT min(ordre), max(ordre) FROM blocs').fetchone()
+                    b.execute('DELETE FROM blocs WHERE ordre <= ?', (a + (z - a) // 4,))
+
     def oublier(self, f, a):
-        try:
-            if self.b:
-                with self.verrou, self.b:
-                    self.b.execute('DELETE FROM blocs WHERE fichier = ? AND debut = ?', (f, a))
-        except self.faute as e:
-            self._sans(e)
+        with self._a_ecrire() as b:
+            if b:
+                b.execute('DELETE FROM blocs WHERE fichier = ? AND debut = ?', (f, a))
 
 
 class Source:
@@ -885,7 +1359,7 @@ class Source:
     def __init__(self, dossier, fichiers):
         self.dossier, self.fichiers, self.vues, self.recus, self.annoncees, self.lu, self.plages = dossier, fichiers, {}, {}, {}, 0, 0
         f = os.path.join(dossier, 'origine.json')
-        self.depot, self.cache = Depot(lire_json(f)['adresse']) if os.path.exists(f) else None, None
+        self.depot, self.cache = Depot(lire_json(f)['adresse'], carnet=os.path.join(os.path.dirname(os.path.abspath(dossier)), 'refus.json')) if os.path.exists(f) else None, None
         self.compte = collections.Counter()                      # lectures et octets rendus ; octets, demandes et vagues au loin
 
     def lire(self, fichier, debut, longueur):
@@ -900,7 +1374,7 @@ class Source:
         self.compte.update(lectures=1, octets=longueur)
         return octets
 
-    def annoncer(self, lectures):
+    def annoncer(self, lectures, justes=None):
         """Comme prevoir, pour des lectures qui n'auront peut-être jamais lieu : ne rate jamais, ne compte pas dans la limite tant que rien n'est lu, et
         ne fait rien si l'annonce est démesurée."""
         loin = {x for x in lectures if self._vue(x[0]) is None and x not in self.recus}
@@ -908,27 +1382,29 @@ class Source:
             return
         lu, avant = self.lu, self.compte['octets_loin']
         try:
-            self.prevoir(loin)
+            self.prevoir(loin, justes)
         except LectureImpossible:                                # la vraie lecture dira la panne, si elle dure
             pass
         finally:
             self.lu = lu                                         # la limite de la demande ne juge que ce qui est lu
         self.annoncees.update({x: x[2] if self.compte['octets_loin'] > avant else 0 for x in loin if x in self.recus})
 
-    def prevoir(self, lectures):
-        """Va chercher en une vague ce que le disque et le cache n'ont pas."""
+    def prevoir(self, lectures, justes=None):
+        """Va chercher en une vague ce que le disque et le cache n'ont pas. justes : {lecture: empreinte} ; un bloc faux n'entre pas dans le cache, et ceux qui y étaient
+        déjà sont redemandés ensemble. Celui qui lit compare encore : ici, on ne fait que trier."""
+        bon = lambda x, o: not justes or x not in justes or court(o) == justes[x]      # noqa: E731
         loin = sorted({x for x in lectures if self._vue(x[0]) is None and x not in self.recus})
         if not loin:
             return
         self.cache = self.cache or Cache(os.path.join(self.dossier, 'cache.sqlite'))
         for f, a, n in loin:
             o = self.cache.lire(f, a)
-            if o is not None and len(o) == n:
+            if o is not None and len(o) == n and bon((f, a, n), o):
                 self.recus[f, a, n] = o
         loin = [x for x in loin if x not in self.recus]
         if loin:
             neufs = self._vague(loin)
-            self.cache.garder([(f, a, o) for (f, a, _), o in neufs.items()])
+            self.cache.garder([(x[0], x[1], o) for x, o in neufs.items() if bon(x, o)])
             self.recus.update(neufs)
 
     def oublier(self, fichier, debut):
@@ -943,7 +1419,10 @@ class Source:
         """Des fichiers que la demande lit en entier : mis sur le disque une fois pour toutes, sans compter dans la limite."""
         loin = [k for k in fichiers if self.de_loin(k)]
         if loin:
-            telecharger(self.depot, self.dossier, [self.fichiers[k] for k in loin])
+            try:
+                telecharger(self.depot, self.dossier, [self.fichiers[k] for k in loin])
+            except OSError as e:
+                impossible('%s : aucune réponse. Il faut pouvoir écrire dans le dossier de l\'édition.' % phrase_du_disque(e))
             for k in loin:
                 del self.vues[k]
 
@@ -1212,6 +1691,8 @@ def _jour(texte):
 def controler_sources(racine, s, origine=None):
     """La table « sources » s'accorde-t-elle avec la racine et avec « moissons » ? origine : la source de chaque fiche, quand elles sont toutes lues."""
     import numpy as np
+    if not {'cle', 'admise', 'dedans', 'dehors', 'nom', 'licence', 'adresse', 'lue', 'phrase', 'mention', 'raison'} <= set(s) or 'publications' not in racine.valeurs:
+        impossible('édition refusée : il manque un champ à « sources », ou le nombre de publications à la racine')
     V, admise, dedans, dehors = racine.valeurs, s['admise'] == 1, s['dedans'].astype('i8'), s['dehors'].astype('i8')
     x = {k: v.to_pylist() for k, v in s.items() if k not in ('admise', 'dedans', 'dehors')}
     if not x['cle'] or x['cle'][0] != 'openalex' or None in x['cle'] or len(set(x['cle'])) != len(x['cle']):
@@ -1356,12 +1837,13 @@ class Lecteur:
 
     def _juste(self, voulus):
         """[(fichier, début, longueur, empreinte)] -> octets vérifiés."""
-        self.source.prevoir([x[:3] for x in voulus])
+        self.source.prevoir([x[:3] for x in voulus], {x[:3]: x[3] for x in voulus})
         out = []
         for f, a, n, e in voulus:
             o = self.source.lire(f, a, n)
             if court(o) != e and self.source.de_loin(f):         # cache abîmé, ou réponse fausse : une seconde chance, pas deux
                 self.source.oublier(f, a)
+                self.source.prevoir([(f, a, n)], {(f, a, n): e})
                 o = self.source.lire(f, a, n)
             if court(o) != e:
                 self.source.oublier(f, a)
@@ -1418,7 +1900,8 @@ class Lecteur:
 
     def prevoir(self, demandes):
         """[(table, blocs)] : ils vont servir ; une seule vague."""
-        self.source.prevoir([x[:3] for x in self._ou(sorted({(t, int(b)) for t, blocs in demandes for b in blocs} - self.decodes.keys()))])
+        ou = self._ou(sorted({(t, int(b)) for t, blocs in demandes for b in blocs} - self.decodes.keys()))
+        self.source.prevoir([x[:3] for x in ou], {x[:3]: x[3] for x in ou})
 
     def plages(self, demandes):
         """[(table, [(a, b)])] -> [[colonnes des lignes a à b]], en une vague. Champs entiers seulement."""
@@ -1593,15 +2076,15 @@ class Porte:
         return o
 
     def prevoir(self, lectures):
-        voulus = set()
+        voulus = {}
         for f, a, n in lectures[:10_000]:
             try:
                 self._demande(f, a, n)
             except DemandeFausse:
                 continue                                         # la vraie lecture le dira
             if f and n:
-                voulus.update(x[:3] for x in self._morceaux(f, a, a + n, chercher=False) or () if x[:2] not in self.gardes)
-        self.lecteur.source.annoncer(voulus)
+                voulus.update({x[:3]: x[3] for x in self._morceaux(f, a, a + n, chercher=False) or () if x[:2] not in self.gardes})
+        self.lecteur.source.annoncer(voulus, voulus)
 
     def lectures(self):
         """Les blocs lus depuis « recommencer », comme Lecteur.lectures : ni la base, ni la table des blocs. Pour liste_lectures."""
@@ -2487,7 +2970,7 @@ class Sens:
         loin = {k for c in colonnes for t in c.tables for k in r.fichiers_de(t) if s.de_loin(k)}
         if loin:
             impossible('cette demande parcourt toutes les publications : il faut l\'édition complète sur le disque (il manque %.1f Go ; '
-                       '« python cosmos/portable.py installer ADRESSE --tout »)' % (sum(r.fichiers[k][1] for k in loin) / 1e9), pas_a_distance=True)
+                       '« python cosmos/portable.py installer ADRESSE --empreinte EMPREINTE --tout »)' % (sum(r.fichiers[k][1] for k in loin) / 1e9), pas_a_distance=True)
 
 
 class IndexEdition:
@@ -2763,10 +3246,10 @@ def _hebergeable(d):
 
 def _patienter(LR):
     """Entre deux morceaux : attend la fin d'une partie ou d'une pause demandée, sans tenir de mémoire ; s'arrête s'il en reste trop peu de libre."""
-    if os.path.exists(LR.DRAPEAU_JEU) or os.path.exists(PAUSE):
+    if LR.en_pause(LR.DRAPEAU_JEU):
         note('partie en cours ou pause demandée : j\'attends')
         LR.borner_memoire(500)
-        while os.path.exists(LR.DRAPEAU_JEU) or os.path.exists(PAUSE):
+        while LR.en_pause(LR.DRAPEAU_JEU):
             time.sleep(REGARD)
         LR.borner_memoire(MEMOIRE_MO)
         note('je reprends')
@@ -3831,98 +4314,145 @@ def construire(nom, seulement=None, jusqua=LOTS[-1], sources=''):
 
 
 # ================================================================ installer
-def telecharger(depot, dossier, voulus, suivi=lambda recus: None):
+def telecharger(depot, dossier, voulus, suivi=lambda recus: None, a_voir=()):
     """[(nom, taille, SHA-256)] : ces fichiers entiers, comparés à leur empreinte. Reprend après une coupure ; un seul programme à la fois par fichier.
-    suivi(octets reçus de ces fichiers-là) : appelé à chaque avancée ; ce qu'il lève arrête tout proprement."""
-    faits = 0
+    suivi(octets reçus de ces fichiers-là) : appelé à chaque avancée ; ce qu'il lève arrête tout proprement. a_voir : ceux qui, déjà là, sont à comparer quand même."""
+    faits, vif = 0, False                                        # vif : la liaison porte quatre morceaux à la fois ; lente, elle n'en finirait aucun
     for nom, taille, attendue in voulus:
         fini = os.path.join(dossier, nom)
-        recu, verrou = fini + '.recu', fini + '.verrou'
-        while not (os.path.exists(fini) and os.path.getsize(fini) == taille):
-            try:
-                os.close(os.open(verrou, os.O_CREAT | os.O_EXCL))
-            except FileExistsError:                              # un autre programme le télécharge ; muet depuis 2 minutes, ou daté de plus tard (horloge reculée) : il est mort
-                if os.path.exists(verrou) and abs(time.time() - os.path.getmtime(verrou)) > 120:
-                    os.remove(verrou)
-                suivi(faits + (os.path.getsize(recu) if os.path.exists(recu) else 0))
+        recu, verrou, refait, attendu = fini + '.recu', Verrou(fini + '.verrou'), False, False
+        la = lambda: os.path.exists(fini) and taille_de(fini) == taille      # noqa: B023,E731
+        while attendu or nom in a_voir or not la():              # l'empreinte, sous le verrou seulement : Windows ne remplace pas un fichier qu'un autre programme relit
+            if not verrou.prendre():
+                if not attendu:
+                    note('%s : un autre programme le télécharge, je l\'attends' % nom)
+                attendu = True
+                suivi(faits + taille_de(recu))
                 time.sleep(0.5)
                 continue
             try:
+                if la() and empreinte_fichier(fini) == attendue:      # l'autre vient de finir
+                    break
                 note('%s (%.1f Mo)' % (nom, taille / 1e6))
+                dit = time.monotonic()
                 with open(recu, 'ab') as f:
-                    a = f.tell() if f.tell() <= taille else f.truncate(0)
+                    repris = a = f.tell() if f.tell() <= taille else f.truncate(0)
                     suivi(faits + a)
                     while a < taille:
-                        vague = [(nom, x, min(x + PLAGE_MAX, taille)) for x in range(a, min(a + 4 * PLAGE_MAX, taille), PLAGE_MAX)]
+                        depart, t = a, time.monotonic()
+                        vague = [(nom, x, min(x + PLAGE_MAX, taille)) for x in range(a, min(a + (4 if vif else 1) * PLAGE_MAX, taille), PLAGE_MAX)]
                         for (_, _, fin), o in zip(vague, depot.plages(vague)):
                             f.write(o)
                             a += len(o)
                             if a != fin:                         # un dépôt en ligne a déjà redemandé trois fois ; un dossier n'en dira pas plus
                                 impossible('%s est coupé là d\'où il vient : %d octets sur %d. La même commande reprendra ici.' % (nom, a, taille))
-                        os.utime(verrou)
                         f.flush()
+                        vif = (time.monotonic() - t) * PLAGE_MAX <= 60 * (a - depart)      # au moins un morceau par minute
                         suivi(faits + a)
+                        if time.monotonic() - dit >= 60:
+                            dit = time.monotonic()
+                            note('%s : %.0f Mo sur %.0f' % (nom, a / 1e6, taille / 1e6))
                     os.fsync(f.fileno())
                 if empreinte_fichier(recu) != attendue:
-                    os.remove(recu)
+                    with open(recu, 'wb'):                       # vidé ; un fichier que Windows refuserait d'ôter serait relu sans fin
+                        pass
+                    if repris and not refait:                    # la faute est peut-être dans ce qui était gardé d'une autre fois : une fois de plus, depuis le début
+                        note('%s : ce qui était déjà reçu est faux, je reprends depuis le début' % nom)
+                        refait = True
+                        continue
+                    retirer(recu)
                     impossible('%s : empreinte différente de celle attendue. Fichier retiré ; relancer la commande.' % nom)
-                os.replace(recu, fini)
+                nommer(recu, fini)
+                break                                            # il vient d'être comparé
             finally:
-                os.remove(verrou)
+                verrou.rendre()
         faits += taille
 
 
 def installer(origine, voulue=None, tout=False, suivi=lambda faits, total: None):
     """Copie une édition depuis un dépôt en ligne ou un dossier : la base, ou tout. Chaque fichier doit avoir la taille et l'empreinte que dit la
-    racine. Une coupure se reprend. (Rien à installer avant, pas même numpy.) Rend son dossier, ou lève InstallationImpossible.
-    suivi(octets déjà là, octets en tout) est appelé au départ, puis à chaque avancée ; ce qu'il lève arrête l'installation, qui se reprendra."""
+    racine. Une coupure se reprend. (Rien à installer avant, pas même numpy.) Rend son dossier, ou lève InstallationImpossible (un disque plein ou qui refuse : OSError).
+    voulue : l'empreinte attendue ; None : n'importe quelle édition est acceptée. suivi(octets bons déjà là, octets en tout) est appelé au départ, puis à chaque
+    avancée ; ce qu'il lève arrête l'installation, qui se reprendra."""
     try:
         return _installer(origine, voulue, tout, suivi)
     except LectureImpossible as e:
-        raise InstallationImpossible('panne', json.loads(str(e))['erreur']) from None
+        x = json.loads(str(e))
+        raise InstallationImpossible('panne', x['erreur'], jusqua=x.get('jusqua')) from None
 
 
 def _installer(origine, voulue, tout, suivi):
     depot = Depot(origine) if '://' in origine else Dossier(origine)
     n = depot.taille('racine.txt')
-    if n > 50_000_000:
-        raise InstallationImpossible('édition', 'racine.txt trop grosse : ce n\'est pas une édition du cosmos. Rien n\'a été installé.')
+    if not 0 < n <= RACINE_MAX:
+        raise InstallationImpossible('édition', 'racine.txt %s : ce n\'est pas une édition du cosmos. Rien n\'a été installé.' % ('trop grosse' if n else 'vide'))
     octets = depot.plage('racine.txt', 0, n)
-    if voulue and empreinte(octets) != voulue.lower():
+    if voulue is not None and empreinte(octets) != voulue.lower():
         raise InstallationImpossible('édition', 'empreinte différente de celle attendue : ce dépôt contient une autre édition (%s). Rien n\'a été installé.' % empreinte(octets))
     try:
         r = Racine(octets)
     except ValueError as e:
         raise InstallationImpossible('édition', 'édition refusée : %s. Rien n\'a été installé.' % e) from None
     d = os.path.join(EDITIONS, r.nom)
-    for f in ('racine.txt', 'racine.recue'):                     # même nom : la même édition, ou celle d'avant un lot ajouté ; sinon refus
-        if os.path.exists(os.path.join(d, f)):
-            with open(os.path.join(d, f), 'rb') as x:
-                if not octets.startswith(x.read()):
-                    raise InstallationImpossible('déjà', 'une autre édition « %s » est déjà dans %s : la déplacer d\'abord. Rien n\'a été installé.' % (r.nom, d))
-    voulus = [r.fichiers[k] for k in (r.fichiers if tout else r.de_la_base())]
-    if not isinstance(depot, Depot) and not all(x in voulus or os.path.exists(os.path.join(d, x[0])) for x in r.fichiers.values()):
+    ici = lambda nom, fin='': os.path.join(d, nom + fin)      # noqa: E731
+    avant = {f: o for f in ('racine.txt', 'racine.recue') if (o := lu_ou_rien(ici(f))) is not None}
+    if not octets.startswith(avant.get('racine.txt', b'')):      # même nom : la même édition, ou celle d'avant un lot ajouté ; sinon refus
+        raise InstallationImpossible('déjà', 'une autre édition « %s » est déjà dans %s : la déplacer d\'abord. Rien n\'a été installé.' % (r.nom, d))
+    base = set(r.fichiers if tout else r.de_la_base())           # et ceux qu'une demande a mis là depuis : abîmés, eux aussi se réparent ici
+    voulus = [x for k, x in r.fichiers.items() if k in base or os.path.exists(ici(x[0]))]
+    if not isinstance(depot, Depot) and not all(x in voulus or os.path.exists(ici(x[0])) for x in r.fichiers.values()):
         raise InstallationImpossible('demande', 'un dossier ne se lit pas de loin : ajouter --tout. Rien n\'a été copié.')
-    ecrire(os.path.join(d, 'racine.recue'), octets)
-    a_prendre = [x for x in voulus if not (os.path.exists(os.path.join(d, x[0])) and os.path.getsize(os.path.join(d, x[0])) == x[1])]
-    commence = [os.path.join(d, x[0] + '.recu') for x in a_prendre]
-    poids, place = sum(x[1] for x in a_prendre) - sum(os.path.getsize(f) for f in commence if os.path.exists(f)), shutil.disk_usage(d).free
+    if not octets.startswith(avant.get('racine.recue', b'')):    # un essai manqué chez un autre dépôt : rien n'est installé, donc rien à garder ; ses morceaux ne serviraient à rien
+        for x in r.fichiers.values():
+            retirer(ici(x[0], '.recu'))
+    presents = [x for x in voulus if os.path.exists(ici(x[0])) and taille_de(ici(x[0])) == x[1]]
+    total, la = sum(x[1] for x in voulus), sum(x[1] for x in presents)
+    suivi(la, total)                                             # avant de relire : ces octets-là ne viennent pas d'arriver
+    # La taille ne suffit pas : un fichier abîmé la garde, et celui d'un autre dépôt peut l'avoir. Mais la même installation, coupée, n'a donné son nom à un fichier qu'après l'avoir comparé.
+    if avant != {'racine.recue': octets} and not (isinstance(depot, Dossier) and os.path.isdir(d) and os.path.samefile(origine, d)):
+        if la > 1e9:
+            note('je relis les %.1f Go déjà là' % (la / 1e9))
+        dit = time.monotonic()
+        for x in list(presents):
+            verrou = Verrou(ici(x[0], '.verrou'))
+            if not verrou.prendre():                             # un autre programme s'en occupe : « telecharger » l'attendra, et comparera
+                presents.remove(x)
+                la -= x[1]
+                continue
+            try:
+                if empreinte_fichier(ici(x[0])) != x[2]:
+                    note('%s est abîmé : retiré, il sera repris' % x[0])
+                    retirer(ici(x[0]))
+                    presents.remove(x)
+                    la -= x[1]
+            except FileNotFoundError:                            # il vient de le retirer
+                presents.remove(x)
+                la -= x[1]
+            finally:
+                verrou.rendre()
+            if time.monotonic() - dit > 5:                       # le même nombre, puisque rien n'arrive ; mais qui veut arrêter est entendu
+                dit = time.monotonic()
+                suivi(la, total)
+    a_prendre = [x for x in voulus if x not in presents]
+    if not any(os.path.exists(ici(x[0])) and taille_de(ici(x[0])) == x[1] for x in a_prendre):      # celui-là, un autre programme le tenait : pas comparé, ou pas retiré
+        ecrire(ici('racine.recue'), octets)                      # elle dit que tout ce qui est là a été comparé : une coupure n'y fera pas revenir
+    poids, place = sum(x[1] - min(x[1], taille_de(ici(x[0], '.recu'))) for x in a_prendre if taille_de(ici(x[0])) != x[1]), shutil.disk_usage(d).free
     if poids > place:
         raise InstallationImpossible('place', 'il faut %.1f Go, il reste %.1f Go sur ce disque : rien n\'a été téléchargé' % (poids / 1e9, place / 1e9), poids, place)
-    total = sum(x[1] for x in voulus)
     la = total - sum(x[1] for x in a_prendre)
     suivi(la, total)
-    telecharger(depot, d, a_prendre, lambda recus: suivi(la + recus, total))
-    if all(os.path.exists(os.path.join(d, x[0])) for x in r.fichiers.values()):
-        if os.path.exists(os.path.join(d, 'origine.json')):
-            os.remove(os.path.join(d, 'origine.json'))           # tout est là : plus rien à lire de loin
+    telecharger(depot, d, a_prendre, lambda recus: suivi(la + recus, total), {x[0] for x in a_prendre})
+    if all(os.path.exists(ici(x[0])) for x in r.fichiers.values()):
+        retirer(ici('origine.json'))                             # tout est là : plus rien à lire de loin
     else:
-        ecrire(os.path.join(d, 'origine.json'), en_json({'adresse': origine}))
+        ecrire(ici('origine.json'), en_json({'adresse': origine}))
     try:
         poser_sources(d, r)                                      # jamais celui du dépôt, que l'empreinte ne couvre pas
     except ImportError:                                          # sans numpy : « portable.py sources » le fera
         pass
-    os.replace(os.path.join(d, 'racine.recue'), os.path.join(d, 'racine.txt'))
+    if avant.get('racine.txt') != octets:
+        ecrire(ici('racine.txt'), octets)
+    retirer(ici('racine.recue'))
     return d
 
 
@@ -4055,6 +4585,8 @@ def _rejouer(preuve, lectures):
 
 def _rejouer_moteur(p, lectures):
     """La preuve d'une commande de moteur.py : la recherche est refaite avec les nombres qu'elle déclare. Que ces nombres soient ceux des textes n'est pas contrôlé."""
+    if p.get('vecteurs') == {'nombre': 0, 'empreinte': empreinte(b'[]')}:      # une demande sans texte : rien à déclarer, la réponse ordinaire suffit
+        p = dict(p, vecteurs=[])
     if not isinstance(p.get('vecteurs'), list):
         return _impossible('refusée', 'cette preuve ne porte pas les nombres de ses textes : refaire la demande avec --preuve FICHIER')
     d, r = next(((d, r) for d in editions() for r in lire_racine(d).d_avant() if r.empreinte == p['edition']), (None, None))
@@ -4177,6 +4709,13 @@ def comparer(nom, nombre=1000, graine=1, operations=REJOUABLES, journal=None):
 
 
 # ================================================================ ligne de commande
+def une_empreinte(s):
+    """« --empreinte "" » ne veut pas dire « sans empreinte » : c'est une variable vide, ou un copier-coller raté."""
+    if not re.fullmatch('[0-9a-fA-F]{32}', s.strip()):
+        raise argparse.ArgumentTypeError('une empreinte fait 32 signes, de 0 à 9 et de a à f')
+    return s.strip()
+
+
 def principal(argv):
     if {'-h', '--help'} & set(argv) or not argv:
         print(__doc__[__doc__.index('COMMANDES'):].strip())
@@ -4186,7 +4725,8 @@ def principal(argv):
     sp = p.add_subparsers(dest='cmd', required=True)
     x = sp.add_parser('installer')
     x.add_argument('origine')
-    x.add_argument('--empreinte')
+    x.add_argument('--empreinte', type=une_empreinte)
+    x.add_argument('--sans-empreinte', action='store_true')
     x.add_argument('--tout', action='store_true')
     sp.add_parser('tailles')
     sp.add_parser('verifier')
@@ -4209,13 +4749,19 @@ def principal(argv):
     x.add_argument('--journal')
     a = p.parse_args(argv)
     if a.cmd == 'installer':
+        if bool(a.empreinte) == a.sans_empreinte:
+            p.error('donner soit --empreinte EMPREINTE (32 signes : cosmos/PORTABLE.md dit où la prendre), soit --sans-empreinte : l\'édition est alors crue sur parole')
+        if a.sans_empreinte:
+            print('Rien ne garantit cette édition : n\'importe qui peut l\'avoir fabriquée, et ses réponses peuvent être fausses.', flush=True)
         try:
             installer(a.origine, a.empreinte, a.tout)
         except InstallationImpossible as e:
             sys.exit(str(e))
+        except OSError as e:
+            sys.exit('%s. Rien de faux n\'a été gardé ; la même commande reprendra.' % phrase_du_disque(e))
+        except KeyboardInterrupt:
+            arrete()
         tailles()
-        if not a.empreinte:
-            print('Empreinte non donnée : l\'édition est crue sur parole. Ses fichiers sont ceux de sa racine, mais rien ne dit d\'où elle vient.')
         if manquantes():
             print('Avant de l\'interroger, ' + comment_installer(manquantes()))
         print('Pour essayer : %s cosmos/liens_reels.py lien "electricity price" "queueing theory"' % nom_python())
@@ -4231,10 +4777,14 @@ def principal(argv):
     elif a.cmd == 'sources':
         return 0 if sources() else 1
     elif a.cmd == 'modele':
-        return 0 if prendre_le_modele() else 1
+        try:
+            return 0 if prendre_le_modele() else 1
+        except KeyboardInterrupt:
+            arrete()
     elif a.cmd == 'rejouer':
         try:
-            p = json.load(sys.stdin) if a.fichier == '-' else lire_json(a.fichier)
+            with contextlib.nullcontext(sys.stdin.buffer) if a.fichier == '-' else open(a.fichier, 'rb') as f:
+                p = lire_reponse(f.read())
         except (ValueError, RecursionError):
             sys.exit('ce fichier n\'est pas du JSON')
         except OSError as e:

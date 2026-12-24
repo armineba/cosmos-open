@@ -87,7 +87,7 @@
     preuves: 'Pour résoudre, il faut un processeur Intel ou AMD, sous Windows ou Linux. Ici, tu peux chercher et voir le cosmos.',
     sujets: { cherche: 'chercher dans le wiki', aucun: 'Aucun sujet avec ces mots.', plus: (n) => 'et ' + nb.format(n) + ' autres' },
     phrase: {
-      sansAgent: 'Il faut un agent connecté.', zip: 'Il faut une copie prise avec git.', lecture: 'Je lis ce qu\'il te reste…', plein: 'Rien à donner pour l\'instant.', resoudre: 'Aucun sujet vérifié pour l\'instant.',
+      sansAgent: 'Il faut un agent connecté.', zip: 'Il faut une copie prise avec git.', maj: 'Une mise à jour se termine…', lecture: 'Je lis ce qu\'il te reste…', plein: 'Rien à donner pour l\'instant.', resoudre: 'Aucun sujet vérifié pour l\'instant.',
       file: 'Résoudre', choisis: (n) => 'Résoudre · ' + (n > 1 ? n + ' sujets' : '1 sujet'), chercher: 'Chercher',
       change: 'Quelque chose a changé. Regarde, puis relance.',
       essai: { aucun: 'Je vérifie d\'abord ce que ce modèle sait faire. Gratuit.', cours: (e) => (e.sur ? 'Question ' + e.fait + ' sur ' + e.sur : 'Le modèle se réveille…'),
@@ -115,7 +115,7 @@
       titre: 'ENVOYER AU WIKI', prepare: 'Je prépare…', aucun: 'Rien à envoyer.', public: (d) => 'Chaque envoi est public, sous ton nom, sur ' + d + '. Relis avant.', sansDepot: 'Écris d\'abord dans RÉGLAGES le wiki où envoyer.', envoyer: 'envoyer', envoie: 'J\'envoie…', parti: 'envoyé',
       fichiers: (n) => (n > 1 ? 'Ces ' + n + ' fichiers partent, en entier :' : 'Ce fichier part, en entier :'), poids: (o) => (o < 1000 ? o + ' octets' : Math.round(o / 1000) + ' ko'),
       copier: 'copier', copie: 'copié', site: 'ouvrir GitHub', suite: 'copier la suite, à coller en commentaire', restent: (n) => (n > 1 ? n + ' restent ici' : '1 reste ici'), faute: 'GitHub a refusé. Réessaie, ou passe par ton navigateur.', sans_git: 'Il manque « git » sur cet ordinateur. Prends-le sur git-scm.com. Ton travail est gardé.', reseau: 'Je n\'arrive pas à joindre le dépôt. Vérifie ta connexion, puis réessaie. Ton travail est gardé.', zip: 'Copie prise en ZIP : rien ne peut en partir. Reprends le cosmos avec git (README.md), puis copies-y ton dossier wiki/brouillon.',
-      inconnue: 'Je n\'ai pas pu préparer l\'envoi.', voir: 'voir ce qui est prêt à partir', fermer: 'FERMER', plusTard: 'plus tard',
+      compte: 'Ce dossier vient d\'un autre compte, ou d\'une clé, et git refuse de le lire. S\'il est bien à toi, dans un terminal :', inconnue: 'Je n\'ai pas pu préparer l\'envoi.', voir: 'voir ce qui est prêt à partir', fermer: 'FERMER', plusTard: 'plus tard',
     },
 
     avertir: {
@@ -146,7 +146,11 @@
       faite: (m) => (m.neufs ? sujets(m.neufs) + '.' : m.fichiers ? 'À jour. Pas de sujet nouveau.' : 'Déjà à jour.'),
       outils: (m) => 'Mis à jour' + (m.neufs ? ', ' + sujets(m.neufs) : '') + '. Les outils ont changé : le lanceur s\'est fermé. Ferme cette fenêtre, puis rouvre-le.',
       refus: { sans_git: 'Il manque « git » sur cet ordinateur. Prends-le sur git-scm.com, ou mets à jour avec le logiciel qui a pris cette copie.', reseau: 'Je n\'arrive pas à joindre GitHub. Vérifie ta connexion, puis réessaie.', autre: 'Rien n\'est changé : cette copie n\'est pas reliée au dépôt du cosmos. Pour la relier, dans un terminal ouvert dans ce dossier :',
-        a_toi: 'Rien n\'est changé : tu as modifié ici des fichiers du cosmos. Mets-les de côté, puis réessaie :', refuse: 'Rien n\'est changé :', inconnue: 'Je n\'ai pas pu mettre à jour. Rien n\'est changé.' },
+        a_toi: 'Rien n\'est changé : tu as modifié ici des fichiers du cosmos. Mets-les de côté, puis réessaie :', refuse: 'Rien n\'est changé :',
+        detour: 'Rien n\'est changé : sur cet ordinateur, git irait chercher ailleurs que dans le dépôt du cosmos. Le réglage en cause :',
+        compte: 'Rien n\'est changé : ce dossier vient d\'un autre compte, ou d\'une clé, et git refuse de le lire. S\'il est bien à toi, dans un terminal :',
+        certificat: 'Rien n\'est changé : je ne peux pas vérifier que c\'est bien GitHub qui répond. Essaie d\'un autre réseau : le tien se met peut-être entre nous.',
+        sans_controle: 'Rien n\'est changé : ton git ne vérifie pas à qui il parle. Pour qu\'il le fasse, dans un terminal :', inconnue: 'Je n\'ai pas pu mettre à jour. Rien n\'est changé.' },
     },
     coupe: 'Le lanceur s\'est arrêté. Ferme cette fenêtre et relance-le.',
     expire: 'Cette adresse a déjà servi. Ferme cette fenêtre et relance le lanceur.',

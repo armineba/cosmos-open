@@ -5,7 +5,7 @@
 # Rouge : trop de gestes, ou une panne. Le journal dit quoi faire.
 # La variable REPETITION du dépôt, si elle existe, fait traiter nos propres textes comme ceux d'un inconnu : pour essayer la porte avec un seul compte, sur un dépôt privé. portier.py la refuse sur un
 # dépôt public : il fait son passage ordinaire et finit rouge, jusqu'à ce qu'on la retire.
-# PAS ENCORE ESSAYÉ SUR GITHUB.
+# Essayé sur GitHub le 24/12/2026, dépôt privé ; ses passages réguliers, pas encore vus.
 name: portier
 on:
   issues:

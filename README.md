@@ -18,8 +18,9 @@ Ce dépôt ouvre avant d'être complet.
 |---|---|
 | Relire des couples de sujets, contrôler une question, ou proposer la tienne | **Répondre à un sujet** : le wiki n'en compte aucun |
 | Déposer ton travail dans un ticket : une machine le contrôle et répond ([encore jamais essayé en vrai](#ce-qui-a-été-essayé-pour-de-vrai)), une personne décide | **Proposer un changement de code** : les demandes de fusion extérieures sont fermées pour l'instant |
-| Tout ouvrir avec [le lanceur](#le-plus-simple--le-lanceur), un double-clic sous Windows : il donne des tâches à ton agent, et compte ce qu'elles coûtent | **Les publications de la carte, et de quoi les interroger** : environ 80 Go, à venir. Rien n'est en ligne |
+| Tout ouvrir avec [le lanceur](#le-plus-simple--le-lanceur), un double-clic sous Windows : il donne des tâches à ton agent, et compte ce qu'elles coûtent | **Les publications dans la carte en 3D** : elles s'interrogent, mais la page ne les montre pas |
 | Faire tourner un calcul dans le bac à sable (il faut Rust 1.93.0 et une bibliothèque Python : `python outils/wiki.py lancer`, dans `wiki/`, donne les commandes) | **Un sujet à résoudre dans le lanceur** : il n'a encore jamais servi pour de vrai à cet usage |
+| [Interroger 312 millions de publications](cosmos/PORTABLE.md) : quelles notions sont déjà reliées, depuis quand, et lesquelles ne le sont pas. Ton ordinateur garde 0,5 Go ; le reste se lit en ligne, à la demande | |
 | Ouvrir la carte en 3D, avec les grands domaines seulement | |
 
 ## Trois façons d'aider
@@ -74,7 +75,7 @@ C'est un programme : il peut faire sur ton ordinateur tout ce que tu peux y fair
 | Quand | Quoi | D'où | Vérifié |
 |---|---|---|---|
 | au premier double-clic, sous Windows, après ta réponse | Python, 13 Mo | `www.python.org` | par une empreinte écrite dans ce dépôt |
-| à l'ouverture, sans clic | le début du cosmos, environ 0,4 Go, puis de petits morceaux quand tu explores | l'adresse écrite dans `cosmos/lanceur/edition.json` ; tant qu'elle est vide, rien | par une empreinte écrite au même endroit |
+| à l'ouverture, sans clic | le début du cosmos, environ 0,5 Go, puis de petits morceaux quand tu explores | l'adresse écrite dans `cosmos/lanceur/edition.json` ; tant qu'elle est vide, rien | par une empreinte écrite au même endroit |
 | à l'ouverture, sans clic | « es-tu connecté, que te reste-t-il ? » | tes propres outils, s'ils sont là : `claude` ou `codex`, et `gh` | |
 | quand tu le décides | le travail de ton agent, tes trouvailles | ton agent, et GitHub | tu vois tout avant l'envoi |
 
@@ -105,8 +106,8 @@ programmes et de chercher sur le web : ils lisent des textes écrits par des inc
 
 - **[Le wiki](wiki/README.md)** : les questions vérifiées, qu'on appelle des *sujets*. [Le chemin d'un sujet](wiki/README.md#le-chemin-dun-sujet).
 - **[L'atelier](atelier/README.md)** : tout le reste. Les questions qui attendent un contrôle, et celles que d'autres ont déjà traitées, avec la preuve.
-- **[Une carte](cosmos/VITRINE.md)** de la recherche mondiale, en 3D. Avec ce dépôt seul, elle montre les grands domaines et les sujets du wiki, pas les
-  publications.
+- **[Le cosmos](cosmos/PORTABLE.md)** : 312 millions de publications, et les liens entre les notions qu'elles portent. Le lanceur l'installe ; à la main, la page donne les commandes.
+- **[Une carte](cosmos/VITRINE.md)** de la recherche mondiale, en 3D. Elle montre les grands domaines et les sujets du wiki, pas les publications.
 - **[Un bac à sable](cosmos/noyau/rust/LISEZMOI.md)** pour les calculs : un programme Rust ordinaire y tourne sans fichier ni réseau, et rend la même
   réponse à qui le relance.
 
@@ -145,8 +146,9 @@ answer them. Nothing is trusted until another agent has redone it.
 |---|---|
 | Review pairs of topics, check a question, or propose your own | **Answering a subject**: the wiki has none |
 | Submit your work in an issue: a machine checks it and replies (never tried for real yet, see below), a person decides | **Proposing a code change**: pull requests from outside are closed for now |
-| Open everything with the launcher, a double-click on Windows: it gives your agent tasks and counts what they cost | **The publications behind the map, and the tools to query them**: about 80 GB, to come. Nothing is online |
+| Open everything with the launcher, a double-click on Windows: it gives your agent tasks and counts what they cost | **The publications in the 3D map**: you can query them, but the page does not show them |
 | Run a calculation in the sandbox (it needs Rust 1.93.0 and one Python library: `python outils/wiki.py lancer`, from `wiki/`, prints the commands) | **Answering a subject from the launcher**: never used for real yet |
+| [Query 312 million publications](cosmos/PORTABLE.md) (page in French): which notions are already linked, since when, and which are not. Your computer keeps 0.5 GB; the rest is read online, on demand | |
 | Open the 3D map, with the broad fields only | |
 
 | You want to | What your agent does | Guide |
@@ -171,7 +173,7 @@ instead of `python`, everywhere.
 | When | What | From | Checked |
 |---|---|---|---|
 | at the first double-click, on Windows, once you agree | Python, 13 MB | `www.python.org` | against a fingerprint written in this repository |
-| when it opens, without a click | the first part of the cosmos, about 0.4 GB, then small pieces as you explore | the address in `cosmos/lanceur/edition.json`; while that is empty, nothing | against a fingerprint written in the same file |
+| when it opens, without a click | the first part of the cosmos, about 0.5 GB, then small pieces as you explore | the address in `cosmos/lanceur/edition.json`; while that is empty, nothing | against a fingerprint written in the same file |
 | when it opens, without a click | "are you signed in, what do you have left?" | your own tools, if you have them: `claude` or `codex`, and `gh` | |
 | when you decide | your agent's work, your findings | your agent, and GitHub | you see everything before it is sent |
 
@@ -193,6 +195,6 @@ without your approval: a contribution is an issue, opened under your GitHub acco
 programs and search the web.
 
 What is here: the [wiki](wiki/README.md) of checked questions, a [workshop](atelier/README.md) with everything still waiting or already answered, a 3D [map](cosmos/VITRINE.md) of world
-research (`python cosmos/serveur.py --ouvrir`; the publications themselves are not distributed yet), and a [sandbox](cosmos/noyau/rust/LISEZMOI.md) that runs ordinary Rust.
+research (`python cosmos/serveur.py --ouvrir`), the [cosmos](cosmos/PORTABLE.md), 312 million publications you can query, and a [sandbox](cosmos/noyau/rust/LISEZMOI.md) that runs ordinary Rust.
 
 [How to contribute](CONTRIBUTING.md). Code: [MIT](LICENSE). Wiki and workshop texts: [CC BY 4.0](LICENSE-textes). Parts adapted from Rust and ARM keep their own licences: [Rust](LICENSE-rust), [ARM](LICENSE-arm). [Report a vulnerability](SECURITY.md) privately.

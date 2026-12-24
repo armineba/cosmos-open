@@ -24,6 +24,7 @@ import os
 import re
 import secrets
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -58,9 +59,9 @@ try:
     import maj  # noqa: E402
     import processeur  # noqa: E402
     import session  # noqa: E402
-except (ImportError, FileNotFoundError) as e:                  # un antivirus, une copie coupée
+except (ImportError, FileNotFoundError, SyntaxError) as e:     # un antivirus, une copie coupée, un fichier retouché
     if __name__ == '__main__':
-        crier('Il manque un fichier du cosmos : %s. Reprends le dossier entier.' % (getattr(e, 'name', None) or os.path.basename(getattr(e, 'filename', None) or '?')))
+        crier('%s : %s. Reprends le dossier entier.' % ('Un fichier du cosmos est abîmé' if isinstance(e, SyntaxError) else 'Il manque un fichier du cosmos', getattr(e, 'name', None) or os.path.basename(getattr(e, 'filename', None) or '?')))
     raise
 
 UNE_EMPREINTE = re.compile('[0-9a-fA-F]{32}')
@@ -109,7 +110,10 @@ class Lanceur:
         agents.HORS[:] = [os.path.join(DEPOT, 'wiki'), os.path.join(DEPOT, 'atelier'), self.editions]      # ce que d'autres ont écrit : aucun programme n'y est pris
         os.makedirs(self.a_moi, 0o700, exist_ok=True)          # réglages, reçus et journaux : à la personne seule, dès sa création
         if os.name == 'posix':
-            os.chmod(self.a_moi, 0o700)
+            try:
+                os.chmod(self.a_moi, 0o700)
+            except OSError:                                    # une clé USB, certains partages : ces disques n'ont pas de droits par compte, et y écrire marche
+                pass
         os.makedirs(self.vide, exist_ok=True)                  # un dossier sans rien : un agent interrogé là n'y trouve aucun réglage
         os.makedirs(os.path.join(self.a_moi, 'agents'), exist_ok=True)
         with open(os.path.join(self.a_moi, 'agents', 'exemple.json'), 'w', encoding='utf-8') as f:
@@ -126,6 +130,7 @@ class Lanceur:
         self.cond, self.version, self.pause, self.travail = threading.Condition(), 1, threading.Event(), None
         self.ciel, self.vu, self.pages, self.fini = None, time.monotonic(), 0, threading.Event()
         self.choisi, self.session, self.colis, self.fil, self.stop, self.stop_essai = None, None, {}, None, threading.Event(), threading.Event()
+        self.relectures, self.age, self.verrou_maj = 0, 900, os.path.join(self.a_moi, 'maj.verrou')
         self.essais, self.essaye = lire_json(os.path.join(self.a_moi, 'essais.json'), {}), None      # l'examen de chaque modèle local ; celui qui est en cours
         self.essais = {k: r for k, r in self.essais.items() if EMPREINTE.fullmatch(k)} if isinstance(self.essais, dict) else {}      # rangé sous l'empreinte du modèle : sous son nom, un autre pourrait prendre sa place
         self.etat = {'cosmos': {'phase': 'cherche'}, 'agent': {'phase': 'cherche'}, 'limites': {'phase': 'lecture'}, 'github': {'phase': 'cherche'},
@@ -235,9 +240,21 @@ class Lanceur:
 
     def regarder_agents(self, age=900):
         """Ce qui peut travailler ici : les outils officiels, les modèles locaux, les commandes de la personne. Puis ce qu'il reste à celui qui est choisi ;
-        age : une lecture plus jeune, en secondes, sert encore."""
-        self.poser('agent', True, phase='cherche')
-        self.poser('limites', True, phase='lecture')
+        age : une lecture plus jeune, en secondes, sert encore. Deux de ces relectures se croisent parfois (un clic sur l'un, puis sur l'autre) : seule la dernière partie écrit, et tout d'un
+        coup, sinon l'écran montrerait un agent et la session partirait avec l'autre."""
+        with self.cond:
+            self.relectures += 1
+            tour, self.age = self.relectures, min(age, self.age)      # celle qu'on dépasse voulait peut-être du plus frais
+            self.poser('agent', True, phase='cherche')
+            self.poser('limites', True, phase='lecture')
+
+        def montrer(agent, choisi=None, **limites):
+            with self.cond:
+                if tour == self.relectures:
+                    self.choisi = choisi
+                    self.poser('agent', True, **agent)
+                    self.poser('limites', True, **limites)
+                    return True
         agents.completer()
         bons, casses = agents.trouver(self.vide)
         ici, autres = locaux.serveurs(), self.adaptateurs()
@@ -249,23 +266,22 @@ class Lanceur:
         choix += [{k: v for k, v in x.items() if k != 'fichier'} for x in autres]
         a = next((x for x in choix if x['cle'] == self.reglages['agent']), choix[0] if choix else None)
         dit = {'choix': choix, 'modeles': modeles, 'casses': casses, 'dossier': (os.path.relpath(self.donnees, DEPOT).replace(os.sep, '/') if agents._dans(self.donnees, DEPOT) else os.path.basename(self.donnees)) + '/lanceur/agents'}
-        self.choisi = next((b for b in bons + autres if a and b['cle'] == a['cle']), a)
+        choisi = next((b for b in bons + autres if a and b['cle'] == a['cle']), a)
         if a and a['famille'] == 'autre':
-            self.choisi = dict(lire_json(self.choisi['fichier'], {}), cle=a['cle'], famille='autre')
+            choisi = dict(lire_json(choisi['fichier'], {}), cle=a['cle'], famille='autre')
         elif a and a['famille'] == 'local':
             port, _, nom = a['modele'].partition('/')
-            self.choisi = {'cle': 'local', 'famille': 'local', 'ecoute': True, 'metiers': ('controle',), 'lancer': ['{python}', '-B', os.path.join(ICI, 'local.py'), port, nom, '{metier}', '{vise}', '{dossier}']}
+            choisi = {'cle': 'local', 'famille': 'local', 'ecoute': True, 'metiers': ('controle',), 'lancer': ['{python}', '-B', os.path.join(ICI, 'local.py'), port, nom, '{metier}', '{vise}', '{dossier}']}
         if not a:
-            self.poser('limites', True, phase='sans')
-            return self.poser('agent', True, phase='casse' if casses else 'absent', **dit)
+            return montrer(dict(dit, phase='casse' if casses else 'absent'), phase='sans')
         if a['famille'] != 'officiel':                         # ni abonnement ni facture à lire : on donne du temps
-            self.poser('limites', True, phase='sans')
-            return self.poser('agent', True, phase='trouve', connecte=True, mode='temps', offre=None, argent=self.argent(a['famille'], payant=self.choisi.get('payant')), **dict(a, **dit))
-        self.poser('agent', True, phase='trouve', connecte=None, mode='inconnu', offre=None, argent='peut_etre', **dict(a, **dit))
-        l = self.lire_limites(self.choisi, age)
-        with self.cond:                                        # d'un seul coup : l'écran ne montre jamais un agent avec les limites d'un autre
-            self.etat['agent'] = dict(a, **dit, phase='trouve', connecte=l['connecte'], mode=l['mode'], offre=l['offre'], cle_presente=l['cle_presente'], argent=self.argent('officiel', l))
-            self.poser('limites', True, phase='lu' if l['fenetres'] else 'illisible', fenetres=l['fenetres'], payant=l['payant'], silence=l['silence'], lu_a=int(time.time()))
+            return montrer(dict(a, **dit, phase='trouve', connecte=True, mode='temps', offre=None, argent=self.argent(a['famille'], payant=choisi.get('payant'))), choisi, phase='sans')
+        if not montrer(dict(a, **dit, phase='trouve', connecte=None, mode='inconnu', offre=None, argent='peut_etre'), choisi, phase='lecture'):
+            return
+        l = self.lire_limites(choisi, self.age)
+        if montrer(dict(a, **dit, phase='trouve', connecte=l['connecte'], mode=l['mode'], offre=l['offre'], cle_presente=l['cle_presente'], argent=self.argent('officiel', l)), choisi,
+                   phase='lu' if l['fenetres'] else 'illisible', fenetres=l['fenetres'], payant=l['payant'], silence=l['silence'], lu_a=int(time.time())):
+            self.age = 900
 
     def essai(self, m):
         """Ce qu'on sait de ce modèle : 'aucun', 'cours', ou le résultat de son examen."""
@@ -366,14 +382,27 @@ class Lanceur:
 
     # ------------------------------------------------------------ mettre à jour cette copie
     def regarder_maj(self):
-        self.poser('maj', True, **maj.regarder(DEPOT, self.source))
+        avant, sujets = maj.en_cours(self.verrou_maj) and maj.tete(DEPOT), {s['id'] for s in self.etat['wiki']['sujets']}
+        if not avant:
+            return self.poser('maj', True, **maj.regarder(DEPOT, self.source))
+        self.poser('maj', True, phase='cours')                 # lancée d'ici, puis la fenêtre a été fermée : elle va au bout toute seule. D'ici là, ni session, ni seconde mise à jour
+        while maj.en_cours(self.verrou_maj):
+            if self.fini.wait(0.5):
+                return
+        apres = maj.tete(DEPOT)
+        if apres == avant:                                     # refusée, ou rien de neuf : personne n'est plus là pour le savoir
+            return self.poser('maj', True, **maj.regarder(DEPOT, self.source))
+        self.mise_a_jour(maj.venu(DEPOT, avant, apres), sujets)
 
     def mettre_a_jour(self):
         avant = {s['id'] for s in self.lire_wiki()['sujets']}
         try:
-            r = maj.recevoir(DEPOT, self.source)
+            r = maj.recevoir(DEPOT, self.source, self.verrou_maj)
         except edition.Refus as e:
             return self.poser('maj', True, **dict(maj.regarder(DEPOT, self.source), phase='refus', code=e.code, detail=e.detail, **e.nombres))
+        self.mise_a_jour(r, avant)
+
+    def mise_a_jour(self, r, avant):
         wiki = self.lire_wiki()
         self.poser('wiki', True, **wiki)
         self.poser('maj', True, **dict(maj.regarder(DEPOT, self.source), phase='faite', neufs=len({s['id'] for s in wiki['sujets']} - avant), **r))
@@ -481,7 +510,7 @@ class Lanceur:
             self.lancer(self.rouvrir, o['site'])
         elif action == 'maj':
             with self.cond:                                    # le même fil que les sessions : l'un ou l'autre, jamais les deux
-                if self.fil and self.fil.is_alive() or self.essaye or self.etat['envoi']['phase'] in ('prepare', 'envoie') or self.etat['maj']['phase'] not in ('prete', 'refus', 'faite'):
+                if maj.en_cours(self.verrou_maj) or self.fil and self.fil.is_alive() or self.essaye or self.etat['envoi']['phase'] in ('prepare', 'envoie') or self.etat['maj']['phase'] not in ('prete', 'refus', 'faite'):
                     raise ValueError('pas maintenant')
                 self.fil = threading.Thread(target=self._proteger, args=(self.mettre_a_jour,), daemon=True)
                 self.poser('maj', phase='cours')
@@ -502,8 +531,7 @@ class Lanceur:
                 self.poser('session', True, phase='aucune')
                 self.poser('envoi', True, phase='aucun')
         elif action == 'preparer_envoi':
-            if self.etat['maj']['phase'] == 'cours':
-                raise ValueError('une mise à jour est en cours')
+            self.pas_de_maj()
             self.lancer(self.preparer_envoi)
         elif action == 'site':                                 # sans « gh » : le formulaire s'ouvre dans le navigateur de la personne, où elle est déjà connectée ; elle colle le texte
             c = self.colis.get(o.get('colis'))
@@ -519,11 +547,19 @@ class Lanceur:
             raise ValueError('action inconnue')
 
     # ------------------------------------------------------------ donner
+    def pas_de_maj(self):
+        """Pendant une mise à jour, les outils changent. Le verrou dit aussi celle d'un lanceur refermé depuis."""
+        if self.etat['maj']['phase'] == 'cours' or maj.en_cours(self.verrou_maj):
+            raise ValueError('une mise à jour est en cours')
+
     def partir(self, o):
         """Vérifie la demande, puis ouvre la session dans son fil. Tout ce qui coûte exige l'accord donné à l'écran, redemandé à chaque fois si c'est de l'argent."""
         sujets, don = o.get('sujets') or [], o.get('don') or {}
         with self.cond:                                        # d'un seul coup : un fil relit peut-être l'agent, et la session part avec celui qu'on vérifie ici
             a, choisi, voulu = self.etat['agent'], self.choisi, self.genre_du_don()
+        if not choisi or a.get('cle') != choisi.get('cle') or o.get('agent', a.get('cle')) != a.get('cle'):      # celui de l'écran, celui qu'on juge et celui qu'on lance : un seul
+            raise ValueError('un autre agent')
+        self.pas_de_maj()
         connus = {s['id'] for s in self.etat['wiki']['sujets']}
         v, genre = don.get('valeur'), don.get('genre')
         if o.get('travail') not in ('chercher', 'resoudre') or not isinstance(sujets, list) or not set(sujets) <= connus or voulu is None or genre != voulu \
@@ -609,7 +645,13 @@ class Lanceur:
         try:
             colis, restent = envoi.preparer(DEPOT)
         except envoi.Envoi as e:
-            return self.poser('envoi', True, phase='refus', code=('zip' if self.etat['maj']['phase'] == 'zip' or not os.path.exists(os.path.join(DEPOT, '.git')) else 'reseau' if agents.places('git') else 'sans_git') if re.search('clone git|git clone|ne répond pas', str(e)) else 'inconnue', detail=edition.sans_chemin(str(e))[:400])
+            if not re.search('clone git|git clone|ne répond pas|ownership|unsafe repository', str(e)):
+                r = edition.Refus('inconnue', str(e))
+            elif self.etat['maj']['phase'] == 'zip' or not os.path.exists(os.path.join(DEPOT, '.git')):
+                r = edition.Refus('zip', str(e))
+            else:
+                r = maj.illisible(DEPOT) or edition.Refus('reseau', str(e)) if agents.places('git') else edition.Refus('sans_git', str(e))
+            return self.poser('envoi', True, phase='refus', code=r.code, detail=r.detail, **r.nombres)
         if not self.etat['preuves']:                           # même un calcul fait à côté du lanceur : personne ne pourrait savoir s'il se rejoue
             calculs = [c for c in colis if CALCUL.search(c['titre'])]
             colis = [c for c in colis if c not in calculs]
@@ -653,15 +695,19 @@ class Lanceur:
             self.cond.notify_all()
 
 
-def autre_compte(port, ici, lieux=('/proc/net/tcp', '/proc/net/tcp6')):
-    """Linux : cette liaison (port de l'appelant, port d'ici) vient-elle d'un autre compte de la machine ? Le billet est dans la ligne de commande du navigateur, que tous les comptes
-    peuvent lire. Le système ne le dit pas, ou c'est root (qui peut déjà tout, et par qui passe le navigateur de Windows quand le lanceur tourne dans WSL) : non."""
-    for f in lieux if hasattr(os, 'getuid') else ():
+def autre_compte(lui, ici, lieux=('/proc/net/tcp', '/proc/net/tcp6')):
+    """Linux : cette liaison, de « lui » à « ici » (adresse, port), vient-elle d'un autre compte de la machine ? Le billet est dans la ligne de commande du navigateur, que tous les comptes
+    peuvent lire. Le système ne le dit pas, ou c'est root (qui peut déjà tout, et par qui passe le navigateur de Windows quand le lanceur tourne dans WSL) : non. Une liaison qui n'est plus
+    ouverte (état autre que 01) est notée au compte de root, à qui qu'elle ait été : elle ne prouve rien, et personne n'attend plus la réponse."""
+    if not hasattr(os, 'getuid'):
+        return False
+    a, b = ('%08X:%04X' % (int.from_bytes(socket.inet_aton(ip), sys.byteorder), port) for ip, port in (lui, ici))
+    for f in lieux:
         try:
             with open(f, encoding='ascii') as x:
                 for m in (l.split() for l in x):
-                    if len(m) > 7 and m[1].endswith(':%04X' % port) and m[2].endswith(':%04X' % ici) and m[7].isdigit():
-                        return int(m[7]) not in (0, os.getuid())
+                    if len(m) > 7 and m[1].endswith(a) and m[2].endswith(b) and (m[3] != '01' or m[7] not in ('0', str(os.getuid()))):
+                        return True
         except (OSError, ValueError):
             pass
     return False
@@ -766,7 +812,7 @@ class Reponse(BaseHTTPRequestHandler):
             return self.refuser(404)
         if chemin == 'api/agir' and not self.jeton_juste(L):
             return self.refuser(401)
-        if chemin == 'api/entrer' and autre_compte(self.client_address[1], self.server.server_address[1]):
+        if chemin == 'api/entrer' and autre_compte(self.client_address[:2], self.server.server_address[:2]):
             return self.refuser(403)                           # avant de regarder le billet : il reste bon pour la personne
         corps = self.corps(CORPS_MAX)
         if corps is None:

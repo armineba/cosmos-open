@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Essais de wiki/outils/wiki.py. Tout se passe dans un dossier temporaire ; le vrai wiki/ n'est que lu."""
 import ast
+import builtins
 import datetime
 import functools
 import http.server
@@ -2784,6 +2785,24 @@ def test_une_page_etroite_emmene_la_page_large_qu_elle_cite(distant):
     assert 'cite %s, qui n\'est pas ici' % ident(large) in la_bas.lancer('verifier')[1]
 
 
+@pytest.mark.parametrize('mot', ['Écrire à jean.dupont' + '@' + 'exemple.fr.', 'Clé : sk-ant-' + 'api03-' + 'A' * 40, 'Voir C:' + '\\Users\\Jean\\notes.txt'], ids=['courriel', 'clé', 'chemin'])
+def test_un_brouillon_retouche_ne_part_pas_avec_une_autre_page(distant, mot):
+    """La page large est restée dans « brouillon/ » ; retouchée à la main, elle porte un courriel, une clé ou un chemin du PC. Une page étroite la cite : elle partait avec, et « envoyer » ne disait rien."""
+    large = distant.chez_moi(source_B='bat mortality')
+    trouve = 'https://openalex.org/W123456 répond à la question large.'
+    assert distant.premier(large, verdict='déjà fait', Trouvé=trouve, Ce_qui_reste_neuf='le cas des nuits sans vent')[0] == 0
+    etroite = distant.chez_moi(source_B='bat mortality', plus_étroite_que=ident(large), Question='Et les nuits sans vent ?', Déjà_connu=trouve)
+    assert distant.premier(etroite)[0] == 0
+    propre = distant.lire(large)
+    distant.ecrire(large, propre.replace('Déjà connu des météorologues.', 'Déjà connu des météorologues. ' + mot))
+    code, sortie = distant.lancer('envoyer')
+    assert code == 1 and 'pas prêt, 1 fichier en faute sur ta machine : %s' % large in sortie and 'gh issue' not in sortie and mot not in sortie, sortie
+    assert not os.path.exists(os.path.join(distant.d, 'brouillon', 'colis')) and large in distant.lancer('verifier')[1]
+    distant.ecrire(large, propre)                                                                     # corrigée, elle part
+    code, sortie = distant.lancer('envoyer')
+    assert code == 0 and 'gh issue create' in sortie, sortie
+
+
 def test_une_page_large_deja_faite_va_dans_les_deja_faits(distant):
     large = distant.chez_moi(source_B='bat mortality')
     trouve = 'https://openalex.org/W123456 répond à la question large.'
@@ -3471,6 +3490,57 @@ def test_les_pages_disent_les_refus_du_colis():
     page = lire('FORMAT.md')
     assert '%d blancs de suite' % getattr(W, 'BLANCS', 0) in page and '%d signes au plus' % W.NOM_SIGNES in page and all(W.nom_refuse(n) for n in re.findall(r'`(\w+\.md)`', re.search(r'comme une consigne : (.*?) ;', page).group(1)))
     assert 'Un compte, une voix par sujet' in page and all('une voix par sujet' in lire(*x) or 'une seule voix par sujet' in lire(*x) for x in (('ESSAIM.md',), ('consignes', 'verificateur.md')))
+
+
+# ------------------------------------------------------ la page d'un inconnu ne fait ouvrir aucun chemin hors du dépôt, ni sur une autre machine (relecture B, 24/12/2026)
+
+DEHORS = ['../../../../secret', '%s/../../../../secret', '%s/.. /.. /.. /secret', '%s/C:/secret', '%s/C:secret', '\\\\serveur.invalid\\partage', '%s/\\\\serveur.invalid\\partage', '%s\\..\\..\\..\\secret']
+
+
+@pytest.fixture
+def regardes(monkeypatch):
+    """Les chemins du dehors que l'outil regarde. Ils ne sont jamais ouverts : sous Windows, une seule question à « \\\\serveur\\partage » part sur le réseau, avec de quoi reconnaître la personne."""
+    vus = []
+
+    def garder(ou, nom):
+        vrai = getattr(ou, nom)
+
+        def fait(x, *a, **k):
+            if re.search(r'secret|serveur\.invalid', os.path.normpath(os.fsdecode(x)) if isinstance(x, (str, bytes, os.PathLike)) else ''):
+                vus.append(x)
+                raise FileNotFoundError(x)
+            return vrai(x, *a, **k)
+        monkeypatch.setattr(ou, nom, fait)
+    for ou, nom in ((os.path, 'isfile'), (os.path, 'isdir'), (os.path, 'exists'), (os.path, 'getsize'), (os, 'listdir'), (os, 'stat'), (builtins, 'open')):
+        garder(ou, nom)
+    return vus
+
+
+@pytest.mark.parametrize('champ', DEHORS)
+def test_charger_une_page_n_ouvre_rien_dehors(bac, regardes, champ):
+    joint = champ % ('code-' + '0' * 32) if '%s' in champ else 'code-' + champ
+    f = bac.ancien('tent', TENT, bac.creer('nouvelle', PROB), code=joint)
+    w = W.Wiki(bac.d)
+    t, = w.pages['tent']
+    assert t['code'] == joint and not W.rejouable(w, t) and list(W.a_emballer(w, t)) == [f.rsplit('/', 1)[1]] and not regardes
+    code, sortie = bac.lancer('verifier', '--strict')
+    assert code == 1 and 'un dossier joint s\'écrit' in sortie and not regardes, sortie
+
+
+@pytest.mark.parametrize('champ', DEHORS)
+@pytest.mark.parametrize('commande, champs, cle, nom', [('tentative', TENT, 'problématique', 'prob'), ('controle', CONTROLE, 'problématique', 'prob'), ('rejeu', dict(REJEU, **{'fichier rejoué': 'tent-' + '0' * 32}), 'problématique', 'prob'),
+                                                        ('relecture', {'titre': 'x', 'agent': 'essai-r', 'date': '2026-12-24', 'Gardés': 'aucun', 'Rejetés': 'aucun'}, 'lot', 'lot')], ids=['tentative', 'controle', 'rejeu', 'relecture'])
+def test_deposer_une_fiche_n_ouvre_rien_dehors(bac, regardes, commande, champs, cle, nom, champ):
+    code, sortie = bac.deposer(commande, dict(champs, **{cle: champ % ('%s-%s' % (nom, '0' * 32)) if '%s' in champ else champ}))
+    assert code == 1 and 'rien n\'a été écrit' in sortie and not regardes, sortie
+
+
+def test_un_chemin_qui_sort_du_depot_est_refuse():
+    for x in ('../../secret', '../../../secret', 'suivi/../../secret', '../autre/x', 'C:/secret', 'suivi/C:secret', '//serveur.invalid/../../x', 'suivi/\\\\serveur.invalid\\partage', '../atelier/../../secret', '../atelier/.. /x', 'a\0b'):
+        with pytest.raises(RuntimeError, match='chemin refusé'):
+            W.vrai_chemin('wiki', x)
+    for x in (W.JOURNAL, W.CONFIANCE, W.LOTS, W.LOCAL, W.LISTE + '/README.md', '../atelier/suivi/x.y.md'):
+        assert W.vrai_chemin('wiki', x) == os.path.normpath('wiki/' + x)
 
 
 # ------------------------------------------------------ d'après la seconde revue : ce qu'un fichier joint a le droit d'être, ce qu'une page a le droit de cacher

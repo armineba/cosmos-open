@@ -3,7 +3,7 @@
 Ce qu'il faut savoir pour écrire un lecteur dans un autre langage. Le lecteur de référence est `portable.py`.
 
 **Figé le 23/12/2026.** Tout changement qui empêcherait un lecteur de la version 2 de lire une édition changera le numéro de la première ligne de la racine.
-Aucune édition n'a encore été construite avec les vraies données.
+La première édition construite avec les vraies données est `cosmos-2026-12`.
 
 **Règles communes.** Tous les entiers sont sans signe et petit-boutistes. Une **empreinte** = les 16 premiers octets de SHA-256. Un octet
 rendu vient toujours d'un morceau entier dont l'empreinte a été comparée ; sinon : panne, pas de réponse.
@@ -29,7 +29,7 @@ page EMPREINTE                       32 signes hexadécimaux ; numérotées à p
 - un entier écrit autrement qu'en chiffres : seulement `0`, ou sans zéro devant, 18 chiffres au plus (donc ni `+1`, ni `1_0`, ni `007`) ;
 - un nom mal formé : édition, `a-z`, `0-9` et `-`, pas de `-` en tête, 40 signes au plus ; fichier, `a-z`, `0-9` et `_`, 40 au plus, puis `.bin` ; table, les mêmes
   signes, 40 au plus ; valeur, des majuscules en plus ; lot, `a-z` et `_`, 20 au plus. Une empreinte s'écrit en minuscules ;
-- deux lignes `nom`, ou un même nom deux fois : lot, valeur, fichier, table, champ d'une même table ;
+- deux lignes `nom`, ou un même nom deux fois : lot, valeur, fichier, table, champ d'une même table ; plus de 100 lots ;
 - pas de ligne `nom`, pas de lot `socle`, un numéro de fichier qui ne suit pas le précédent, une ligne `fichier` ou `table` avant le premier `lot` ;
 - une BASE autre que 0 ou 1 ; un type ou une façon de ranger inconnus ; `ecarts` ou `liste` sur un `texte` ;
 - `PAR_BLOC` à 0 ; un `BLOCS` qui ne tombe pas juste ; des pages au-delà de la dernière ;
@@ -41,7 +41,7 @@ première page ; `DÉBUT` : octet où cette page commence dans la table des bloc
 rangé dans le type sans signe de même taille, octet pour octet ; ce que veut dire chaque colonne est en tête de `portable.py`.
 
 Cinq lots, dans cet ordre : `socle` (les liens réels, § 4), `sens`, `mots`, `citations`, `seize_voisins`. L'édition est entière
-quand ils y sont tous (une racine qui en annonce plus de 100 est refusée) ; un lecteur qui ne sait répondre que du socle ne lit que lui. Ce qui dépend d'un lot absent se dit (« pas encore dans cette
+quand ils y sont tous ; un lecteur qui ne sait répondre que du socle ne lit que lui. Ce qui dépend d'un lot absent se dit (« pas encore dans cette
 édition »), jamais par un zéro. Ajouter un lot n'ajoute que des lignes au bout : l'édition d'avant est le début de la nouvelle, coupée juste avant la ligne `lot`.
 
 Une racine bien écrite peut encore décrire une édition fausse : ce que chaque table doit contenir est au § 9.
@@ -62,7 +62,14 @@ Une page ne désigne qu'un fichier de sa table (`<table>_NN.bin`), et ses blocs 
 octets par la table des blocs (la porte, § 5) ne rend une plage que si des blocs qui se touchent la couvrent en entier.
 
 De loin, `portable.py` demande des plages d'octets (`Range`), en https seulement. Il s'annonce toujours sous le même nom, `edition-portable/1`, et n'envoie rien d'autre que le nom du
-fichier et la plage. Un refus arrête la demande ; un 429 est attendu une fois, 60 secondes au plus ; une liaison coupée est reprise trois fois au plus.
+fichier et la plage. Un 429 ou un 503 est attendu une fois, 60 secondes au plus ; un morceau dont la liaison se coupe est demandé trois fois en tout ; une demande, renvois compris, qui ne finit pas en 90 secondes, plus
+une par 8 000 octets voulus, est abandonnée, et celles parties avec elle aussi. Un refus arrête la demande et se retient d'un programme à l'autre, dans `refus.json`, à côté du dossier de l'édition : `{adresse: {"jusqua": secondes depuis
+1970, "texte": …, "fois": refus de suite}}`. Rien n'est redemandé à cette adresse avant cette heure : le temps que le dépôt demande (`Retry-After`), un jour au plus. S'il ne le dit pas : une heure pour un 429 ou un 503, un jour
+pour un 401 ou un 403 (où seules des secondes, 1 à 7 chiffres, sont lues). Un 429, un 503, ou un 401 ou 403 qui dit combien, s'il revient une fois ce temps passé et sans
+lecture réussie entre les deux : une heure au moins la deuxième fois, un jour la troisième. L'erreur porte la même heure, à part de sa phrase : `{"erreur": …, "jusqua": …}`.
+**Un dépôt n'est jamais cru** : un renvoi ne mène ni en `http`, ni vers cette machine ou son réseau local (derrière un relais, c'est le relais qui cherche où mène un nom : seul le nom est jugé ici) ;
+son propre nom, une fois relié à une adresse d'internet, n'est plus suivi ailleurs ; ce qu'il écrit n'est pas recopié à l'écran sans être nettoyé ; un bloc n'entre dans le
+cache qu'une fois comparé à son empreinte.
 
 ## 3. Un bloc, dans `<table>_NN.bin`
 
@@ -171,7 +178,7 @@ machine à l'autre. Un juge qui repartirait du texte n'aurait pas toujours la m�
 de 32 bits petit-boutistes, en base64. Trois sortes : `adaptee` (deux fois 48 nombres : pour les publications, puis pour les autres couches),
 `grand` (48), `place` (8 : où le texte tombe sur la carte : distance au centre, direction x, y, z, constellation, trois thèmes). Un texte coûte donc 512
 signes dans la preuve, 256 de plus s'il faut `grand`, 44 de plus s'il faut `place`. Sans l'option `--preuve FICHIER`, la réponse ne donne que leur
-nombre et leur empreinte, pour rester courte. **Un juge contrôle la recherche, pas que ces nombres soient ceux du texte** : `rejouer` le redit dans
+nombre et leur empreinte, pour rester courte ; elle ne se rejoue alors que si ce nombre est 0. **Un juge contrôle la recherche, pas que ces nombres soient ceux du texte** : `rejouer` le redit dans
 `pas_controle`.
 
 **Tout le reste se recalcule pareil partout** : les ressemblances se font avec des sommes en 64 bits arrondies à 32, les égalités se départagent par le plus
@@ -329,7 +336,7 @@ Une édition juste ne manque jamais à ces règles. `portable.py` s'arrête auss
 **Ce que ces contrôles ne font pas.** Au fil des demandes, ils sont partiels par construction : on ne contrôle que ce qu'on lit. Deux lecteurs peuvent lire des blocs
 différents ; sur une édition qui ment, l'un peut donc refuser là où l'autre répond sans avoir lu le bloc. Sur une édition saine, ils répondent pareil, toujours.
 Et une colonne qui ment sans enfreindre une règle (une année fausse, un voisin remplacé par un autre qui existe, un lien retiré) n'est vue par aucun de ces contrôles, `verifier` compris.
-**Seule l'empreinte de l'édition en protège : la comparer à celle que donne une source de confiance** (`installer ADRESSE --empreinte E`).
+**Seule l'empreinte de l'édition en protège : la comparer à celle que donne une source de confiance** (`installer ADRESSE --empreinte E` ; s'en passer demande `--sans-empreinte`).
 
 Essai du 23/12/2026, sur deux petites éditions fabriquées : une colonne d'entiers faussée à la fois (tout à zéro, tout au plus grand, un sur trois au plus grand, plus 5 000), toutes les
 empreintes refaites. Une « réponse changée » n'est pas celle de l'édition saine, et rien ne le dit :

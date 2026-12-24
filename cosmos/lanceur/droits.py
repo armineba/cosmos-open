@@ -126,7 +126,7 @@ def deballer(commande, wiki):
     if m and re.search(r'(?:^|[\\/])(?:pwsh|powershell|bash|zsh|sh|cmd)(?:\.exe)?$', m[0], re.I):
         nom = re.split(r'[\\/]', m[0])[-1].lower().removesuffix('.exe')
         depot = os.path.dirname(wiki)                          # /proc/self/cwd : le dossier de celui qui le lit, donc le nôtre si c'est nous qui regardons ; un lien, lui, se suit
-        if re.search(r'[\\/]', m[0]) and not (re.match(r'/(?!/|(?:\./+)*(?:proc|dev)/)|[A-Za-z]:[\\/]', m[0]) and '..' not in m[0] and not _dans(m[0], depot) and not _dans(os.path.realpath(m[0]), os.path.realpath(depot))):
+        if re.search(r'[\\/]', m[0]) and not (re.match(r'/(?!/|(?:\./+)*(?:proc|dev)/)|[A-Za-z]:[\\/]', m[0]) and '..' not in m[0] and not _dans(m[0], depot) and not _loge(m[0], depot)):
             return None, False
         if nom in ('pwsh', 'powershell') and len(m) > 2 and m[-2].lower() == '-command' and all(x.lower() in ('-noprofile', '-nologo', '-noninteractive') for x in m[1:-2]):
             return m[-1], True
@@ -138,6 +138,20 @@ def deballer(commande, wiki):
 def _dans(chemin, dossier):
     a, b = (os.path.normcase(os.path.abspath(x)) for x in (chemin, dossier))
     return a == b or a.startswith(b.rstrip(os.sep) + os.sep)
+
+
+def _loge(chemin, dossier):
+    """Ce programme est-il dans ce dossier, d'après le disque et non d'après son nom ? Un même dossier en a parfois plusieurs : majuscules et minuscules (macOS, /mnt/c), « /System/Volumes/Data »
+    devant, « /mnt/wslg/distro » devant."""
+    p, haut = None, os.path.realpath(chemin)
+    while haut != p:
+        p, haut = haut, os.path.dirname(haut)
+        try:
+            if os.path.samefile(p, dossier):
+                return True
+        except OSError:
+            pass                                               # pas encore là, ou fermé : ses parents répondent
+    return False
 
 
 def fichier(nom, dossiers, wiki):

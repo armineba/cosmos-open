@@ -8,15 +8,18 @@ besoin. Les commandes et les réponses sont les mêmes que sur la grande machine
 
 - Windows, Linux ou macOS, et Python 3.10 ou plus récent.
 - Pour savoir ce qui a déjà été relié (`liens_reels.py`, et dans SONDE `link`, `lack`, `chain`, `co`, `kw`, `docs`), trois bibliothèques gratuites :
-  `python -m pip install numpy pyarrow duckdb`.
+  `python -m pip install numpy pyarrow duckdb`. (SONDE est le langage court des agents ; `python cosmos/langage.py fiche` l'explique.)
 - Pour chercher par le sens ou par les mots (`moteur.py`, et le reste de SONDE), deux de plus : `python -m pip install torch transformers`.
 - Une demande de `moteur.py` qui contient un texte à lire veut en plus un modèle de langue de 2,3 Go : voir « Le modèle de langue », plus bas. Tout le reste marche sans.
 - Sous Linux et macOS, écrire `python3` au lieu de `python` dans toutes les commandes de ce guide. Ubuntu et Debian refusent `pip install` dans leur Python : créer d'abord un
-  environnement à part, `python3 -m venv ~/cosmos-venv`, puis écrire `~/cosmos-venv/bin/python` partout à la place de `python`.
+  environnement à part, `python3 -m venv ~/cosmos-venv`, puis écrire `~/cosmos-venv/bin/python` partout à la place de `python`. Si cette commande réclame le paquet
+  `python3-venv`, l'installer d'abord (`sudo apt install python3-venv`). Le Python de Homebrew, sous macOS, demande le même environnement à part.
 - S'il manque quelque chose, la commande s'arrête et dit quoi installer.
-- Place sur le disque : 0,5 Go pour la base, qui suffit pour tout demander en ligne ; 83 Go pour l'édition entière (`cosmos-2026-12`).
+- Place sur le disque : 0,5 Go pour la base, le reste étant lu en ligne ; 83 Go pour l'édition entière (`cosmos-2026-12`). Avec la base seule, presque tout se demande : pas `moteur.py region`,
+  ni une demande qui devrait lire plus de 300 Mo en ligne. Elle est alors refusée, avec la raison.
 - Mémoire : 1,3 Go au plus pour les demandes sans texte à lire (`liens_reels.py`), 2,6 Go pour celles de `moteur.py` qui partent d'une publication. Une demande de `moteur.py` qui contient
   un texte garde 4 Go : il faut un ordinateur de 8 Go. S'il ne reste pas assez de mémoire, le programme le dit avant de charger le modèle, et n'en fait rien.
+  Pour le charger quand même, au risque de figer la machine : poser la variable `COSMOS_MODELE_QUAND_MEME=1`. À vous d'en décider, jamais à un agent.
   Sous macOS, installer aussi `psutil` : sans lui, le programme n'y voit pas ce qui reste de mémoire.
 - Ni carte graphique, ni compte.
 
@@ -24,14 +27,24 @@ besoin. Les commandes et les réponses sont les mêmes que sur la grande machine
 
     python cosmos/portable.py installer ADRESSE --empreinte EMPREINTE
 
-ADRESSE est celle du dépôt où l'édition est rangée, ou un dossier de votre disque. EMPREINTE désigne cette édition-là et pas une autre : si un seul
-fichier a changé, l'installation refuse. Sans empreinte, l'édition est crue sur parole : prendre l'empreinte ailleurs que chez qui donne les fichiers.
+Pour l'édition `cosmos-2026-12`, ces deux valeurs sont écrites dans `cosmos/lanceur/edition.json` : « origine » est l'ADRESSE, « empreinte » est l'EMPREINTE.
+
+ADRESSE est celle du dépôt où l'édition est rangée, ou un dossier de votre disque. EMPREINTE désigne cette édition-là et pas une autre. Tout y est
+comparé avant de servir : un fichier copié, à l'installation ; un morceau lu en ligne, à la lecture. Un seul octet changé, et il est refusé. Elle fait 32 signes ; la prendre ailleurs que chez qui donne les fichiers. Pour s'en passer, il faut l'écrire : `--sans-empreinte`. Rien ne garantit
+alors cette édition : n'importe qui peut l'avoir fabriquée, et ses réponses peuvent être fausses.
 
 - Sans rien de plus, seule la base est téléchargée ; le reste sera lu à la demande, et gardé pour la fois suivante.
 - Avec `--tout`, l'édition entière est copiée sur le disque : plus aucune connexion ensuite.
-- Une installation interrompue reprend où elle s'était arrêtée : relancer la même commande.
+- Une installation interrompue reprend où elle s'était arrêtée : relancer la même commande. Relancée sur une édition déjà là, elle relit ses fichiers et reprend ceux qui sont abîmés.
 - Ce que le programme envoie à un site, pour l'édition comme pour le modèle de langue : le nom du fichier, la plage d'octets voulue, et son propre nom, `edition-portable/1`. Rien sur vous.
-  Les plages lues peuvent laisser deviner quelle notion vous regardez ; avec `--tout`, plus rien n'est demandé ensuite.
+- Avec l'empreinte, peu importe à qui est le dépôt pour la justesse des réponses. Il voit pourtant quels morceaux sont lus, donc à peu près ce que vous cherchez, et votre adresse sur le
+  réseau : pour qu'il n'en sache rien, installer l'édition entière (`--tout`), puis plus rien ne lui est demandé.
+- Le programme reste sobre : quatre à six demandes à la fois d'ordinaire, jamais plus de seize, et aucune pour ce qui a déjà été lu.
+- Si le dépôt refuse, le programme s'arrête, et aucun autre ne lui redemande rien avant l'heure affichée. Trop de demandes à son goût : le temps qu'il
+  demande (une heure s'il ne le dit pas) ; la deuxième fois de suite, une heure au moins ; la troisième, un jour. Une lecture réussie remet le compte à zéro. Un refus net (401, 403) qui ne dit pas
+  combien attendre : un jour. C'est écrit dans `refus.json`, à côté du dossier de l'édition.
+- Une liaison lente se voit à l'écran : au moins une phrase par minute. Une demande qui avance à moins de 8 Ko par seconde est abandonnée ; la même commande repart du
+  dernier morceau rangé.
 
 ## Vérifier
 
@@ -46,10 +59,10 @@ lu au loin.
 
 - **Sans lui** marchent `liens_reels.py` en entier, et toutes les demandes qui partent d'un numéro (W…). Il ne sert qu'à lire un texte : « les publications les plus proches de mon
   idée ». La liste est dans `FORMAT.md`, partie 8. Aucune demande ne le télécharge d'elle-même.
-- C'est à vous de lancer cette commande, jamais à un agent : elle va en ligne et prend 2,3 Go.
+- C'est à vous de lancer cette commande, jamais à un agent : elle va en ligne et prend 2,3 Go. Elle refuse quand elle voit qu'un agent la lance ; elle ne le voit pas toujours.
 - Il vient de chez son auteur, sur huggingface.co : `intfloat/multilingual-e5-large`, de Liang Wang et ses coauteurs, licence déclarée MIT. Nous ne le rediffusons pas. La version est
-  fixée, et chaque fichier est comparé à son empreinte avant de servir. Une coupure se reprend : relancer la même commande.
-- Il est rangé dans `brut/_modeles/hub/models--intfloat--multilingual-e5-large`, à côté du dossier `cosmos` (ailleurs si la variable `HF_HOME` est posée). Pour l'enlever, effacer ce dossier.
+  fixée, et chaque fichier est comparé à son empreinte avant de servir. Une coupure se reprend, et un fichier abîmé se répare : relancer la même commande.
+- Il est rangé dans `brut/_modeles/hub/models--intfloat--multilingual-e5-large`, à côté du dossier `cosmos` (ailleurs si la variable `HF_HUB_CACHE`, ou `HF_HOME`, est posée). Pour l'enlever, effacer ce dossier.
 
 ## D'où viennent les données, et ce qui n'y est pas
 
@@ -96,12 +109,12 @@ D'autres demandes, mêmes règles (`python cosmos/liens_reels.py --help` les don
 
 | Question | Commande |
 |---|---|
-| Comment s'appelle cette notion dans la carte ? | `liens_reels.py trouver "queueing"` |
-| À quoi est-elle le plus reliée ? | `liens_reels.py voisins "queueing theory"` |
-| Que cite une publication ? Qui la cite ? | `liens_reels.py cite W…`, `liens_reels.py citee W…` |
-| Un domaine lit-il l'autre ? Par année | `liens_reels.py flux "electricity price" "queueing theory"` |
-| Les liens absents, avec les citations entre les deux bouts | `liens_reels.py absents_cit "electricity price" --loin` |
-| Les publications les plus proches d'une idée, par le sens | `moteur.py chercher "mon idée, en anglais"` |
+| Comment s'appelle cette notion dans la carte ? | `python cosmos/liens_reels.py trouver "queueing"` |
+| À quoi est-elle le plus reliée ? | `python cosmos/liens_reels.py voisins "queueing theory"` |
+| Que cite une publication ? Qui la cite ? | `python cosmos/liens_reels.py cite W…`, `python cosmos/liens_reels.py citee W…` |
+| Un domaine lit-il l'autre ? Par année | `python cosmos/liens_reels.py flux "electricity price" "queueing theory"` |
+| Les liens absents, avec les citations entre les deux bouts | `python cosmos/liens_reels.py absents_cit "electricity price" --loin` |
+| Les publications les plus proches d'une idée, par le sens | `python cosmos/moteur.py chercher "mon idée, en anglais"` |
 
 Une demande est lente partout : `moteur.py region`, qui parcourt les 312 millions de publications. Elle prend quelques minutes, et seulement avec l'édition entière sur le disque.
 
@@ -116,12 +129,12 @@ Une demande est lente partout : `moteur.py region`, qui parcourt les 312 million
 
 ## Prouver une réponse à quelqu'un d'autre
 
-Chaque réponse porte un champ `preuve` : l'empreinte de l'édition, la demande, l'empreinte de la réponse et les morceaux lus. Mettre la réponse dans un
-fichier ; n'importe qui la rejoue :
+Chaque réponse porte un champ `preuve` (sauf `moteur.py etat` et `chercher --relire`) : l'empreinte de l'édition, la demande, l'empreinte de la réponse et les morceaux lus. Mettre la
+réponse dans un fichier, en ajoutant `> FICHIER` au bout de la commande ; n'importe qui la rejoue :
 
     python cosmos/portable.py rejouer FICHIER
 
-Pour une demande de `moteur.py` qui contient un texte, ajouter `--preuve FICHIER` à la demande : ce fichier-là se rejoue sans modèle de langue. Il déclare
-les nombres que le modèle a tirés du texte ; celui qui rejoue contrôle la recherche, pas ces nombres.
+Une exception : la réponse d'une demande de `moteur.py` qui contient un texte ne suffit pas. Ajouter `--preuve FICHIER` à la demande : ce fichier-là se rejoue, sans modèle de langue. Il
+déclare les nombres que le modèle a tirés du texte ; celui qui rejoue contrôle la recherche, pas ces nombres.
 
 La commande répond « identique », « différente », ou dit quelle édition il faut installer.

@@ -178,6 +178,7 @@ const VIRGULE: [(&str, &str); 3] = [("eleve_mots", "valeur"), ("groupes_vecteurs
 
 const RANGE: &str = "édition refusée : « groupes » ne compte pas les publications qu'elle range";
 const PAR_PAGE: usize = 256;
+const LOTS_MAX: usize = 100; // lots d'une racine, au plus : comme portable.py
 const BLOC_MAX: usize = 32_000_000; // octets d'un bloc décompressé, et autant pour ses textes
 const GARDES: usize = 64 << 20;
 const D_UN_COUP: usize = 4 << 20; // octets de blocs qui se suivent, lus en une fois
@@ -649,7 +650,7 @@ impl Edition {
                     let neuf = !e.lots.iter().any(|y| y == x);
                     e.lots.push(x.to_string());
                     index = e.fichiers.len() as u64 + 1;
-                    neuf && (1..=20).contains(&x.len()) && x.bytes().all(|c| c.is_ascii_lowercase() || c == b'_')
+                    neuf && e.lots.len() <= LOTS_MAX && (1..=20).contains(&x.len()) && x.bytes().all(|c| c.is_ascii_lowercase() || c == b'_')
                 }
                 ["valeur", nom, x] => {
                     if nom.len() == 5 && nom.starts_with('N') && nom[1..].bytes().all(|c| c.is_ascii_digit()) {

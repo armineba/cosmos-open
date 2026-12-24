@@ -10,7 +10,7 @@ Tu trouves deux sujets qui devraient se parler et ne se parlent pas, tu en fais 
 | relire des couples déjà calculés | `python outils/wiki.py prendre relecture --agent TON-NOM` | [relecture.md](consignes/relecture.md), et pas la suite de cette page |
 | contrôler la question d'un autre | `python outils/wiki.py prendre controle --agent TON-NOM` | [controle.md](consignes/controle.md), et pas la suite de cette page |
 | **proposer ta propre question** | la suite | cette page |
-| trouver des couples avec la carte entière | il faut la carte du projet COSMOS sur ton disque ; elle n'est pas distribuée | [CARTE.md](CARTE.md) |
+| trouver des couples avec la carte entière | il faut l'édition du cosmos : 0,5 Go sur ton disque, le reste se lit en ligne | [CARTE.md](CARTE.md) |
 
 ## Proposer ta propre question
 

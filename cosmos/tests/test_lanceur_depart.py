@@ -253,6 +253,15 @@ def test_cmd_ne_se_ferme_pas_sans_un_mot(tmp_path, reste, dit, pas):
 
 
 @windows
+def test_windows_ne_permet_pas_et_ca_se_voit(dossier, tmp_path, monkeypatch):
+    """PowerShell refuse de lire notre fichier : c'est Cosmos.cmd qui le dit. Une variable nommée ERRORLEVEL cachait ce refus, et la fenêtre se fermait sans un mot."""
+    monkeypatch.setenv('ERRORLEVEL', '0')
+    (dossier / 'cosmos' / 'lanceur' / 'demarrer.ps1').write_text('exit 1\r\n')
+    code, vu = ouvrir(dossier, 'rien')
+    assert code == 1 and b"n'a pas permis" in vu
+
+
+@windows
 def test_une_panne_deja_dite_ne_l_est_pas_deux_fois(dossier, tmp_path):
     (tmp_path / 'faux.zip').write_bytes(b'x')
     code, vu = ouvrir(dossier, tmp_path / 'faux.zip')
@@ -260,9 +269,13 @@ def test_une_panne_deja_dite_ne_l_est_pas_deux_fois(dossier, tmp_path):
 
 
 @windows
-def test_un_programme_manque_et_ca_se_voit(tmp_path):
-    """Un antivirus a pris portable.py : sans console, rien ne s'affichait."""
+@pytest.mark.parametrize('casse, dit', [('', 'Il manque un fichier du cosmos : portable'), ('<<<<<<< ici\n', 'Un fichier du cosmos est abîmé : maj.py')], ids=['manque', 'abime'])
+def test_un_programme_manque_et_ca_se_voit(tmp_path, casse, dit):
+    """Un antivirus a pris portable.py, ou des marques de conflit sont restées dans un fichier : sans console, rien ne s'affichait."""
     shutil.copytree(LANCEUR, tmp_path / 'c' / 'cosmos' / 'lanceur', ignore=shutil.ignore_patterns('__pycache__'))
+    if casse:
+        shutil.copy(os.path.join(RACINE, 'cosmos', 'portable.py'), tmp_path / 'c' / 'cosmos')
+        (tmp_path / 'c' / 'cosmos' / 'lanceur' / 'maj.py').write_text(casse, encoding='utf-8')
     f = str(tmp_path / 'c' / 'cosmos' / 'lanceur' / 'lanceur.py')
     code = '''import ctypes, runpy, sys
 class U:
@@ -274,4 +287,4 @@ sys.argv = ["lanceur.py"]
 sys.stderr = sys.stdout = None
 runpy.run_path(%r, run_name="__main__")''' % (str(tmp_path / 'boite'), f)
     assert subprocess.run([sys.executable, '-B', '-c', code], capture_output=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW).returncode == 1
-    assert (tmp_path / 'boite').read_text(encoding='utf-8') == 'Cosmos|Il manque un fichier du cosmos : portable. Reprends le dossier entier.'
+    assert (tmp_path / 'boite').read_text(encoding='utf-8') == 'Cosmos|%s. Reprends le dossier entier.' % dit

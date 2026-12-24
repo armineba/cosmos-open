@@ -1534,6 +1534,8 @@ class Briques:
     def liens_reels(self):
         """Le module liens_reels sur le graphe complet s'il est fini, sinon sur l'édition portable installée (portable.py ;
         COSMOS_PORTABLE l'impose), sinon sur l'essai ; (module, Graphe)."""
+        if self._lr_raison == portable.RIEN_ICI:                 # une édition a pu être installée depuis : regardé à chaque demande
+            self._lr_raison = None
         if self._lr is None and self._lr_raison is None:
             base, imposee = os.path.join(RACINE, 'brut', '_cosmos'), os.environ.get('COSMOS_PORTABLE')
 
@@ -1558,8 +1560,10 @@ class Briques:
                     self._lr, self._lr_dossier = liens_reels, self._G.dossier
                 except SystemExit as e:                          # édition abîmée ou incomplète : dit, et réessayé à la demande suivante
                     raise BriqueAbsente('liens_reels : %s' % message(e))
-                except ModuleNotFoundError:                      # une bibliothèque manque : la réponse dira laquelle
-                    raise
+                except ModuleNotFoundError as e:                 # une bibliothèque manque : la réponse dit laquelle, et le reste de la demande se fait sans les liens
+                    if not portable.phrase_manque(e):
+                        raise
+                    raise BriqueAbsente('liens_reels : %s' % portable.phrase_manque(e))
                 except Exception as e:                           # module en cours d'écriture par un autre agent
                     self._lr_raison = 'liens_reels : %s' % type(e).__name__
         if self._lr is None:
@@ -2309,6 +2313,9 @@ class BriquesEnFile:
     def __setattr__(self, nom, valeur):
         setattr(object.__getattribute__(self, '_b'), nom, valeur)
 
+    def __delattr__(self, nom):
+        delattr(object.__getattribute__(self, '_b'), nom)
+
 
 def textes_instructions(texte, instrs):
     """Texte de chaque instruction (None pour les instructions cachées « _f… ») : de son début au début de la suivante."""
@@ -2335,6 +2342,21 @@ def ligne_non_faits(textes):
         n += len(x) + 3
     reste = len(textes) - len(l)
     return '! not run (%d): %s%s' % (len(textes), ' | '.join(l), (' | +%d more' % reste) if reste else '')
+
+
+def compteur_de_jetons():
+    """Celui de tiktoken, si cette bibliothèque et son vocabulaire sont déjà sur la machine ; sinon None : quatre signes comptent pour un jeton. Le vocabulaire absent, elle irait le
+    chercher en ligne : SONDE n'y va jamais d'elle-même."""
+    try:
+        import tiktoken
+        import tiktoken.load as chargeur
+        en_ligne, chargeur.read_file = chargeur.read_file, None      # la seule porte par où elle sort ; fermée, elle échoue, et l'on s'en passe
+        try:
+            return tiktoken.get_encoding('o200k_base')
+        finally:
+            chargeur.read_file = en_ligne
+    except Exception:
+        return None
 
 
 class Executeur:
@@ -2371,12 +2393,7 @@ class Executeur:
         self.machine_nom = platform.node() or 'machine'
         self.n_demandes = 0
         self.demarrage_s = round(time.time() - t, 1)
-        self.tiktoken = None
-        try:
-            import tiktoken
-            self.tiktoken = tiktoken.get_encoding('o200k_base')
-        except Exception:
-            pass
+        self.tiktoken = compteur_de_jetons()
 
     @property
     def plan(self):
@@ -3769,7 +3786,7 @@ class Executeur:
         k = args[1] if len(args) > 1 and isinstance(args[1], int) else 20
         if op == 'kw':
             if args[0][0] == 'set':
-                return self.themes_de(self.ensemble(args[0][1], ctx), k)
+                return self.themes_de(self.ensemble(args[0][1], ctx), k, ctx)
             if args[0][0] in ('id', 'rang') and args[0][1][0] in 'WSM' or args[0][0] == 'rang' and \
                     self.ensemble(re.match(r'[a-z_]+', args[0][1]).group(0), ctx).genre == 'p':
                 w = args[0][1] if args[0][0] == 'id' else self.b.ids(np.array([self.cle_point(args[0], ctx)], np.int64))[0]
@@ -3827,15 +3844,17 @@ class Executeur:
             return e
         raise ValueError(op)
 
-    def themes_de(self, ens, k):
+    def themes_de(self, ens, k, ctx=None):
         if ens.genre != 'p':
             raise ValueError('kw set: needs a set of papers')
         th = self.b.attributs(ens.cles, ['theme'])['theme']
         cpt = collections.Counter(int(x) for x in th if x)
         try:
             tc = self.b.themes_cles()
-        except BriqueAbsente:
+        except BriqueAbsente as e:                               # les thèmes et leurs comptes sont justes ; seules leurs clés manquent, et la réponse dit pourquoi
             tc = {}
+            if ctx is not None:
+                ctx.lignes.append('! no topic keys: %s' % e)
         lignes = []
         for t, n in cpt.most_common(k):
             nom = self.b.themes[t]
@@ -5261,7 +5280,7 @@ def demander_service(texte, port, cle=None):
     req = urllib.request.Request('http://127.0.0.1:%d/' % port, data=json.dumps(corps).encode('utf-8'),
                                  headers={'Content-Type': 'application/json'})
     try:
-        with urllib.request.urlopen(req, timeout=900) as r:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=900) as r:      # cette machine : jamais par le mandataire réglé sur elle
             return r.read().decode('utf-8')
     except urllib.error.HTTPError as e:
         return e.read().decode('utf-8')

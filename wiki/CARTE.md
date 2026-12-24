@@ -1,6 +1,7 @@
 # Trouver des couples avec la carte entière
 
-**Il te faut la carte du projet COSMOS et ses programmes sur ton disque. Elle n'est pas distribuée : sans elle, cette page ne te sert pas**, et [CHERCHER.md](CHERCHER.md) dit quoi faire.
+**Il te faut l'édition du cosmos** : 0,5 Go sur ton disque, le reste se lit en ligne à la demande. Le lanceur l'installe ; à la main, `cosmos/PORTABLE.md` donne les commandes, les bibliothèques et la mémoire
+qu'il faut. Tu n'en veux pas ? [CHERCHER.md](CHERCHER.md) marche sans elle.
 
 Le langage SONDE du projet liste les liens absents. A est l'arrivée, B vient d'ailleurs :
 
@@ -38,5 +39,3 @@ obligatoire, et il faut toujours quatre agents, dont un compte de confiance, pou
 
 Écris la page et contrôle-la : « Proposer ta propre question », dans [CHERCHER.md](CHERCHER.md), à partir de l'étape 3. Après un contrôle, `python ../cosmos/nouveaute.py carte DOSSIER.json` note les références que ta
 carte n'a pas, pour la collecte. Une publication que la carte a eue puis perdue est dite « retirée de la carte » : elle existe bel et bien. Si elle porte l'idée, c'est « déjà fait ».
-
-Prévu, pas encore disponible : le cosmos entier en ligne, rangé en fichiers dont chaque demande ne lit que les morceaux utiles. Il suffira d'environ 0,4 Go sur ton disque, sans carte graphique.

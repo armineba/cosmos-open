@@ -95,14 +95,34 @@ def test_un_autre_compte_n_entre_pas_avec_le_billet(tmp_path, juste, monkeypatch
 
 
 def test_qui_appelle_se_lit_dans_le_systeme(tmp_path, monkeypatch):
+    """Une liaison finie est notée au compte de root. Un autre compte en ouvrait depuis 127.0.0.2, au même port que la sienne : lue d'abord, elle le faisait entrer."""
     monkeypatch.setattr(os, 'getuid', lambda: 1000, raising=False)
+    monkeypatch.setattr(sys, 'byteorder', 'little')
     tete = '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n'
-    ligne = lambda a, b, uid: '   0: %s %s 01 00000000:00000000 00:00000000 00000000 %5d        0 1 1 0 20 4 30 10 -1\n' % (a, b, uid)
-    v4, v6, un = tmp_path / 'tcp', tmp_path / 'tcp6', '0000000000000000FFFF00000100007F'
-    v4.write_text(tete + ligne('0100007F:1F90', '0100007F:A001', 1000) + ligne('0100007F:A001', '0100007F:1F90', 1001) + ligne('0100007F:A002', '0100007F:1F90', 1000) + ligne('0100007F:A003', '0100007F:1F90', 0))
+    ligne = lambda a, b, uid, etat='01': '   0: %s %s %s 00000000:00000000 00:00000000 00000000 %5d        0 1 1 0 20 4 30 10 -1\n' % (a, b, etat, uid)
+    v4, v6, nous, un = tmp_path / 'tcp', tmp_path / 'tcp6', '0100007F:1F90', '0000000000000000FFFF00000100007F'
+    leurre = ligne('0200007F:A006', nous, 0, '06') + ligne('0200007F:A006', nous, 0)
+    v4.write_text(tete + ligne(nous, '0100007F:A001', 1000) + ligne('0100007F:A001', nous, 1001) + ligne('0100007F:A002', nous, 1000) + ligne('0100007F:A003', nous, 0) + leurre + ligne('0100007F:A006', nous, 1001)
+                  + ligne('0200007F:A007', nous, 1001) + ligne('0100007F:A008', nous, 0, '05'))
     v6.write_text(tete + ligne(un + ':A004', un + ':1F90', 1001) + 'ligne coupee')       # Firefox passe par une adresse IPv6 pour joindre 127.0.0.1
-    dit = {p: la.autre_compte(p, 0x1F90, (str(v4), str(v6))) for p in (0xA001, 0xA002, 0xA003, 0xA004, 0xA005)}
-    assert dit == {0xA001: True, 0xA002: False, 0xA003: False, 0xA004: True, 0xA005: False} and not la.autre_compte(0xA001, 0x1F90, (str(tmp_path / 'absent'),))
+    qui = lambda p, *f: la.autre_compte(('127.0.0.1', p), ('127.0.0.1', 0x1F90), f or (str(v4), str(v6)))
+    assert [p for p in range(0xA001, 0xA009) if qui(p)] == [0xA001, 0xA004, 0xA006, 0xA008]      # 7 : quelqu'un d'autre, d'une autre adresse ; 8 : personne n'attend plus la réponse
+    assert not qui(0xA001, str(tmp_path / 'absent')) and la.autre_compte(('127.0.0.2', 0xA007), ('127.0.0.1', 0x1F90), (str(v4),))
+
+
+# ================================================================ une clé USB
+def test_un_disque_sans_droits_par_compte(tmp_path, monkeypatch):
+    """Y écrire marche, mais le système refuse d'en changer les droits : le lanceur ne s'ouvrait plus."""
+    vus = []
+
+    def refuse(f, *a, **k):
+        vus.append(f)
+        raise PermissionError(1, 'Operation not permitted')
+    d = str(tmp_path / 'd')
+    la.Lanceur(d)
+    monkeypatch.setattr(la.os, 'name', 'posix')                # le dossier existe déjà : rien d'autre ne dépend de ce nom ici
+    monkeypatch.setattr(la.os, 'chmod', refuse)
+    assert la.Lanceur(d).etat['cosmos'] == {'phase': 'cherche'} and vus == [os.path.join(d, 'lanceur')]
 
 
 # ================================================================ cosmos.sh

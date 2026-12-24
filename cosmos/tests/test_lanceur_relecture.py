@@ -210,6 +210,44 @@ def test_partir_pendant_que_l_agent_se_relit(tmp_path, monkeypatch):
     assert partis == [(pret, L.choisi)] and pret['cle'] == L.choisi['cle'] == 'claude'
 
 
+def test_deux_clics_rapproches_sur_deux_agents(tmp_path, monkeypatch):
+    """Codex, puis Claude avant que Codex ait répondu : sa réponse arrive en dernier. L'écran, l'accord et la session parlent du même agent."""
+    lent, demandes, partis = threading.Event(), [], []
+
+    def limites(agent, vide, env, garde, age):
+        demandes.append((agent['cle'], age))
+        if agent['cle'] == 'codex':
+            lent.wait(20)
+        return {'connecte': True, 'mode': 'abonnement', 'offre': 'pro', 'cle_presente': False, 'payant': False, 'silence': None, 'fenetres': [{'genre': 'semaine', 'pris': 10, 'fin': None}]}
+    monkeypatch.setattr(agents, 'trouver', lambda vide: ([{'cle': c, 'nom': c, 'chemin': c, 'version': '1'} for c in ('codex', 'claude')], []))
+    monkeypatch.setattr(agents, 'limites', limites)
+    L = ouvrir(tmp_path, jusque=None)
+    L.reglages = L.etat['reglages'] = dict(L.reglages, averti=['claude', 'codex'], agent='codex')
+    monkeypatch.setattr(L, 'donner', lambda *a: partis.append((a[-2]['cle'], a[-1]['cle'])))
+    vieux = threading.Thread(target=L.regarder_agents, args=(60,))
+    vieux.start()
+    fin = time.time() + 10
+    while not demandes and time.time() < fin:
+        time.sleep(0.01)
+    L.reglages['agent'] = 'claude'
+    L.regarder_agents()
+    lent.set()
+    vieux.join(10)
+    assert (L.etat['agent']['cle'], L.choisi['cle'], L.etat['limites']['phase']) == ('claude', 'claude', 'lu')
+    assert demandes == [('codex', 60), ('claude', 60)]         # le premier clic voulait du frais : le second, qui le remplace, aussi
+    demande = {'travail': 'chercher', 'don': {'genre': 'part', 'valeur': 5}}
+    with pytest.raises(ValueError):
+        L.partir(dict(demande, agent='codex'))                 # ce que la personne avait sous les yeux
+    L.partir(dict(demande, agent='claude'))
+    L.fil.join(10)
+    assert partis == [('claude', 'claude')]
+    L.choisi = {'cle': 'codex'}
+    with pytest.raises(ValueError):
+        L.partir(demande)
+    L.regarder_agents()
+    assert demandes[-1] == ('claude', 900)
+
+
 # ================================================================ 3. la lecture du pourcentage passe par la porte des questions
 @pytest.mark.parametrize('roles, env', [(dict(CLAUDE, methode='claude.ai'), {'ANTHROPIC_API_KEY': 'fausse'}), (dict(CLAUDE, auth='error: unknown command'), {}), (dict(CLAUDE, connecte=False), {}), (CLAUDE, {'CLAUDE_CODE_USE_VERTEX': '1'})],
                          ids=['une clé est là', 'réponse illisible', 'pas connecté', 'un autre service'])
@@ -273,8 +311,9 @@ def test_verifie_seulement_avec_une_empreinte_attendue(tmp_path, juste):
 
 
 @pytest.mark.parametrize('mots', [['--edition', 'https://127.0.0.1:9/x/'], ['--edition', 'https://127.0.0.1:9/x/', '--empreinte', ''], ['--edition', 'ici', '--empreinte', ''], ['--edition', 'ici', '--empreinte', 'a517']])
-def test_rien_ne_s_installe_de_loin_sans_empreinte(tmp_path, capsys, mots):
+def test_rien_ne_s_installe_de_loin_sans_empreinte(tmp_path, capsys, monkeypatch, mots):
     """Sans elle, n'importe qui peut avoir fabriqué cette édition, et ses réponses. Vide, c'est une variable oubliée, pas un choix (relecture « miroir menteur », 24/12/2026)."""
+    monkeypatch.setattr(la, 'Lanceur', lambda *a: pytest.fail('accepté'))      # sinon un lanceur qui l'accepte s'ouvre pour de bon, et l'essai ne finit jamais
     with pytest.raises(SystemExit) as e:
         la.principal(['--sans-fenetre', '--donnees', str(tmp_path / 'd'), *mots])
     assert e.value.code == 2 and 'empreinte' in capsys.readouterr().err and not (tmp_path / 'd').exists()

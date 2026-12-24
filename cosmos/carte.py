@@ -45,7 +45,7 @@ import time
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from outils import (CACHE, LONGUEUR_MOISSON, RACINE, REGLAGES, Modele, base, cellules, empreintes_moissons, lire_sujets,  # noqa: E402
+from outils import (CACHE, LONGUEUR_MOISSON, RACINE, REGLAGES, Modele, base, cellules, empreintes_moissons, en_pause, fichier_de_pause, lire_sujets,  # noqa: E402
                     lire_themes, note, perime, texte_moisson, texte_sujet, vecteurs_lus)
 
 os.chdir(RACINE)
@@ -491,7 +491,7 @@ def oeuvres():
 
 
 # ---------------------------------------------------------------- étape « moissons »
-DRAPEAU_JEU = os.environ.get('COSMOS_PAUSE', '')            # un fichier à toi : tant qu'il existe, rien sur la carte graphique
+DRAPEAU_JEU = fichier_de_pause()                           # tant qu'il existe, l'utilisateur joue : rien sur la carte graphique ; '' : pas de pause sur cette machine
 VECTEURS = os.path.join(CACHE, 'moissons_vecteurs')
 TRANCHE = 10000                                            # textes lus d'un coup (environ 40 s) : le jeu n'attend pas plus longtemps
 PAUSE_JEU, TROP_DE_MEMOIRE, ORPHELINE, DISQUE_PLEIN = 3, 4, 5, 6      # codes de sortie de la lecture
@@ -506,14 +506,14 @@ def place_libre():
 
 def attendre_la_fin_du_jeu(vue=False, pas=30):
     """Attend CALME secondes sans partie si une partie est en cours, ou si la lecture vient d'en voir une (« vue ») ; sinon, rien."""
-    if vue or os.path.exists(DRAPEAU_JEU):
+    if vue or en_pause(DRAPEAU_JEU):
         note('attente, rien n\'est gardé sur la carte graphique ; raison : %s' % (
-            'partie en cours, %s existe' % DRAPEAU_JEU if os.path.exists(DRAPEAU_JEU) else
+            'partie en cours, %s existe' % en_pause(DRAPEAU_JEU) if en_pause(DRAPEAU_JEU) else
             'la lecture s\'est arrêtée pour une partie, mais %s n\'existe plus (normal si elle vient de finir, à regarder si cette ligne revient)' % DRAPEAU_JEU))
         calme = 0
         while calme < CALME:
             time.sleep(pas)
-            calme = 0 if os.path.exists(DRAPEAU_JEU) else calme + pas
+            calme = 0 if en_pause(DRAPEAU_JEU) else calme + pas
         note('plus de partie depuis %d s : reprise' % CALME)
 
 
@@ -569,7 +569,7 @@ def lire(parent=None):
         attente += [textes[l - base_ligne] for l in lignes[a:b]]
         base_ligne += len(textes)
         while len(attente) >= TRANCHE or (attente and b == len(lignes)):
-            if os.path.exists(DRAPEAU_JEU):
+            if en_pause(DRAPEAU_JEU):
                 return PAUSE_JEU
             if parent and not parent.is_running():         # vrai seulement pour ce programme-là, pas pour un autre qui aurait repris son numéro
                 note('le programme « moissons » a été arrêté : la lecture s\'arrête aussi')
@@ -675,7 +675,7 @@ def adopter(ancien, essais=1000, seuil=0.99):
                 if not f.endswith('.empreintes.npy') and not os.path.exists(f[:-4] + '.empreintes.npy')]
     if not tranches:
         return note('rien à adopter')
-    if os.path.exists(DRAPEAU_JEU):
+    if en_pause(DRAPEAU_JEU):
         sys.exit('partie en cours : à relancer après')
     if not os.path.exists(ancien):
         sys.exit('%s n\'existe pas' % ancien)
