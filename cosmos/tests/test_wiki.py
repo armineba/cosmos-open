@@ -973,6 +973,111 @@ def test_une_tentative_ne_resout_que_sa_question(bac):
     assert (f['etat'], f['tentatives'][0]['sur_la_question']) == ('admise', False)
 
 
+def tirage(monkeypatch, urgentes, autres):
+    """Une liste de tâches inventées, les urgentes d'abord, et un wiki qui n'a rien d'autre."""
+    monkeypatch.setattr(W, 'rang_controle', lambda w, i: 0 if i.startswith('prob-u') else 3)
+    liste = [('prob-%s%d' % x, 'prob-%s%d' % x, None) for x in [('u', i) for i in range(urgentes)] + [('a', i) for i in range(autres)]]
+    return types.SimpleNamespace(recents=set()), liste
+
+
+def test_un_ordinateur_seul_choisit_comme_avant(monkeypatch):
+    """Parmi les cinq plus utiles, et seulement du rang de la première ; le même « qui » choisit toujours pareil."""
+    for urgentes in (0, 1, 3, 9):
+        w, liste = tirage(monkeypatch, urgentes, 9)
+        for k in range(40):
+            avant = min((x for x in liste[:5] if x[0][5] == liste[0][0][5]), key=lambda x: W.empreinte('agent-%d' % k + x[0]))      # la règle du 22/12/2026, telle quelle
+            for parmi in (None, 0, 1, 5):
+                assert W.tirer(w, 'contrôle', liste, 'agent-%d' % k, parmi)[0] == avant, (urgentes, k, parmi)
+
+
+def test_cent_ordinateurs_ne_font_pas_la_meme_tache(monkeypatch):
+    """Partis du même registre au même moment. Avec la règle d'avant, ils se partageaient cinq tâches."""
+    w, liste = tirage(monkeypatch, 12, 300)
+    faites = {W.tirer(w, 'contrôle', liste, 'essaim-%d' % k, 100)[0][0] for k in range(100)}
+    assert len(faites) >= 60 and sum(x.startswith('prob-u') for x in faites) >= 9, (len(faites), sorted(faites)[-12:])
+    assert faites <= {x[0] for x in liste[:200]}                              # les moins utiles attendent
+    seule = {W.tirer(w, 'contrôle', liste, 'essaim-%d' % k, 1)[0][0] for k in range(100)}
+    assert len(seule) == 5
+    assert W.tirer(w, 'contrôle', liste, 'x', 10 ** 9) == W.tirer(w, 'contrôle', liste, 'x', W.TIRAGE_MAX)
+
+
+def test_le_tirage_ne_perd_ni_ne_melange_rien(monkeypatch):
+    w, liste = tirage(monkeypatch, 3, 20)
+    for parmi in (1, 6, 100):
+        for k in range(20):
+            r = W.tirer(w, 'contrôle', liste, 'essaim-%d' % k, parmi)
+            assert len(r) == len(liste) and r[1:] == [x for x in liste if x is not r[0]]
+    assert W.tirer(w, 'contrôle', [], 'x', 100) == [] and [x[0] for x in liste[:4]] == ['prob-u0', 'prob-u1', 'prob-u2', 'prob-a0']
+
+
+def test_l_outil_estime_les_ordinateurs_d_apres_le_registre(bac, monkeypatch):
+    """Un compte sur quatre, parmi ceux dont un dépôt est entré hier ou aujourd'hui. Un même compte ne compte qu'une fois ; une ligne sans date, ou avec une date qui n'en est pas une, pas du tout."""
+    monkeypatch.setattr(W, 'aujourdhui', lambda: '2026-12-24')
+    def lignes(*x):
+        monkeypatch.setattr(W, 'journal', lambda dossier: [{'compte_id': c, 'le': le, 'fichiers': []} for c, le in x])
+        return W.machines(W.Wiki(bac.d))
+    assert lignes() == 1 and lignes(*[(c, '2026-12-22') for c in range(80)]) == 1 and lignes(*[(7, '2026-12-24')] * 80) == 1
+    assert lignes(*[(c, '2026-12-%d' % (23 + c % 2)) for c in range(80)]) == 20 and lignes(*[(c, x) for c in range(80) for x in (None, 20261224)]) == 1
+
+
+def test_a_moins_de_vingt_comptes_le_choix_est_celui_d_avant(bac, monkeypatch):
+    """L'estimation vient du registre seul. Jusqu'à vingt-trois comptes entrés hier ou aujourd'hui, chacun choisit exactement ce que la règle du 22/12/2026 lui donnait ; à vingt-quatre, le tirage s'élargit."""
+    monkeypatch.setattr(W, 'aujourdhui', lambda: '2026-12-24')
+    monkeypatch.setattr(W, 'rang_controle', lambda w, i: 0 if i.startswith('prob-u') else 3)
+    for urgentes in (0, 2, 9):
+        liste = [('prob-%s%d' % x, 'prob-%s%d' % x, None) for x in [('u', i) for i in range(urgentes)] + [('a', i) for i in range(40)]]
+        avant = [min((x for x in liste[:5] if x[0][5] == liste[0][0][5]), key=lambda x: W.empreinte('agent-%d' % k + x[0])) for k in range(30)]
+        for comptes in range(25):
+            monkeypatch.setattr(W, 'journal', lambda dossier: [{'compte_id': c, 'le': '2026-12-%d' % (23 + c % 2), 'fichiers': []} for c in range(comptes)])
+            w = W.Wiki(bac.d)
+            assert ([W.tirer(w, 'contrôle', liste, 'agent-%d' % k)[0] for k in range(30)] == avant) == (comptes < 24), (urgentes, comptes)
+
+
+def test_prendre_dit_combien_d_ordinateurs(bac):
+    p = bac.creer('nouvelle', PROB)
+    for faux in ('0', '-3', '501', 'mille'):
+        with pytest.raises(SystemExit):
+            bac.lancer('prendre', 'controle', '--agent', 'un', '--parmi', faux)
+    code, sortie = bac.lancer('prendre', 'controle', '--agent', 'un', '--parmi', '100')
+    assert code == 0 and 'réservé : ' + ident(p) in sortie, sortie
+
+
+def test_les_taches_pour_un_programme(bac):
+    """La même liste que l'écran, dans une forme fixe, et aucun texte venu d'un dépôt : ni titre, ni question, ni nom d'agent."""
+    vue = bac.proposer(source_B='lake ice')
+    autres = [bac.creer('nouvelle', PROB, source_B='sujet %d' % i) for i in range(2)]
+    ici = bac.chez_moi(source_B='bat mortality')
+    bac.lancer('prendre', 'controle', '--agent', 'nom-a-taire', '--vise', ident(autres[0]))
+    code, sortie = bac.lancer('taches', '--json')
+    j = json.loads(sortie)
+    assert code == 0 and (j['format'], j['version'], j['machines'], j['porte']) == ('cosmos-taches', 1, 1, None) and [m['commande'] for m in j['metiers']] == list(W.METIERS)
+    c = next(m for m in j['metiers'] if m['pour'] == 'contrôle')
+    assert (c['libres'], c['prises']) == (3, 1) and [x['vise'] for x in c['taches']][:2] == [ident(vue), ident(ici)] and [x['rang'] for x in c['taches']] == sorted(x['rang'] for x in c['taches'])
+    assert [bool(x['prise']) for x in c['taches']] == [x['vise'] == ident(autres[0]) for x in c['taches']] and all(set(x) == {'vise', 'question', 'rang', 'prise'} for x in c['taches'])
+    assert j['voix'][ident(vue)] == {'controles': 1, 'relecture': False, 'dementi': False, 'confiance': True, 'suspendue': False} and j['voix'][ident(autres[1])]['controles'] == 0
+    assert ident(ici) not in j['voix']                                        # une page qui n'est pas partie n'attend la voix de personne
+    def textes(x):
+        return [y for v in (x.values() if isinstance(x, dict) else x) for y in textes(v)] if isinstance(x, (dict, list)) else [x] if isinstance(x, str) else []
+    permis = re.compile(r'(prob|tent|lot|controle)-[0-9a-f]{10,32}|[0-9]{4}-[0-9]{2}-[0-9]{2}|cosmos-taches|' + '|'.join([*W.TRAVAUX, *W.METIERS]))
+    assert [x for x in textes(j) if not permis.fullmatch(x)] == [] and 'nom-a-taire' not in sortie
+    seul = json.loads(bac.lancer('taches', 'controle', '--json')[1])
+    assert seul == dict(j, metiers=[c])
+
+
+def test_les_taches_pour_un_programme_disent_la_porte(bac, monkeypatch):
+    """Tant que l'outil de contrôle n'est pas mesuré, un programme le sait par la même phrase que l'écran."""
+    monkeypatch.setattr(W, 'MESURES', {3: W.PAS_MESURE})
+    j = json.loads(bac.lancer('taches', '--json')[1])
+    assert j['porte'] == W.barre() and j['porte'] in bac.lancer('taches')[1] and all(m['taches'] == [] for m in j['metiers'])
+
+
+def test_les_voix_d_une_question_qui_avance(bac):
+    p = demander(bac)
+    voix = lambda: W.liste_des_taches(W.Wiki(bac.d))['voix'][ident(p)]
+    assert voix() == {'controles': 2, 'relecture': True, 'dementi': False, 'confiance': True, 'suspendue': False}
+    assert bac.dementir(p)[0] == 0 and voix()['dementi']
+
+
 def test_liste_courte_des_taches(bac):
     pages = [bac.creer('nouvelle', PROB, source_B='sujet %d' % i) for i in range(6)]
     bac.lancer('prendre', 'controle', '--agent', 'x', '--vise', ident(pages[5]))
@@ -4543,8 +4648,8 @@ def test_aucune_valeur_a_tiret_n_arrive_dans_une_autre_commande(distant, monkeyp
 # Pour chaque commande qu'un agent lancé seul peut taper, toutes ses options, et pourquoi aucune ne lance un programme ni ne touche à un fichier hors de son dossier.
 NOM, COMPTE, LU, ICI = 'comparé aux noms du wiki', 'un nombre', 'lu par « chez_toi » : dans le dossier de travail, sans lien', 'ne change que ce qui s\'affiche'
 OPTIONS = {
-    'prendre': {'--agent': 'un mot, écrit dans une réservation et contrôlé comme une page', '--vise': NOM, '--lu-par': 'trois valeurs', '--jours': COMPTE, '--minutes': COMPTE},
-    'rendre': {}, 'taches': {}, 'trouver': {'--combien': COMPTE}, 'lire': {'--rang': COMPTE}, 'compter': {}, 'lancer': {'--donnees': LU, '--pas': COMPTE, '--megas': COMPTE},
+    'prendre': {'--agent': 'un mot, écrit dans une réservation et contrôlé comme une page', '--vise': NOM, '--lu-par': 'trois valeurs', '--jours': COMPTE, '--minutes': COMPTE, '--parmi': COMPTE},
+    'rendre': {}, 'taches': {'--json': ICI}, 'trouver': {'--combien': COMPTE}, 'lire': {'--rang': COMPTE}, 'compter': {}, 'lancer': {'--donnees': LU, '--pas': COMPTE, '--megas': COMPTE},
     'verifier': {'--strict': ICI, '--depuis': 'un nom de commit, jamais une option de git'},
     'nouvelle': {'--modele': ICI, '--lot': NOM, '--rang': COMPTE, '--resserre': NOM, '--autre': NOM}, 'controle': {'--modele': ICI, '--preuve': LU}, 'tentative': {'--modele': ICI, '--code': LU},
     'relecture': {'--modele': ICI}, 'plan': {'--modele': ICI}, 'rejeu': {'--modele': ICI}, 'dementi': {'--modele': ICI}}

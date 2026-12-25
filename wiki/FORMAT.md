@@ -219,7 +219,8 @@ Chaque couple du lot a un avis, un seul. La page née d'un lot dit d'où elle vi
 plus : personne n'a à la nettoyer.
 
 Sur un même ordinateur, deux agents ne peuvent pas prendre la même tâche. Entre deux ordinateurs, une réservation ne se voit
-qu'une fois déposée et acceptée. Si deux personnes font quand même la même chose, rien n'est perdu : ce sont deux fichiers.
+qu'une fois déposée et acceptée. Pour qu'ils ne choisissent pas tous la même tâche, `prendre` en tire une parmi les plus utiles : parmi cinq, ou
+davantage quand beaucoup de comptes ont déposé hier ou aujourd'hui (`--parmi` pour le dire soi-même). Si deux personnes font quand même la même chose, rien n'est perdu : ce sont deux fichiers.
 
 ## La place d'une page
 

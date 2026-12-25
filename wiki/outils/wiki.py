@@ -52,6 +52,7 @@ import hashlib
 import importlib
 import importlib.util
 import json
+import math
 import os
 import platform
 import posixpath
@@ -260,6 +261,7 @@ UNE_SUR = 10                                                  # au-delà d'une i
 MESURES = {3: PAS_MESURE}                                     # les versions de cosmos/nouveaute.py dont un contrôle peut faire entrer une page, et ce que chacune laisse passer ; les mêmes phrases que
                                                               # là-bas, un essai les compare. La 2 n'y est plus : ses juges ne lisaient que les premiers résultats
 AUTRE_NOM = ' ; tu es une autre personne, et ton agent porte le même nom ? donne-lui-en un autre'
+TIRAGE, TIRAGE_MAX, URGENT = 5, 500, 6                         # les tâches entre lesquelles une machine seule choisit ; le plus grand nombre de machines compté ; combien de fois plus de chances a une tâche du premier rang
 TACHES_VUES = 3                                                # par métier, dans la liste courte
 LOT_COUPLES = 20                                              # une séance de relecture pour un agent
 PRISE_JOURS, PRISE_JOURS_MAX, PRISE_MINUTES_MAX = 2, 14, 1440
@@ -1133,6 +1135,7 @@ class Wiki:
         self.pages, self.fautes, self.avis, self.restes = {g: [] for g in GENRES}, [], [], []
         self.joints = {}                                      # chemin du dossier joint -> identifiant refait
         self.lots = {}                                        # lot-… -> {rang: couple}
+        self.recents = set()                                  # les comptes dont un dépôt est entré hier ou aujourd'hui
         self.vues, self.cachees = questions_vues(), set()     # sous le lanceur : les questions de cette machine que l'agent peut lire, et celles qu'il ne lit pas
         for lieu in (LISTE, A_VERIFIER, PISTES, DEJA_FAITS, SUJETS):
             self._ranger(lieu, ('prob',))
@@ -1210,12 +1213,14 @@ class Wiki:
         except JournalAbime as e:
             self.fautes.append(str(e))
             return
-        de, relancees = {}, set()
+        de, relancees, hier = {}, set(), (datetime.date.fromisoformat(aujourdhui()) - datetime.timedelta(days=1)).isoformat()
         chez = surs[0] if surs else None                      # une page posée sans ticket l'a été à la main : elle est au premier de la liste, le mainteneur, et sa propre recherche ne la fait pas entrer
         for j in depots:
             for n in j['fichiers']:
                 de.setdefault(n, j.get('compte_id') or j.get('compte'))
             relancees |= {x for x in j.get('tentatives') or [] if isinstance(x, str)}
+            if isinstance(j.get('le'), str) and j['le'] >= hier:
+                self.recents.add(str(j.get('compte_id') or j.get('compte')))
         for p in (p for g in GENRES for p in self.pages[g] if not p.local):
             nom = p.chemin.rsplit('/', 1)[1]
             p.compte, p.relancee = de.get(nom), nom[:-3] in relancees
@@ -2571,7 +2576,7 @@ def cmd_dementir(w, source):
             ', '.join('« %s »' % str(k)[:40] for k in perdues), ', '.join(MODELE_DEMENTI), ', '.join(MODELE_DEMENTI['questions']['prob-…']), *LU_PAR.choix), 'rien n\'a été écrit')
         return 1
     for ident, q in j['questions'].items():
-        genre, champs, fautes = tirer(w, str(j['agent']), ident, q)
+        genre, champs, fautes = depouiller(w, str(j['agent']), ident, q)
         champs.update({LU_PAR.nom: j['lu_par']} if champs and 'lu_par' in j else {})
         dire(*('%s : %s' % (ident, f) for f in fautes))
         if fautes:
@@ -2580,7 +2585,7 @@ def cmd_dementir(w, source):
     return code
 
 
-def tirer(w, agent, ident, q):
+def depouiller(w, agent, ident, q):
     """(genre, champs, fautes) : une publication qui répond ferme la page ; un doute la conteste ; rien, elle tient."""
     p, cs = w.prob.get(ident), w.de(ident, 'controle')
     if p is None:
@@ -2759,6 +2764,45 @@ def taches(w):
     return r
 
 
+def rang_tache(w, pour, vise, ident):
+    """Petit : à faire d'abord. Les autres métiers n'ont pas de rang : leur liste est déjà dans l'ordre."""
+    return rang_rejeu(w, vise) if pour == 'rejeu' else rang_controle(w, ident) if pour == 'contrôle' else 0
+
+
+def machines(w):
+    """À peu près combien d'ordinateurs travaillent en ce moment, d'après le registre : un compte sur quatre, parmi ceux dont un dépôt est entré hier ou aujourd'hui. Qui sait mieux le dit (« --parmi »)."""
+    return max(1, len(w.recents) // 4)
+
+
+def tirer(w, pour, liste, qui, parmi=None):
+    """Les tâches de « liste » (prises dans « taches(w)[pour] »), avec en tête celle que « qui » fait d'abord. Deux ordinateurs qui partent du même état ne doivent pas choisir la même : chacun son tirage. parmi : combien
+    d'ordinateurs travaillent en ce moment. Jusqu'à cinq, on choisit parmi les cinq plus utiles, et seulement du rang de la première. Au-delà, parmi deux fois autant de tâches que d'ordinateurs : celles du premier rang
+    gardent six fois plus de chances. À cent, cela fait environ 70 tâches différentes, au lieu de cinq. « qui » ne sert qu'au tirage : rien n'en est gardé."""
+    parmi = min(machines(w) if parmi is None else parmi, TIRAGE_MAX)
+    rangs = [rang_tache(w, pour, x[0], x[1]) for x in liste[:2 * parmi if parmi > TIRAGE else TIRAGE]]
+
+    def tour(i):                                              # la plus petite empreinte, comme si chaque tâche urgente avait six billets
+        h = empreinte(qui + liste[i][0])
+        return -math.log1p(-int(h[:13], 16) / 16 ** 13) / (URGENT if rangs[i] == rangs[0] else 1), h
+    k = min((i for i, r in enumerate(rangs) if parmi > TIRAGE or r == rangs[0]), key=tour, default=0)
+    return liste[k:k + 1] + liste[:k] + liste[k + 1:]
+
+
+def liste_des_taches(w):
+    """Ce qu'il y a à faire, pour un programme. Que des identifiants, des dates, des nombres et nos propres mots : aucun texte venu d'un dépôt, pas même un nom d'agent. Les titres sont dans index.json. Ajouter un champ, jamais en changer un."""
+    def prise(x):
+        return x and {'jusqu_au': x['jusqu\'au'], 'fin_exacte': x['fin exacte'] or None}
+    r = {'format': 'cosmos-taches', 'version': 1, 'le': aujourdhui(), 'machines': machines(w), 'porte': barre() or None, 'metiers': [], 'voix': {}}
+    for pour, liste in taches(w).items():
+        r['metiers'].append({'pour': pour, 'commande': SANS_ACCENT.get(pour, pour), 'libres': sum(not x[2] for x in liste), 'prises': sum(bool(x[2]) for x in liste),
+                             'taches': [{'vise': v, 'question': i if i in w.prob else None, 'rang': rang_tache(w, pour, v, i), 'prise': prise(x)} for v, i, x in liste]})
+    for ident, p in sorted(w.prob.items()):                   # ce qui manque à chaque question pour entrer, tant que rien ne l'arrête
+        cs = w.de(ident, 'controle')
+        if not p.local and nouveaute(p, cs) in ('candidate', 'admise'):
+            r['voix'][ident] = {'controles': min(2, len(admettent(p, cs))), 'relecture': bool(relu(p, cs)), 'dementi': bool(dementi(p, cs)), 'confiance': bool(refaite(p, cs)), 'suspendue': bool(suspendus(p, cs))}
+    return r
+
+
 def deja_essaye(w, ident):
     ts = [t for t in w.de(ident, 'tent') if sur_la_question(w.prob[ident], t) is not False]
     seuls = sum(not t.rejeux for t in ts)
@@ -2766,7 +2810,11 @@ def deja_essaye(w, ident):
     return ' (déjà %s%s%s)' % (pluriel(len(ts), 'essai'), ' ; ' + dit if dit in ESSAIS else '', ', dont %d que personne n\'a rejoué%s : un rejeu sert plus' % (seuls, 's' * (seuls > 1)) if seuls else '') if ts else ''
 
 
-def cmd_taches(w, metier=None):
+def cmd_taches(w, metier=None, en_json=False):
+    if en_json:
+        r = liste_des_taches(w)
+        dire(json.dumps(dict(r, metiers=[x for x in r['metiers'] if metier in (None, x['commande'])]), ensure_ascii=False, indent=1))
+        return 0
     if not metier:
         n = sum(ouverte(w, i) for i in w.prob)
         dire('aujourd\'hui : %s%s' % (pluriel(n, 'sujet') + ' dans le wiki' if n else 'aucun sujet dans le wiki', ' ; aucune question ne peut encore y entrer : ' + barre() if barre() else ''))
@@ -2801,7 +2849,7 @@ def pas_a_un_local(w, pour, vise, ident):
     return 'un modèle local a déjà donné un premier avis' if pour == 'contrôle' and any(map(local, parlent(w.prob[ident], w.de(ident, 'controle')))) else ''
 
 
-def cmd_prendre(dossier, pour, agent, vise, jours, minutes=None, lu=''):
+def cmd_prendre(dossier, pour, agent, vise, jours, minutes=None, lu='', parmi=None):
     pour = next(x for x in TRAVAUX if pour in (x, SANS_ACCENT.get(x)))
     if pas_son_nom(agent):
         dire(pas_son_nom(agent), 'rien n\'est réservé')
@@ -2842,11 +2890,7 @@ def cmd_prendre(dossier, pour, agent, vise, jours, minutes=None, lu=''):
             dire('%s : %s ; c\'est à un autre agent' % (vise, 'tu l\'as déjà contrôlée' if pour == 'contrôle' else 'c\'est ton propre travail, ou tu as déjà contrôlé ou relu cette page') if vise else
                  'rien de libre pour « %s » : %s' % (pour, 'tout est réservé, ou de toi' if liste else RIEN.get(pour, 'tout est fait')))
             return 3
-        # deux ordinateurs qui partent du même état ne doivent pas choisir la même : chacun son ordre, parmi les cinq plus utiles,
-        # et seulement parmi ceux du même rang que le premier
-        def rang(x):
-            return rang_rejeu(w, x[0]) if pour == 'rejeu' else rang_controle(w, x[1]) if pour == 'contrôle' else 0
-        v, ident, _ = min((x for x in libres[:5] if rang(x) == rang(libres[0])), key=lambda x: empreinte(agent + x[0]))
+        v, ident, _ = tirer(w, pour, libres, agent, parmi)[0]
         jour = aujourdhui()
         fin = maintenant() + datetime.timedelta(minutes=minutes or 0)
         texte = ecrire('prise', 'Réservation', dict({'pour': pour, 'vise': v, 'agent': agent, 'date': jour,
@@ -4237,11 +4281,13 @@ def commander(arguments, dossier):
     x.add_argument('b', metavar='B')
     x = s.add_parser('taches', help='ce qu\'il y a à faire ; avec un métier, la liste entière')
     x.add_argument('metier', nargs='?', choices=METIERS)
+    x.add_argument('--json', action='store_true', help='la même chose pour un programme, sans aucun texte venu d\'un dépôt')
     x = s.add_parser('prendre', help='réserve une tâche libre')
     x.add_argument('pour', choices=METIERS)
     x.add_argument('--agent', required=True, help='ton nom dans le wiki')
     x.add_argument('--vise', help='une tâche précise : lot-…, prob-…, tent-…')
     x.add_argument('--lu-par', choices=LU_PAR.choix, default='', help='qui lira et jugera ; un modèle local ne reçoit ni une page qui a déjà l\'avis d\'un modèle local, ni un contrôle à rejouer')
+    x.add_argument('--parmi', type=int, choices=range(1, TIRAGE_MAX + 1), metavar='N', help='combien d\'ordinateurs travaillent en ce moment, si tu le sais : plus ils sont nombreux, plus ta tâche est tirée large')
     x = x.add_mutually_exclusive_group()
     x.add_argument('--jours', type=int, default=PRISE_JOURS, help='durée (défaut %d, %d au plus)' % (PRISE_JOURS, PRISE_JOURS_MAX))
     x.add_argument('--minutes', type=int, choices=range(1, PRISE_MINUTES_MAX + 1), metavar='N', help='durée courte, pour un agent qu\'on arrête à l\'heure (%d au plus)' % PRISE_MINUTES_MAX)
@@ -4289,7 +4335,7 @@ def commander(arguments, dossier):
     if o.commande == 'compter':
         return cmd_compter(o.a, o.b)
     if o.commande == 'prendre':
-        return cmd_prendre(dossier, o.pour, o.agent, o.vise, o.jours, o.minutes, o.lu_par)
+        return cmd_prendre(dossier, o.pour, o.agent, o.vise, o.jours, o.minutes, o.lu_par, o.parmi)
     if o.commande == 'essaim':
         return cmd_essaim(dossier, o.metiers, o.minutes, o.avec)
     w = Wiki(dossier)
@@ -4298,7 +4344,7 @@ def commander(arguments, dossier):
     if o.commande == 'lots':
         return cmd_lots(w, o.liste, o.taille, o.donnees)
     if o.commande == 'taches':
-        return cmd_taches(w, o.metier)
+        return cmd_taches(w, o.metier, o.json)
     if o.commande == 'rendre':
         return cmd_rendre(w, o.prise)
     if o.commande == 'envoyer':

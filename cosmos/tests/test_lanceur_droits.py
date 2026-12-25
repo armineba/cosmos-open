@@ -197,7 +197,7 @@ def test_chaque_metier_a_ses_commandes(ici):
 
 
 PAS_DONNE = {'wiki.py': {'': set(), 'essaim': 'lance le programme qu\'on lui nomme', 'envoyer': 'à la personne', 'recevoir': 'à la personne', 'deballer': 'à qui fusionne', 'index': 'à qui fusionne', 'ranger': 'à qui fusionne', 'lots': 'à qui a la carte',
-                         'verifier': {'--depuis'}, 'prendre': {'--jours', '--lu-par'}},      # « --depuis » va dans une commande git ; « --jours » garderait une place bien après la session ; « --lu-par » : c'est le lanceur qui sait
+                         'verifier': {'--depuis'}, 'prendre': {'--jours', '--lu-par', '--parmi'}, 'taches': {'--json'}},      # « --depuis » va dans une commande git ; « --jours » garderait une place bien après la session ; « --lu-par » et « --parmi » : c'est le lanceur qui sait ; « --json » : pour un programme
              'nouveaute.py': {'': set(), 'carte': 'hors des consignes', 'indexer': 'refait un gros index'}}
 
 
