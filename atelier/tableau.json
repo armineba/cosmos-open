@@ -1,0 +1,27 @@
+{
+ "format": "cosmos-tableau",
+ "version": 1,
+ "jusqu_au": null,
+ "depots": 0,
+ "collaborent": {
+  "tout": 0,
+  "mois": 0,
+  "semaine": 0
+ },
+ "chemin": {
+  "pistes": 47,
+  "a_verifier": 0,
+  "sujets": 0,
+  "reponses": 0,
+  "deja_faits": 0
+ },
+ "une_voix": {
+  "nombre": 0,
+  "questions": []
+ },
+ "jours": [],
+ "autres": 0,
+ "comptes": [],
+ "pas": [],
+ "relais": {}
+}
