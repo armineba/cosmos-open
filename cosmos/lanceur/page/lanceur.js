@@ -21,7 +21,7 @@
 
   // ---------------------------------------------------------------- ce qui ne change pas
   L.titre($('titre'));
-  $('ouvrir-reglages').append(L.picto('reglages')); $('ouvrir-reglages').setAttribute('aria-label', M.reglages); $('ouvrir-reglages').title = M.reglages;
+  $('ouvrir-reglages').append(L.picto('reglages'), el('span', '', M.reglages));      // le mot, pas la roue seule : on ne devinait pas que c'était un bouton
   $('voir').append(L.picto('voir'), el('span', '', M.voirAttend));
   $('ouvrir-communaute').append(L.picto('communaute'), el('span', '', M.communaute.titre));
   $('don-titre').textContent = M.don.titre;

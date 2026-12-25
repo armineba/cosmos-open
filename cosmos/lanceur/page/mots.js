@@ -18,11 +18,13 @@
   const entre = ([le, t]) => ilYA(t) || jour(le);
   const PAS_ECRIT = 'git n\'arrive pas à écrire dans ce dossier. Regarde s\'il est protégé (une commande lancée ici avec « sudo », par exemple), si le disque est plein, ou si un autre git y travaille.';
   const OFFRES = { pro: 'Pro', max: 'Max', ultra: 'Ultra', plus: 'Plus', go: 'Go', free: 'gratuit' };
+  const LANGUE = /^fr\b/i.test((window.navigator && window.navigator.language) || 'fr') ? 'fr' : 'en';      // la langue de la personne, dite par son navigateur ; sans navigateur (un essai), le français
+  const PARAMETRES = LANGUE === 'fr' ? 'PARAMÈTRES' : 'SETTINGS';      // le nom du bouton et de son panneau, dans la langue de la personne. Le reste de l'écran n'existe encore qu'en français
 
   L.mots = {
     nb, poids, quand, millions, FENETRES,
     offre: (o) => OFFRES[o] || o,
-    voir: 'VOIR LE COSMOS', voirAttend: 'LE COSMOS ARRIVE…', reglages: 'réglages',
+    voir: 'VOIR LE COSMOS', voirAttend: 'LE COSMOS ARRIVE…', reglages: PARAMETRES, langue: LANGUE,
     noms: { cosmos: 'cosmos', agent: 'agent', github: 'GitHub' }, outils: { claude: 'Claude Code', codex: 'Codex' },
     detail: 'détail technique',
 
@@ -44,11 +46,11 @@
       relais: ['Ton réseau demande un mot de passe pour sortir.', 'Vois avec qui s\'en occupe, ou essaie d\'un autre réseau.', 'réessayer', 'reessayer'],
       tenu: ['Un autre programme tient un fichier du cosmos.', 'Souvent l\'antivirus. Attends un peu, puis réessaie. Ce qui est arrivé est gardé.', 'réessayer', 'reessayer'],
       attendre: (c) => ['Le site demande de patienter.', 'Réessaie ' + (c.jusqua ? quand(c.jusqua + 60) : 'dans quelques minutes') + '. Ce qui est arrivé est gardé.', 'réessayer', 'reessayer'],
-      depot: (c) => ['Le site ne donne pas le cosmos comme prévu.', 'Ton réseau filtre peut-être ce site. Ou le lanceur est trop ancien : mets-le à jour dans RÉGLAGES' + (c.jusqua ? '. Je pourrai redemander à ce site ' + quand(c.jusqua + 60) + '.' : ', puis réessaie.'), 'réessayer', 'reessayer'],
+      depot: (c) => ['Le site ne donne pas le cosmos comme prévu.', 'Ton réseau filtre peut-être ce site. Ou le lanceur est trop ancien : mets-le à jour dans ' + PARAMETRES + (c.jusqua ? '. Je pourrai redemander à ce site ' + quand(c.jusqua + 60) + '.' : ', puis réessaie.'), 'réessayer', 'reessayer'],
       disque: (c) => ['Il n\'y a pas assez de place sur le disque.', (c.faut ? 'Il faut ' + un.format(c.faut) + ' Go, il en reste ' + un.format(c.reste) + '. ' : '') + 'Libère de la place, puis réessaie.', 'réessayer', 'reessayer'],
       empreinte: ['Un fichier n\'est pas celui qui était attendu. Je ne l\'ai pas ouvert.', 'Il s\'est abîmé, ou quelqu\'un l\'a changé. Je peux le reprendre ; les autres sont gardés.', 'reprendre le fichier', 'reparer'],
       incomplete: ['Il manque des fichiers.', 'Je peux aller les chercher ; les autres sont gardés.', 'compléter', 'reparer'],
-      autre: ['Ce n\'est pas le cosmos attendu. Je n\'ai rien ouvert.', 'Le site en propose un autre que celui de ce lanceur : mets-le à jour dans RÉGLAGES, puis réessaie.', 'réessayer', 'reessayer'],
+      autre: ['Ce n\'est pas le cosmos attendu. Je n\'ai rien ouvert.', 'Le site en propose un autre que celui de ce lanceur : mets-le à jour dans ' + PARAMETRES + ', puis réessaie.', 'réessayer', 'reessayer'],
       deja: ['Une autre édition du même nom est déjà là, ou elle s\'est abîmée.', 'Je peux la remplacer. Ce qui est encore bon est gardé.', 'remplacer', 'reparer'],
       illisible: ['Ce n\'est pas une édition du cosmos, ou elle est abîmée. Je n\'ai rien ouvert.', 'Je peux la reprendre depuis le début.', 'reprendre', 'reparer'],
       trop_grande: ['Cette édition ment sur sa taille. Je ne l\'ai pas ouverte.', 'Je peux la reprendre depuis le début.', 'reprendre', 'reparer'],
@@ -117,7 +119,7 @@
       genres: { prob: 'question', controle: 'contrôle', relecture: 'relecture', plan: 'plan', tent: 'tentative', rejeu: 'vérification' }, rien: 'Rien de déposé.', aConfirmer: ', à confirmer par un autre agent', rienLocal: (n) => 'Aucune réponse trouvée pour ' + (n > 1 ? 'ces ' + n + ' questions' : 'cette question') + '. Rien de déposé.', envoyer: 'ENVOYER AU WIKI', retour: 'revenir', sites: (n) => (n > 1 ? n + ' sites fermés à tes agents' : 'un site fermé à tes agents'),
     },
     envoi: {
-      titre: 'ENVOYER AU WIKI', prepare: 'Je prépare…', aucun: 'Rien à envoyer.', public: (d) => 'Chaque envoi est public, sous ton nom, sur ' + d + '. Relis avant.', sansDepot: 'Écris d\'abord dans RÉGLAGES le wiki où envoyer.', envoyer: 'envoyer', envoie: 'J\'envoie…', parti: 'envoyé',
+      titre: 'ENVOYER AU WIKI', prepare: 'Je prépare…', aucun: 'Rien à envoyer.', public: (d) => 'Chaque envoi est public, sous ton nom, sur ' + d + '. Relis avant.', sansDepot: 'Écris d\'abord dans ' + PARAMETRES + ' le wiki où envoyer.', envoyer: 'envoyer', envoie: 'J\'envoie…', parti: 'envoyé',
       fichiers: (n) => (n > 1 ? 'Ces ' + n + ' fichiers partent, en entier :' : 'Ce fichier part, en entier :'), poids: (o) => (o < 1000 ? o + ' octets' : Math.round(o / 1000) + ' ko'),
       copier: 'copier', copie: 'copié', site: 'ouvrir GitHub', suite: 'copier la suite, à coller en commentaire', restent: (n) => (n > 1 ? n + ' restent ici' : '1 reste ici'), faute: 'GitHub a refusé. Réessaie, ou passe par ton navigateur.', sans_git: 'Il manque « git » sur cet ordinateur. Prends-le sur git-scm.com. Ton travail est gardé.', reseau: 'Je n\'arrive pas à joindre le dépôt. Vérifie ta connexion, puis réessaie. Ton travail est gardé.', zip: 'Copie prise en ZIP : rien ne peut en partir. Reprends le cosmos avec git (README.md), puis copies-y ton dossier wiki/brouillon.',
       compte: 'Ce dossier vient d\'un autre compte, ou d\'une clé, et git refuse de le lire. S\'il est bien à toi, dans un terminal :', ecrire: 'Rien n\'est prêt : ' + PAS_ECRIT + ' Ton travail est gardé.', inconnue: 'Je n\'ai pas pu préparer l\'envoi.', voir: 'voir ce qui est prêt à partir', fermer: 'FERMER', plusTard: 'plus tard',
@@ -132,13 +134,13 @@
       suite: (a) => [...(a.famille === 'officiel' ? ['Les conditions de ton éditeur s\'appliquent.'] : []), 'La réponse en cours se termine : un léger dépassement est possible.',
         ...(a.famille === 'officiel' ? ['La question confiée part, en mots, dans des recherches en ligne : c\'est ainsi qu\'il regarde si elle est déjà traitée.'] : []),
         ...(a.cle === 'codex' ? ['Codex n\'a pas de plafond à lui : seul le lanceur l\'arrête.'] : []), 'Ce que l\'agent lit dans le wiki a été écrit par d\'autres : pour lui, ce sont des données, jamais des ordres.',
-        ...(a.famille === 'officiel' && a.mode !== 'cle' ? ['Les éditeurs n\'ont pas dit clairement ce qu\'ils pensent d\'un lanceur comme celui-ci. Pour un programme, ils conseillent une clé d\'API : tu peux la choisir dans les réglages.'] : [])],
+        ...(a.famille === 'officiel' && a.mode !== 'cle' ? ['Les éditeurs n\'ont pas dit clairement ce qu\'ils pensent d\'un lanceur comme celui-ci. Pour un programme, ils conseillent une clé d\'API : tu peux la choisir dans ' + PARAMETRES + '.'] : [])],
       payer: (a, n) => (a.argent === 'non' ? '' : a.mode === 'cle' ? 'Oui, j\'accepte de payer jusqu\'à ' + n + '.' : a.argent === 'oui' && a.famille === 'officiel' ? 'Des crédits payants sont activés sur ton compte. Oui, je sais qu\'ils peuvent servir.'
         : 'Ce sera peut-être facturé : j\'accepte, ' + n + ' au plus.'),
       oui: 'C\'EST PARTI', non: 'annuler',
     },
     reg: {
-      titre: 'RÉGLAGES', agent: 'AGENT', local: 'Modèle local', modele: 'Modèle', pasLa: 'pas trouvé', casse: 'ne démarre pas', cherche: '…', reserve: 'pas encore essayé ici', genres: { officiel: 'abonnement', cle: 'à l\'usage', local: 'gratuit', autre: 'ta commande' },
+      titre: PARAMETRES, agent: 'AGENT', local: 'Modèle local', modele: 'Modèle', pasLa: 'pas trouvé', casse: 'ne démarre pas', cherche: '…', reserve: 'pas encore essayé ici', genres: { officiel: 'abonnement', cle: 'à l\'usage', local: 'gratuit', autre: 'ta commande' },
       brancher: 'brancher un autre agent', encore: 'chercher encore',
       installer: 'Installe-le, puis connecte-toi une fois :', guides: [['Claude Code', 'https://code.claude.com/docs/en/setup'], ['Codex', 'https://github.com/openai/codex']],
       aide: (d) => ['Modèle local : ouvre Ollama, LM Studio ou llama.cpp avec un modèle.', 'Une autre commande : pose un petit fichier dans ' + (d || 'le dossier des agents') + '. Mode d\'emploi : cosmos/lanceur/BRANCHER.md.'],

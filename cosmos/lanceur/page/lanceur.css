@@ -29,10 +29,11 @@ svg.pixels { display: block; shape-rendering: crispEdges; flex: none; }
 #bandeau { position: relative; height: clamp(158px, calc(100vh - 430px), 360px); background: #020308; color: #e8ebf3; --soleil: #ffdfae; --bon: #3fd0ae; overflow: hidden; }
 main:has(#sujets:not([hidden])) #bandeau { height: 158px; }                                      /* la liste des sujets a besoin de la place */
 #ciel { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
-h1, #bandeau .discret, #portes { position: absolute; }
-h1 { left: 20px; right: 60px; top: 14px; line-height: 0; }
+h1, #ouvrir-reglages, #portes { position: absolute; }
+h1 { left: 20px; right: 172px; top: 14px; line-height: 0; }      /* à droite, la place du bouton des paramètres, dans sa langue la plus longue */
 #titre { width: min(432px, 100%); aspect-ratio: 432 / 70; background: #020308; }      /* 72 cases sur 7, de 6 px sur 10 : tout le mot, et la planète n'en sort pas. Un fond : les points du ciel brouilleraient les signes */
-#bandeau .discret { right: 14px; top: 14px; color: #e8ebf3; }
+#ouvrir-reglages { right: 17px; top: 17px; padding: 5px 11px; gap: 9px; font-weight: 700; white-space: nowrap; color: #e8ebf3; background: #0b0e1a; box-shadow: 0 calc(-1 * var(--p)) 0 #6f7890, 0 var(--p) 0 #6f7890, calc(-1 * var(--p)) 0 0 #6f7890, var(--p) 0 0 #6f7890; }
+#ouvrir-reglages:hover { background: #232840; }
 #portes { left: 23px; right: 23px; bottom: 19px; display: flex; gap: 22px; --sur-soleil: #1b1408; --trait: #6f7890; --creux: #232840; --encre2: #a9b1c6; }
 
 /* ---------------------------------------------------------------- les boutons */
@@ -163,6 +164,7 @@ dialog > .boutons { position: sticky; bottom: -22px; margin: 8px -24px -22px; pa
   .tableau th.n { max-width: none; } .tableau td.rang { width: 4ch; margin: 0 -2ch 0 -4ch; text-align: left; } .tableau td.nom { flex: 1; } .tableau tr::after { content: ""; flex-basis: 100%; } .tableau td.n { order: 1; } .tableau td.n::after { content: " " attr(data-mot); }
   .tableau td.zero, .tableau thead .nom, .tableau thead .quand { display: none; } .tableau tbody + tbody { border-top: var(--p) dotted var(--creux); } .tableau tbody + tbody td { border-top: 0; }
   #portes { left: 17px; right: 17px; gap: 16px; } #portes button { padding: 8px 10px; } #portes svg { display: none; }
+  h1 { right: 124px; } #ouvrir-reglages { right: 13px; top: 15px; padding: 4px 8px; font-size: 13px; } #ouvrir-reglages svg { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { button.fort:active:not(:disabled) { transform: none; } .vit #s-fait::before { animation: none; } }
-@media (forced-colors: active) { #bandeau, section, #depart, dialog, button.fort, #choix button { border: 2px solid; } }
+@media (forced-colors: active) { #bandeau, section, #depart, dialog, button.fort, #choix button, #ouvrir-reglages { border: 2px solid; } }
