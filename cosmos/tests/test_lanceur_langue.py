@@ -56,13 +56,15 @@ const EXEMPLES = {
   'agent.paye': [[{ mode: 'cle' }], [{ argent: 'oui' }], [{}]], 'github.relie': [[{}], [{ compte: 'X' }]],
   'don.pris': nombres, 'don.part': [[5, { genre: 'semaine' }], [5, { genre: 'cinq_heures' }], [5, { genre: 'modele' }]], 'don.dollars': [[5]], 'don.jetons': [[1], [5e5], [1e6], [2e6]], 'don.minutes': [[1], [30], [60], [120]],
   'don.libre': [[5, { genre: 'semaine' }], [5, { genre: 'cinq_heures', fin: T0 }]], 'don.estimation': [[{ par_point: 1e6 }, 5, {}], [{ par_point: 1e6 }, 5, { a: 1e6, b: 2e6 }]], 'don.relus': [[0.1], [1]], 'don.cinq': [[{ pris: 12.4 }]], 'don.plein': [[{}], [{ fin: T0 }]], 'don.parQuestion': [[1], [12], [95]],
+  'puissance.choix': [[{ mode: 'un' }], [{ mode: 'part', part: 0.8 }], [{ mode: 'part', part: 0.295 }], [{ mode: 'adaptatif' }]], 'puissance.machine': [[{}], [{ coeurs: 1, memoire: null, libre: null }], [{ coeurs: 16, memoire: 31.9, libre: 8.3 }], [{ coeurs: 8, memoire: 3.9, libre: 0.4 }]],
+  'puissance.carte': [[{ nom: 'X', memoire: 10, libre: 9 }, true], [{ nom: 'X', memoire: 10, libre: 9 }, false]], 'phrase.agents': [[1], [6]], 'session.auTravail': [[2], [6]], 'session.place': [[3, 3, 6, 'X'], [1, 1, 6, 'X'], [5, 3, 6, 'X'], [2, 0, 6, 'X'], [2, 6, 6, 'X'], [6, 6, 6, 'X'], [0, 0, 6, 'X'], [0, 0, 0, 'X'], [3, 3, 6, undefined]],
   'sujets.plus': nombres, 'phrase.choisis': [[1], [3]], 'phrase.essai.cours': [[{}], [{ fait: 3, sur: 24 }]], 'phrase.essai.rate': [[{ justes: 0, vus: 9 }], [{ justes: 1, vus: 9 }], [{ justes: 7, vus: 9 }]],
   'phrase.essai.panne': [[{ detail: 'X' }], ...['lent', 'muet', 'autre', 'formulaire', 'change'].map((code) => [{ detail: 'X', code, mots: [] }]), [{ detail: 'X', code: 'refuse', mots: [404, 'model not found.'] }], [{ detail: 'X', code: 'refuse', mots: [500, ''] }]],
   total: [[{ sessions: 0, jetons: 0 }], [{ sessions: 1, jetons: 5e5 }], [{ sessions: 3, jetons: 5e6 }]],
   'session.donne.part': [[0.4, 5], [3, 5]], 'session.donne.dollars': [[1.2, 5]], 'session.donne.jetons': [[1.2e6, 2e6]], 'session.donne.minutes': [[12.7, 30]],
   'session.bilan': [[{ genre: 'part', points: 1, secondes: 30 }], [{ genre: 'part', points: 3.2, secondes: 600 }], [{ genre: 'dollars', dollars: 1.2, secondes: 600 }], [{ genre: 'jetons', jetons: 2e6, secondes: 600 }], [{ genre: 'minutes', secondes: 600 }]],
   'session.rienLocal': [[1], [3]], 'session.sites': [[1], [3]], 'envoi.public': [['X/X']], 'envoi.fichiers': [[1], [3]], 'envoi.poids': [[1], [999], [12345]], 'envoi.restent': [[1], [3]],
-  'avertir.points': agents.map((a) => [a, '5']), 'avertir.suite': agents.map((a) => [a]), 'avertir.payer': agents.map((a) => [a, '5']),
+  'avertir.points': agents.flatMap((a) => [[a, '5', 1], [a, '5', 6]]), 'avertir.suite': agents.map((a) => [a]), 'avertir.payer': agents.map((a) => [a, '5']),
   'reg.aide': [[null], ['X']], 'reg.reste': [[{ site: 'x.org' }], [{ site: 'x.org', fin: T0 }]], 'reg.site': [[{ raison: 'X' }], [{ raison: 'X', fin: T0 }], [{ raison: 'X', quand: T0 }]],
   'maj.du': [[T0]], 'maj.neuf.retour': [[null], [0], [1], [3]], 'maj.faite': [[{ neufs: 1 }], [{ neufs: 3 }], [{ fichiers: 2 }], [{}]], 'maj.outils': [[{}], [{ neufs: 1 }], [{ neufs: 3 }]],
   'communaute.combien': [[{ genre: 'moins', nombre: 40 }], [{ genre: 'plus', nombre: 1000 }], [{ genre: 'juste', nombre: 1 }]], 'communaute.lu': [[T0]], 'communaute.etapes.1': [[]], 'communaute.porte': [['X']], 'communaute.cases': [[1], [2]],
@@ -241,7 +243,7 @@ def test_l_ecran_entier_suit_la_langue_sans_rien_perdre(tmp_path):
     for x in (a, o):
         assert [t for t in x['textes'] if FRANCAIS.search(t)] == [t for t in x['textes'] if t == 'Français']
     assert r['demande'] == [{'action': 'regler', 'cle': 'langue', 'valeur': 'fr'}]
-    assert (p['lang'], p['titre'], p['don']) == ('fr', 'PARAMÈTRES', '12 % de ta semaine') and o['don'] == '12% of your week' and o['coches'] == p['coches'] == 1 and o['ouvert'] == p['ouvert'] == ['reglages', 'communaute'] and p['phrase'] == 'Résoudre · 1 sujet · 12 % de ta semaine'
+    assert (p['lang'], p['titre'], p['don']) == ('fr', 'PARAMÈTRES', '12 % de ta semaine') and o['don'] == '12% of your week' and o['coches'] == p['coches'] == 1 and o['ouvert'] == p['ouvert'] == ['reglages', 'communaute'] and p['phrase'] == 'Résoudre · 1 sujet · 12 % de ta semaine · 1 agent'
     assert len(p['textes']) == len(o['textes']) and not {'SETTINGS', 'COMMUNITY', 'START', 'CLOSE', 'the board'} & set(p['textes'])
     assert r['auto'] == o                                       # revenue à celle du navigateur : mot pour mot le même écran
 

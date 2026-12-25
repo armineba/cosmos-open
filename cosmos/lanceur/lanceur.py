@@ -65,6 +65,7 @@ try:
     import locaux  # noqa: E402
     import maj  # noqa: E402
     import processeur  # noqa: E402
+    import ressources  # noqa: E402
     import session  # noqa: E402
 except (ImportError, FileNotFoundError, SyntaxError) as e:     # un antivirus, une copie coupée, un fichier retouché
     if __name__ == '__main__':
@@ -75,7 +76,7 @@ except (ImportError, FileNotFoundError, SyntaxError) as e:     # un antivirus, u
 
 UNE_EMPREINTE = re.compile('[0-9a-fA-F]{32}')
 EPINGLE = os.path.join(ICI, 'edition.json')                      # l'édition publiée et le wiki où envoyer : rempli à la publication
-REGLAGES = {'depot': None, 'agent': None, 'modele': None, 'payer': 'abonnement', 'theme': 'auto', 'averti': [], 'nom_au_tableau': None, 'langue': 'auto'}      # et rien d'autre n'est gardé. nom_au_tableau : None tant que la personne n'a pas touché la case
+REGLAGES = {'depot': None, 'agent': None, 'modele': None, 'payer': 'abonnement', 'theme': 'auto', 'averti': [], 'nom_au_tableau': None, 'langue': 'auto', 'puissance': {'mode': 'adaptatif'}}      # et rien d'autre n'est gardé. nom_au_tableau : None tant que la personne n'a pas touché la case ; puissance : la part de l'ordinateur donnée (ressources.py)
 PERMIS = {'depot': re.compile(r'[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\.\.?$)[A-Za-z0-9._-]{1,100}'), 'agent': re.compile(r'claude|codex|local|autre:[\w-]{1,40}', re.ASCII), 'modele': re.compile(r'\d{1,5}/' + locaux.MODELE.pattern, re.ASCII), 'payer': re.compile('abonnement|cle'), 'theme': re.compile('auto|clair|sombre'), 'nom_au_tableau': re.compile('oui|non'), 'langue': re.compile('auto|fr|en')}
 TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
          '.bin': 'application/octet-stream', '.md': 'text/plain; charset=utf-8'}
@@ -154,12 +155,14 @@ class Lanceur:
         self.essais, self.essaye = lire_json(os.path.join(self.a_moi, 'essais.json'), {}), None      # l'examen de chaque modèle local ; celui qui est en cours
         self.essais = {k: r for k, r in self.essais.items() if EMPREINTE.fullmatch(k)} if isinstance(self.essais, dict) else {}      # rangé sous l'empreinte du modèle : sous son nom, un autre pourrait prendre sa place
         self.memoire = communaute.Memoire(os.path.join(self.a_moi, 'communaute.json'))
+        self.machine, self.vue, self.regard = ressources.Machine(), None, threading.Event()      # ce que cet ordinateur a de libre ; sa dernière mesure ; de quoi la refaire tout de suite
+        self.plume = threading.Lock()                          # un réglage à la fois : deux écrits ensemble, l'un effacerait l'autre
         self.etat = {'cosmos': {'phase': 'cherche'}, 'agent': {'phase': 'cherche'}, 'limites': {'phase': 'lecture'}, 'github': {'phase': 'cherche'},
                      'wiki': self.lire_wiki(), 'reglages': self.reglages, 'carte': '/carte/%s/' % self.cle_carte,
                      'equivalences': lire_json(os.path.join(ICI, 'equivalences.json'), {}), 'don': self.lire_recus(), 'session': {'phase': 'aucune'}, 'envoi': {'phase': 'aucun'},
                      'preuves': processeur.peut_prouver(), 'sites': {'liste': [], 'faute': None, 'site': None, 'reste': None}, 'maj': {'phase': 'sans'},
                      'neuf': {'la': False, 'armee': False, 'retour': None},      # la : une version plus récente existe ; armee : la personne l'a demandée pour la fin de la session ; retour : ce lanceur-ci s'est ouvert après une mise à jour
-                     'communaute': {'phase': 'aucune'}, 'actifs': {}}
+                     'communaute': {'phase': 'aucune'}, 'actifs': {}, 'machine': {'phase': 'lecture'}}
 
     # ------------------------------------------------------------ l'état
     def poser(self, partie, _neuf=False, **champs):
@@ -178,22 +181,27 @@ class Lanceur:
     def _permis(cle, v):
         if cle == 'averti':                                    # les agents pour lesquels l'avertissement a été lu et accepté
             return isinstance(v, list) and len(v) < 50 and all(isinstance(x, str) and PERMIS['agent'].fullmatch(x) for x in v)
+        if cle == 'puissance':
+            return ressources.juste(v)
         return cle in PERMIS and (v is None and cle in ('agent', 'modele') or isinstance(v, str) and bool(PERMIS[cle].fullmatch(v)))
 
     def regler(self, cle, v):
         if not self._permis(cle, v):
             raise ValueError('réglage refusé')
-        self.reglages = dict(self.reglages, **{cle: v})
-        f = os.path.join(self.a_moi, 'reglages.json')
-        with open(f + '.neuf', 'w', encoding='utf-8') as x:
-            json.dump(self.reglages, x, ensure_ascii=False, indent=1)
-        os.replace(f + '.neuf', f)
-        with self.cond:
-            self.etat['reglages'] = self.reglages
-            self.version += 1
-            self.cond.notify_all()
+        with self.plume:
+            f, neufs = os.path.join(self.a_moi, 'reglages.json'), dict(self.reglages, **{cle: v})
+            with open(f + '.neuf', 'w', encoding='utf-8') as x:
+                json.dump(neufs, x, ensure_ascii=False, indent=1)
+            os.replace(f + '.neuf', f)
+            with self.cond:                                    # une fois sur le disque, pas avant : un antivirus tient le fichier, rien n'a changé, ni ici, ni à l'écran
+                self.reglages = self.etat['reglages'] = neufs
+                self.version += 1
+                self.cond.notify_all()
         if cle in ('agent', 'modele', 'payer'):
             self.lancer(self.regarder_agents)
+        s = self.session                                       # lue une fois : elle finit peut-être entre deux lectures
+        if cle == 'puissance' and s:
+            s.reveiller()
 
     @staticmethod
     def argent(famille, limites=None, payant=None):
@@ -255,7 +263,7 @@ class Lanceur:
             travail(*a)
         except Exception as e:                                 # rien ne doit laisser l'écran bloqué sur « en cours »
             r = edition.refus(e)
-            self.poser({self.regarder_agents: 'agent', self.regarder_github: 'github', self.donner: 'session', self.preparer_envoi: 'envoi', self.envoyer: 'envoi', self.regarder_sites: 'sites', self.rouvrir: 'sites', self.regarder_maj: 'maj', self.mettre_a_jour: 'maj', self.regarder_communaute: 'communaute', self.regarder_actifs: 'actifs'}.get(travail, 'cosmos'),
+            self.poser({self.regarder_agents: 'agent', self.regarder_github: 'github', self.donner: 'session', self.preparer_envoi: 'envoi', self.envoyer: 'envoi', self.regarder_sites: 'sites', self.rouvrir: 'sites', self.regarder_maj: 'maj', self.mettre_a_jour: 'maj', self.regarder_communaute: 'communaute', self.regarder_actifs: 'actifs', self.suivre_la_machine: 'machine'}.get(travail, 'cosmos'),
                        phase='refus', code=r.code, detail=r.detail)
         if travail == self.donner:
             self.apres_la_session()
@@ -264,6 +272,45 @@ class Lanceur:
         for t in (self.preparer, self.regarder_agents, self.regarder_github, self.regarder_sites, self.regarder_maj, self.chercher_du_neuf):
             self.lancer(t)
         threading.Thread(target=self.guetter, daemon=True).start()
+        threading.Thread(target=self._proteger, args=(self.suivre_la_machine,), name='machine', daemon=True).start()      # à part, avec son nom : il dure autant que le lanceur, les autres finissent
+
+    def suivre_la_machine(self):
+        """Ce que l'accueil montre de cet ordinateur. Il est relu tant qu'une page est ouverte, et quand l'agent change ; la session, elle, le mesure elle-même avant chaque tâche.
+        La carte graphique vient après, à part, une seule fois : son programme peut se taire sans retenir personne."""
+        programmes, lue = ressources.nvidia(), []
+        a_part = threading.Thread(target=self.regarder_la_carte, args=(programmes, lue), name='carte', daemon=True)
+        while not self.fini.is_set():
+            self.regard.clear()
+            carte = lue[0] if lue else None                    # après « clear » : lue entre les deux, elle attendrait le regard suivant
+            if self.pages or self.vue is None or self.vue.get('carte') != carte:
+                self.regarder_machine(carte)
+            if programmes and a_part.ident is None and not self.fini.is_set():
+                a_part.start()
+            self.regard.wait(ressources.RELIRE)
+
+    def regarder_la_carte(self, programmes, lue):
+        """Montrée, et rien d'autre : illisible, l'accueil s'en passe."""
+        try:
+            carte = ressources.carte(programmes, lambda c: ressources.demander_la_carte(c, self.vide))
+        except Exception:
+            return
+        if carte:
+            lue.append(carte)
+            self.regard.set()
+
+    def regarder_machine(self, carte=None):
+        """Pour chaque réglage possible, combien d'agents cela ferait maintenant s'il n'y en avait aucun. Rien n'a bougé pour l'œil : la page n'est pas réveillée."""
+        agent, m = self.choisi or {}, self.machine.mesurer()
+        reglages = [{'mode': 'un'}, *({'mode': 'part', 'part': k / 10} for k in range(1, 11)), {'mode': 'adaptatif'}]
+        choix = [dict(r, **dict(zip(('agents', 'limite'), ressources.combien(r, m, (), agent)))) for r in reglages]
+        go = lambda n: round(n / ressources.GO, 1)
+        dit = {'phase': 'lu', 'coeurs': m['coeurs'], 'memoire': go(m['memoire']), 'libre': go(m['libre'])} if m else {'phase': 'inconnu', 'coeurs': ressources.coeurs(), 'memoire': None, 'libre': None}
+        dit.update(carte=carte, un_seul=ressources.un_seul(agent), choix=choix)
+        avant, self.vue = self.vue, dit
+        if avant is None or dict(avant, libre=0) != dict(dit, libre=0) or abs((avant['libre'] or 0) - (dit['libre'] or 0)) >= 0.5:
+            self.poser('machine', True, **dit)
+        else:
+            self.vue = avant                                   # comparer à ce qui est montré, pas à la mesure d'avant : une lente dérive finit par se voir
 
     def regarder_agents(self, age=900):
         """Ce qui peut travailler ici : les outils officiels, les modèles locaux, les commandes de la personne. Puis ce qu'il reste à celui qui est choisi ;
@@ -281,6 +328,7 @@ class Lanceur:
                     self.choisi = choisi
                     self.poser('agent', True, **agent)
                     self.poser('limites', True, **limites)
+                    self.regard.set()                          # un autre agent ne prend pas la même place
                     return True
         agents.completer()
         bons, casses = agents.trouver(self.vide)
@@ -689,9 +737,11 @@ class Lanceur:
         self.pas_de_maj()
         connus = {s['id'] for s in self.etat['wiki']['sujets']}
         v, genre, metier = don.get('valeur'), don.get('genre'), o.get('metier')      # metier : ce que J'Y VAIS a préparé, ou None
+        annonce = o.get('agents', 1)                           # le nombre d'agents que l'écran montrait au clic : la session n'en ouvre jamais plus. Une page d'avant ne le dit pas : un seul
         if o.get('travail') not in ('chercher', 'resoudre') or not isinstance(sujets, list) or not set(sujets) <= connus or voulu is None or genre != voulu \
                 or isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 < v <= {'part': 100, 'dollars': 1000, 'jetons': 1e9, 'minutes': 1440}.get(genre, 0) \
-                or metier is not None and metier not in session.PREMIERS[o['travail']]:
+                or metier is not None and metier not in session.PREMIERS[o['travail']] \
+                or type(annonce) is not int or not 1 <= annonce <= ressources.PLAFOND:
             raise ValueError('demande de session illisible')
         if a.get('famille') == 'local' and (o['travail'] != 'chercher' or not a['essai'].get('sait')):
             raise ValueError('ce modèle n\'a pas réussi son examen')
@@ -704,10 +754,10 @@ class Lanceur:
             if self.fil and self.fil.is_alive():
                 return
             self.stop.clear()
-            self.fil = threading.Thread(target=self._proteger, args=(self.donner, o['travail'], sujets, metier, genre, float(v), argent, a, choisi), daemon=True)
+            self.fil = threading.Thread(target=self._proteger, args=(self.donner, o['travail'], sujets, metier, genre, float(v), argent, a, choisi, annonce), daemon=True)
             self.poser('envoi', True, phase='aucun')
             self.poser('neuf', armee=False, retour=None)
-            self.poser('session', True, phase='prepare', travail=o['travail'], genre=genre, valeur=v)
+            self.poser('session', True, phase='prepare', travail=o['travail'], genre=genre, valeur=v, annonce=annonce)
             self.fil.start()                                   # avant de rendre le verrou : sinon une seconde demande, au même instant, ouvrirait une seconde session
 
     def genre_du_don(self):
@@ -721,8 +771,8 @@ class Lanceur:
             return 'dollars' if a['cle'] == 'claude' else 'jetons'
         return 'part' if l.get('fenetres') else 'jetons'
 
-    def donner(self, travail, sujets, metier, genre, valeur, argent, a, choisi):
-        """metier : à faire d'abord, ou None. a, choisi : l'agent tel qu'il était quand la personne a dit oui, à l'écran et ici."""
+    def donner(self, travail, sujets, metier, genre, valeur, argent, a, choisi, annonce=1):
+        """metier : à faire d'abord, ou None. a, choisi : l'agent tel qu'il était quand la personne a dit oui, à l'écran et ici. annonce : le nombre d'agents qu'elle a vu."""
         agent, cle, eq = self.selon_la_machine(dict(choisi, offre=a.get('offre'))), self.reglages['payer'] == 'cle', self.etat['equivalences']
         fenetre = pris = par_point = None
         if agent['cle'] == 'local' and locaux.empreinte(a['modele']) != a['empreinte']:      # même nom, autre modèle : son examen ne vaut plus
@@ -745,7 +795,8 @@ class Lanceur:
         s = self.session = session.Session(DEPOT, self.a_moi, agent, session.Don(genre, valeur, eq['compter'], fenetre, pris, par_point), travail, sujets,
                                            lambda **k: self.poser('session', **k), eq, argent != 'non', cle, self.deja | (self.lues if agent['cle'] == 'local' else set()), self.couts.get('secondes' if genre == 'minutes' else 'jetons'), self.plus,
                                            minutes={'controle': min(480, max(60, 2 * a['essai']['minutes']))} if agent['cle'] == 'local' else None,
-                                           relire=lambda: {f['genre']: f['pris'] for f in self.lire_limites(agent)['fenetres']}, premier=metier, parmi=lambda: self.memoire.parmi(int(time.time())), nom=lambda: self.reglages['nom_au_tableau'])
+                                           relire=lambda: {f['genre']: f['pris'] for f in self.lire_limites(agent)['fenetres']}, premier=metier, parmi=lambda: self.memoire.parmi(int(time.time())), nom=lambda: self.reglages['nom_au_tableau'],
+                                           places=lambda ages: self.machine.permis(self.reglages['puissance'], ages, agent), annonce=annonce)
         if self.fini.is_set() or self.stop.is_set():
             s.arreter('fermee' if self.fini.is_set() else 'personne')
         try:
@@ -755,7 +806,7 @@ class Lanceur:
         session.noter(self.a_moi, r)
         with self.cond:
             self.etat['don'], self.etat['wiki'] = self.lire_recus(), self.lire_wiki()
-        self.poser('session', phase='finie', **{k: r[k] for k in ('raison', 'secondes', 'jetons', 'dollars', 'points', 'taches', 'deposes', 'journal')}, panne=edition.sans_chemin((r['pannes'] or [''])[-1]) or None)
+        self.poser('session', phase='finie', **{k: r[k] for k in ('raison', 'secondes', 'jetons', 'dollars', 'points', 'taches', 'ensemble', 'deposes', 'journal')}, panne=edition.sans_chemin((r['pannes'] or [''])[-1]) or None)
         self.lancer(self.regarder_agents, 0)
         self.lancer(self.regarder_sites)
 
@@ -816,6 +867,7 @@ class Lanceur:
         self.pause.set()
         self.stop_essai.set()
         self.fini.set()
+        self.regard.set()
         s = self.session                                       # lue une fois : elle finit peut-être entre deux lectures
         if s:
             s.arreter('fermee')

@@ -92,7 +92,8 @@ Sous Linux et macOS, écris `python3` à la place de `python`, partout. Sous Win
    **Linux, macOS** : `sh cosmos.sh`, avec Python 3.9 ou plus déjà là.
 2. Choisis ton agent (Claude Code, Codex, un modèle qui tourne chez toi, ou [un autre](cosmos/lanceur/BRANCHER.md)), puis combien tu donnes. L'unité dépend de l'agent : une part de ton
    abonnement, du temps, ou des dollars ou des jetons si tu paies avec une clé. Un modèle local passe d'abord un examen, et ne fait que des contrôles.
-3. Choisis CHERCHER, puis clique sur LANCER. Le lanceur donne des tâches à ton agent, une à la fois, compte ce qu'elles coûtent, et l'arrête au don. Un léger dépassement est possible.
+3. Choisis CHERCHER, puis clique sur LANCER. Le lanceur donne des tâches à ton agent, compte ce qu'elles coûtent, et l'arrête au don. Un léger dépassement est possible.
+   Si ton ordinateur a la place, plusieurs agents travaillent en même temps, une tâche chacun, sur le même don. Le nombre est écrit à côté de LANCER ; pour le changer : PARAMÈTRES, puis PART DE L'ORDINATEUR.
    La fenêtre parle la langue de ton navigateur, français ou anglais ; pour en changer : PARAMÈTRES, puis LANGUE.
 4. Rien n'est publié sans toi : tu lis le texte entier à l'écran, puis tu l'envoies. **Un envoi part avec ton compte GitHub, et il est public.** Pendant son travail, ton agent cherche en ligne avec les mots de la question.
 
@@ -105,8 +106,8 @@ Sous Linux et macOS, écris `python3` à la place de `python`, partout. Sous Win
 <summary>Deux autres écrans : une séance en cours, et la page Communauté</summary>
 
 <p align="center">
-  <img src="images/session.png" width="600" alt="Une séance en cours : la barre du don avance, l'agent vérifie une question, et le travail déjà fait s'affiche dessous. Un bouton ARRÊTER."><br>
-  <sub>Une séance, avec des données d'exemple : ce que fait ton agent, ce qu'il a déjà dépensé, et de quoi l'arrêter. Les questions montrées sont inventées.</sub>
+  <img src="images/session.png" width="600" alt="Une séance à quatre agents : la barre du don avance, chaque agent a sa ligne, et le travail déjà fait s'affiche dessous. Un bouton ARRÊTER."><br>
+  <sub>Une séance à quatre agents, avec des données d'exemple : ce que fait chacun, ce qu'ils ont déjà dépensé, et de quoi les arrêter. Les questions montrées sont inventées.</sub>
 </p>
 
 <p align="center">
@@ -146,6 +147,7 @@ Le site qui donne le cosmos voit ton adresse internet et les morceaux demandés.
 
 - Le lanceur : Claude Code, sous Windows. Sous Linux, il n'a tourné que sur une seule machine, sans écran et sans vrai agent. Codex n'a encore rien déposé par le lanceur, un modèle local n'y a jamais fait une session
   entière, et macOS n'a jamais été essayé.
+- Plusieurs agents à la fois : essayé avec de faux agents seulement, sous Windows. Jamais encore avec de vrais agents.
 - `Cosmos.exe` : un seul PC, sous Windows 11. Son bouton CHOISIR n'a pas encore été cliqué à la main.
 - L'installation par un agent ([la marche qu'il suit](INSTALLER.md)) : un vrai agent (Claude Code, avec son plus petit modèle) a lu la marche et dit ce qu'il ferait ; aucun ne l'a encore faite jusqu'au bout.
 - **Les programmes qui contrôlent les tickets ont encore peu servi.** Le contrôle a été essayé sur GitHub le 24/12/2026, avec nos propres tickets, de simples réservations ; refaire là-bas le calcul joint à un ticket n'a pas
@@ -281,7 +283,7 @@ The site that serves the cosmos sees your internet address and the pieces you as
 
 **The easy way: the launcher.** On Windows, double-click `Cosmos.cmd`: the first time, it tells you, waits for your go-ahead, then downloads Python from
 python.org (13 MB) into this folder; nothing is installed elsewhere. On Linux or macOS, run `sh cosmos.sh`, with Python 3.9 or later. Pick your agent and how much you give (a share of your subscription, time, or dollars or tokens if you pay with a key), choose SEARCH FOR QUESTIONS, then click START. It stops your agent when the
-amount you gave is used up; it may go slightly over. A local model takes a test first, and only does checks. The window follows your browser's language, English or French; to change it: SETTINGS, then LANGUAGE.
+amount you gave is used up; it may go slightly over. If your computer has room, several agents work at the same time, one task each, on the same amount: the number is next to START; to change it: SETTINGS, then SHARE OF THIS COMPUTER. A local model takes a test first, and only does checks, one at a time. The window follows your browser's language, English or French; to change it: SETTINGS, then LANGUAGE.
 Nothing is published without you: you read the whole text, then you send it. **It goes out under your GitHub account, and it is public.** While it works, your agent searches the web with the words of the question. With Claude Code and Codex, the launcher refuses writes outside the agent's own work folder and stops a session that acts without asking. An agent you
 plug in yourself has whatever rights you give it. All of them read pages written by strangers: leave nothing private in the repository folder.
 
@@ -290,7 +292,7 @@ plug in yourself has whatever rights you give it. All of them read pages written
   <sub>The launcher's home screen, with sample data. From top to bottom: what is connected, how much you give, search or answer, start.</sub>
 </p>
 
-**Tried for real so far.** The launcher: Claude Code on Windows. On Linux, it has only run on one machine, with no screen and no real agent. Codex has not submitted anything through the launcher yet, a local model has never completed a whole session in it, and macOS has never been tried. `Cosmos.exe`: one PC, Windows 11; its BROWSE button has not been clicked by hand yet. Setup by an agent ([the steps it follows](INSTALLER.md)): one real agent (Claude Code, with its smallest model) has read the steps and said what it would do; none has run the whole setup yet.
+**Tried for real so far.** The launcher: Claude Code on Windows. On Linux, it has only run on one machine, with no screen and no real agent. Codex has not submitted anything through the launcher yet, a local model has never completed a whole session in it, and macOS has never been tried. Several agents at once: tried with fake agents only, on Windows; never with real agents yet. `Cosmos.exe`: one PC, Windows 11; its BROWSE button has not been clicked by hand yet. Setup by an agent ([the steps it follows](INSTALLER.md)): one real agent (Claude Code, with its smallest model) has read the steps and said what it would do; none has run the whole setup yet.
 **The programs that check issues have had little use so far.** The check was tried on GitHub on 24 December 2026, with our own issues, simple reservations only; redoing the calculation attached to an issue has not been tried there yet.
 The repository's other programs have been running there since it opened, on 25 December 2026. The first submissions may hit a failure: your work stays on your machine.
 

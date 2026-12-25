@@ -278,7 +278,7 @@ class Horloge:
     def time(self):
         return 1e6 + self.t
 
-    monotonic = time
+    monotonic = perf_counter = time
 
     def wait(self, n=None):
         self.t += n
