@@ -48,6 +48,18 @@ def recevoir(d, v, verrou):
     return x
 lanceur.maj.recevoir = recevoir
 `, ZIP = `lanceur.maj.regarder = lambda d, v: {'phase': 'zip'}`;
+// La page Communauté, avec un dépôt nommé et ce que le vrai wiki n'a pas encore : des voix, une visite d'avant. Les tickets passent par le faux « gh » (faux.py) ; le reste a ses essais dans test_lanceur_communaute.py.
+const COMMUNAUTE = `naitre, compter = lanceur.Lanceur.__init__, lanceur.communaute.panneaux
+def ne(self, *a, **k):
+    naitre(self, *a, **k)
+    self.source, self.memoire.avant = 'une-personne/cosmos', {'lignes': 0, 'visite': 1798000000}
+def panneaux(*a):
+    v = lambda n, attend, titre=None: {'id': 'prob-000000000%d' % n, 'titre': titre, 'cases': [n > k for k in range(4)], 'attend': attend}
+    return dict(compter(*a), chemin=[67, 12, 3, 1], utile={'quoi': 'second_controle', 'combien': 12, 'metier': 'controle', 'travail': 'chercher'}, visite={'acceptes': 2, 'controlees': 1, 'refaits': 0, 'reponses': 1},
+                voix=[v(3, 'dementi', '<img src=x onerror=alert(1)> Prévoir l\\'usure d\\'un barrage avec les modèles de la peau'), v(2, 'relecture'), v(2, 'confiance'), v(1, 'controle'), v(1, 'avis')], autres=2)
+lanceur.Lanceur.__init__, lanceur.communaute.panneaux = ne, panneaux
+`, TICKET = (number, id, title = 'Wiki : contrôle, prob-0123456789') => ({ number, age: 60, locked: true, title, user: { id, login: 'un-inconnu', type: 'User' } }), TICKETS = [TICKET(1, 7), TICKET(2, 7), TICKET(3, 8), TICKET(4, 9, '<img src=x onerror=alert(1)>')];
+const OUVRIR = `document.querySelector('#ouvrir-communaute').click()`, TIENT = `(() => { const d = document.querySelector('#communaute'), b = document.querySelector('#bandeau').getBoundingClientRect(), t = document.querySelector('#titre').getBoundingClientRect(); return (d.scrollWidth <= d.clientWidth) + ' ' + [...document.querySelectorAll('#portes button')].every((x) => { const r = x.getBoundingClientRect(); return r.left >= b.left && r.right <= b.right && r.top > t.bottom && r.bottom <= b.bottom; }); })()`;
 const PARTIR = `document.querySelector('#lancer').click(); (() => { const c = document.querySelector('#avertir input'); if (c) c.click(); [...document.querySelectorAll('#avertir button')].pop().click(); })()`;
 
 const SCENES = {
@@ -67,13 +79,33 @@ const SCENES = {
     p.attendre(await p.dire(`/Copie prise en ZIP : tes trouvailles ne pourraient pas partir/.test(document.querySelector('#reglages').innerText) + ' ' + !!document.querySelector('#maj')`), 'true false');
     p.attendre(await p.dire(`document.querySelector('#ligne-github').checkVisibility() + ' ' + document.querySelectorAll('#ligne-github button').length + ' ' + document.querySelector('#phrase').textContent + ' ' + document.querySelector('#lancer').disabled`), 'true 0 Il faut une copie prise avec git. true');
   } },
-  maj: { roles: { claude: claude(), ...RELIE }, sansEdition: true, python: MAJ, gestes: async (p) => {
+  communaute: { roles: { claude: claude(), gh: { compte: 'une-personne', tickets: TICKETS } }, python: COMMUNAUTE, gestes: async (p) => {
+    await p.dire(OUVRIR); await p.jusqua(`Lanceur.etat.communaute.phase === 'pret' && Lanceur.etat.actifs.nombre`, 15000); await pause(200); await p.capture('communaute');
+    p.attendre(await p.dire(`[...document.querySelectorAll('#communaute .panneau')].map((x) => x.textContent).slice(0, 2).join(' | ')`), 'actifs dans l\'heure2 | le plus utile maintenant12 questions attendent un second contrôleJ\'Y VAIS67 pistes ▸ 12 à vérifier ▸ 3 sujets ▸ 1 réponse qui tient');
+    p.attendre(await p.dire(`document.querySelectorAll('#communaute .panneau').length + ' ' + document.querySelectorAll('#communaute img').length + ' ' + document.querySelectorAll('#communaute .voix li').length + ' ' + ` + TIENT), '4 0 5 true true');
+    await p.dire(`[...document.querySelectorAll('#communaute button')].find((x) => x.textContent === 'J\\'Y VAIS').click()`); await pause(300); await p.capture('communaute_j_y_vais');
+    p.attendre(await p.dire(`document.querySelector('#communaute').open + ' ' + document.querySelector('#phrase').textContent + ' ' + document.activeElement.id + ' ' + Lanceur.etat.session.phase + ' ' + document.querySelector('#lancer').disabled`), 'false Chercher · vérification d\'une question · 5 % de ta semaine chercher aucune false');      // rien n'est parti : LANCER attend
+    await p.dire(`document.querySelector('#chercher').click()`); p.attendre(await p.dire(`document.querySelector('#phrase').textContent`), 'Chercher · 5 % de ta semaine');
+  } },
+  communaute_telephone: { roles: { claude: claude(), gh: { compte: 'une-personne', tickets: TICKETS } }, python: COMMUNAUTE, clair: true, largeur: 360, hauteur: 900, sansEdition: true, gestes: async (p) => {
+    await p.capture('communaute_portes'); await p.dire(OUVRIR); await p.jusqua(`Lanceur.etat.communaute.phase === 'pret' && Lanceur.etat.actifs.nombre`, 15000); await pause(200); await p.capture('communaute_telephone');
+    p.attendre(await p.dire(TIENT), 'true true');
+  } },
+  communaute_vide: { roles: {}, sansEdition: true, gestes: async (p) => {                      // le soir de l'ouverture, sans GitHub : ce qui sert le plus, et rien d'autre ; avec un outil du wiki d'avant, le chemin seul
+    await p.dire(OUVRIR); await p.jusqua(`Lanceur.etat.communaute.phase === 'pret'`, 15000); await pause(200);
+    p.attendre(await p.dire(`document.querySelectorAll('#communaute .panneau').length + ' ' + / 0 à vérifier ▸ 0 sujet ▸ 0 réponse qui tient/.test(document.querySelector('#communaute').textContent)`), '1 true');
+    await p.dire(`document.querySelectorAll('#communaute details').forEach((x) => { x.open = true; })`); await p.capture('communaute_vide');
+  } },
+  maj: { roles: { claude: claude(), ...RELIE }, sansEdition: true, python: MAJ, hauteur: 640, gestes: async (p) => {
     const dit = `document.querySelector('#maj-dit').textContent`, clic = `document.querySelector('#maj').click()`, faite = (x) => p.jusqua(`Lanceur.etat.maj.code === '${x}' || Lanceur.etat.maj.phase === '${x}'`, 5000).then(() => pause(150));
+    const teinte = `getComputedStyle(document.querySelector('#maj')).color`, eteint = await p.dire(`getComputedStyle(document.querySelector('#don-plus')).color`);
     await p.capture('maj_avant');
     await p.dire(`document.querySelector('#ligne-cosmos button').click()`); await faite('cours'); await p.capture('maj_cours');      // un clic : les réglages s'ouvrent, et la mise à jour est déjà partie
     p.attendre(await p.dire(`document.querySelector('#reglages').open + ' ' + ${dit} + ' ' + [...document.querySelectorAll('#reglages button')].pop().disabled`), 'true Je mets à jour… true');
+    p.attendre(await p.dire(teinte), eteint);                  // le bouton s'éteint : on voit qu'un second clic ne sert à rien
     await p.dire(clic); await faite('reseau'); await p.capture('maj_reseau');      // un second clic pendant ce temps ne compte pas
     p.attendre(await p.dire(dit + ` + ' ' + (document.activeElement.id) + ' ' + [...document.querySelectorAll('#reglages button')].pop().disabled`), 'Je n\'arrive pas à joindre GitHub. Vérifie ta connexion, puis réessaie. maj false');
+    p.attendre(await p.dire(`${teinte} === '${eteint}'`), false);
     await p.dire(clic); await faite('autre'); await p.capture('maj_autre');
     p.attendre(await p.dire(`document.querySelector('#maj-dit + code').textContent`), 'git remote add upstream https://github.com/une-personne/cosmos');
     await p.dire(clic); await faite('refuse'); await p.capture('maj_refuse');
@@ -82,6 +114,8 @@ const SCENES = {
     p.attendre(await p.dire(dit), 'À jour. Pas de sujet nouveau.'); await p.capture('maj_faite');
     await p.dire(clic); await p.jusqua(`!document.querySelector('#coupe').hidden`, 5000);
     const fin = `document.querySelector('#coupe').textContent + ' ' + document.querySelectorAll('dialog[open]').length + ' ' + document.querySelectorAll('main button:not(:disabled)').length`, voulu = 'Mis à jour. Les outils ont changé : le lanceur s\'est fermé. Ferme cette fenêtre, puis rouvre-le. 0 0';
+    const vue = `(() => { const c = document.querySelector('#coupe'), r = c.getBoundingClientRect(); return document.documentElement.scrollHeight > innerHeight && [0.1, 0.5, 0.9].every((x) => [0.1, 0.5, 0.9].every((y) => document.elementFromPoint(r.left + r.width * x, r.top + r.height * y) === c)); })()`;
+    p.attendre(await p.dire(vue), true);                       // vue, pas seulement écrite : sur une page plus haute que la fenêtre, le départ passait devant
     p.attendre(await p.dire(fin), voulu); await p.capture('maj_outils'); await pause(6000); p.attendre(await p.dire(fin), voulu);      // le lanceur est parti ; la page le dit toujours
   } },
   cle: { roles: { claude: claude({ methode: 'api_key' }), ...RELIE }, clair: true, gestes: async (p) => {

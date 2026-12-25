@@ -50,6 +50,7 @@ def crier(texte):
 try:
     import agents  # noqa: E402
     import ciel  # noqa: E402
+    import communaute  # noqa: E402
     import conduite  # noqa: E402
     import droits  # noqa: E402
     import edition  # noqa: E402
@@ -133,10 +134,12 @@ class Lanceur:
         self.relectures, self.age, self.verrou_maj = 0, 900, os.path.join(self.a_moi, 'maj.verrou')
         self.essais, self.essaye = lire_json(os.path.join(self.a_moi, 'essais.json'), {}), None      # l'examen de chaque modèle local ; celui qui est en cours
         self.essais = {k: r for k, r in self.essais.items() if EMPREINTE.fullmatch(k)} if isinstance(self.essais, dict) else {}      # rangé sous l'empreinte du modèle : sous son nom, un autre pourrait prendre sa place
+        self.memoire = communaute.Memoire(os.path.join(self.a_moi, 'communaute.json'))
         self.etat = {'cosmos': {'phase': 'cherche'}, 'agent': {'phase': 'cherche'}, 'limites': {'phase': 'lecture'}, 'github': {'phase': 'cherche'},
                      'wiki': self.lire_wiki(), 'reglages': self.reglages, 'carte': '/carte/%s/' % self.cle_carte,
                      'equivalences': lire_json(os.path.join(ICI, 'equivalences.json'), {}), 'don': self.lire_recus(), 'session': {'phase': 'aucune'}, 'envoi': {'phase': 'aucun'},
-                     'preuves': processeur.peut_prouver(), 'sites': {'liste': [], 'faute': None, 'site': None, 'reste': None}, 'maj': {'phase': 'sans'}}
+                     'preuves': processeur.peut_prouver(), 'sites': {'liste': [], 'faute': None, 'site': None, 'reste': None}, 'maj': {'phase': 'sans'},
+                     'communaute': {'phase': 'aucune'}, 'actifs': {}}
 
     # ------------------------------------------------------------ l'état
     def poser(self, partie, _neuf=False, **champs):
@@ -186,7 +189,7 @@ class Lanceur:
 
     def lire_recus(self):
         """Le total donné depuis le début : la somme des reçus de cette machine (une ligne par session)."""
-        t, vus, self.deja, self.lues, self.couts = {'sessions': 0, 'jetons': 0}, [], set(), set(), {}
+        t, vus, self.siens, self.deja, self.lues, self.couts = {'sessions': 0, 'jetons': 0}, [], set(), set(), set(), {}
         try:
             with open(os.path.join(self.a_moi, 'recus.jsonl'), encoding='utf-8') as f:
                 for ligne in f:
@@ -194,13 +197,14 @@ class Lanceur:
                         r = json.loads(ligne)
                         t = {'sessions': t['sessions'] + 1, 'jetons': t['jetons'] + max(0, int(r['jetons']))}
                         vus.append(r)
-                        self.deja |= {str(d['id']) for d in r.get('deposes') or []}
+                        self.siens |= {str(d['id']) for d in r.get('deposes') or []}
                         (self.lues if r.get('agent') == 'local' else self.deja).update(str(x) for x in r.get('faites') or [])      # lu par un modèle local sans rien trouver : un agent plus fort peut encore le prendre
                         self.couts.setdefault(str(r.get('unite')), {}).update({str(m): int(n) for m, n, bien in r.get('couts') or [] if bien})
                     except (ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError):
                         pass                                   # une ligne coupée : ce reçu-là est perdu, pas les autres
         except OSError:
             pass
+        self.deja |= self.siens
         return dict(t, calage=self.caler(vus), couts=self.couts.get('jetons', {}))
 
     @staticmethod
@@ -231,7 +235,7 @@ class Lanceur:
             travail(*a)
         except Exception as e:                                 # rien ne doit laisser l'écran bloqué sur « en cours »
             r = edition.refus(e)
-            self.poser({self.regarder_agents: 'agent', self.regarder_github: 'github', self.donner: 'session', self.preparer_envoi: 'envoi', self.envoyer: 'envoi', self.regarder_sites: 'sites', self.rouvrir: 'sites', self.regarder_maj: 'maj', self.mettre_a_jour: 'maj'}.get(travail, 'cosmos'),
+            self.poser({self.regarder_agents: 'agent', self.regarder_github: 'github', self.donner: 'session', self.preparer_envoi: 'envoi', self.envoyer: 'envoi', self.regarder_sites: 'sites', self.rouvrir: 'sites', self.regarder_maj: 'maj', self.mettre_a_jour: 'maj', self.regarder_communaute: 'communaute', self.regarder_actifs: 'actifs'}.get(travail, 'cosmos'),
                        phase='refus', code=r.code, detail=r.detail)
 
     def demarrer(self):
@@ -380,6 +384,32 @@ class Lanceur:
             return {'site': site, 'fin': self._fin(fin)} if avant and not (type(fin) in (int, float) and fin <= time.time()) else None
         self.regarder_sites(geste, site)
 
+    # ------------------------------------------------------------ la page Communauté
+    def regarder_communaute(self):
+        """Elle vient de s'ouvrir : ce qui se calcule ici, sans rien demander à personne. Les panneaux d'avant restent à l'écran pendant ce temps."""
+        self.poser('communaute', phase='cherche')
+        a = self.choisi or {'cle': None}
+        S = session.Session(DEPOT, self.a_moi, self.selon_la_machine(a), None, 'chercher', (), None, {}, deja=self.deja | (self.lues if a['cle'] == 'local' else set()))
+        titres = dict(communaute.titres_en_chemin(lire_json(os.path.join(DEPOT, 'atelier', 'index.json'))), **{s['id']: s['titre'] for s in self.etat['wiki']['sujets']})
+        r = communaute.panneaux(S, lire_json(os.path.join(DEPOT, 'wiki', 'index.json')), titres, self.siens, self.etat['github'].get('compte'), self.memoire.avant.get('lignes'))
+        lignes = r.pop('lignes')
+        self.poser('communaute', True, phase='pret', depuis=self.memoire.avant.get('visite'), **r)
+        if lignes is not None:
+            self.memoire.garder(lignes=lignes, visite=int(time.time()))
+
+    def regarder_actifs(self):
+        """La page le demande tant qu'elle est ouverte, et elle seule : page fermée, rien n'est lu. Si c'est trop tôt, rien n'est lu non plus. Le dépôt est celui d'edition.json, jamais celui des réglages."""
+        vu = {}
+        if self.source and self.etat['github']['phase'] == 'relie':
+            communaute.lire_actifs(self.memoire, session.wiki(DEPOT), self.source, self.vide)
+            vu = self.memoire.actifs(int(time.time()))
+        if vu != self.etat['actifs']:
+            self.poser('actifs', True, **vu)
+
+    def selon_la_machine(self, agent):
+        """L'agent, sans les métiers qui calculent si ce processeur ne sait pas prouver un calcul."""
+        return agent if self.etat['preuves'] else dict(agent, metiers=tuple(m for m in agent.get('metiers') or session.MINUTES if m not in session.CALCULENT))
+
     # ------------------------------------------------------------ mettre à jour cette copie
     def regarder_maj(self):
         avant, sujets = maj.en_cours(self.verrou_maj) and maj.tete(DEPOT), {s['id'] for s in self.etat['wiki']['sujets']}
@@ -504,6 +534,11 @@ class Lanceur:
             self.regler('averti', sorted({*self.reglages['averti'], o['agent']}))
         elif action == 'github':
             self.lancer(self.regarder_github)
+        elif action == 'communaute':
+            self.lancer(self.regarder_actifs)
+            self.lancer(self.regarder_communaute)
+        elif action == 'actifs':
+            self.lancer(self.regarder_actifs)
         elif action == 'rouvrir':
             if o.get('site') not in [x['site'] for x in self.etat['sites']['liste']]:
                 raise ValueError('ce site n\'est pas dans la liste')
@@ -561,9 +596,10 @@ class Lanceur:
             raise ValueError('un autre agent')
         self.pas_de_maj()
         connus = {s['id'] for s in self.etat['wiki']['sujets']}
-        v, genre = don.get('valeur'), don.get('genre')
+        v, genre, metier = don.get('valeur'), don.get('genre'), o.get('metier')      # metier : ce que J'Y VAIS a préparé, ou None
         if o.get('travail') not in ('chercher', 'resoudre') or not isinstance(sujets, list) or not set(sujets) <= connus or voulu is None or genre != voulu \
-                or isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 < v <= {'part': 100, 'dollars': 1000, 'jetons': 1e9, 'minutes': 1440}.get(genre, 0):
+                or isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 < v <= {'part': 100, 'dollars': 1000, 'jetons': 1e9, 'minutes': 1440}.get(genre, 0) \
+                or metier is not None and metier not in session.PREMIERS[o['travail']]:
             raise ValueError('demande de session illisible')
         if a.get('famille') == 'local' and (o['travail'] != 'chercher' or not a['essai'].get('sait')):
             raise ValueError('ce modèle n\'a pas réussi son examen')
@@ -576,7 +612,7 @@ class Lanceur:
             if self.fil and self.fil.is_alive():
                 return
             self.stop.clear()
-            self.fil = threading.Thread(target=self._proteger, args=(self.donner, o['travail'], sujets, genre, float(v), argent, a, choisi), daemon=True)
+            self.fil = threading.Thread(target=self._proteger, args=(self.donner, o['travail'], sujets, metier, genre, float(v), argent, a, choisi), daemon=True)
             self.poser('envoi', True, phase='aucun')
             self.poser('session', True, phase='prepare', travail=o['travail'], genre=genre, valeur=v)
             self.fil.start()                                   # avant de rendre le verrou : sinon une seconde demande, au même instant, ouvrirait une seconde session
@@ -592,11 +628,9 @@ class Lanceur:
             return 'dollars' if a['cle'] == 'claude' else 'jetons'
         return 'part' if l.get('fenetres') else 'jetons'
 
-    def donner(self, travail, sujets, genre, valeur, argent, a, choisi):
-        """a, choisi : l'agent tel qu'il était quand la personne a dit oui, à l'écran et ici."""
-        agent, cle, eq = dict(choisi, offre=a.get('offre')), self.reglages['payer'] == 'cle', self.etat['equivalences']
-        if not self.etat['preuves']:
-            agent['metiers'] = tuple(m for m in agent.get('metiers') or session.MINUTES if m not in session.CALCULENT)
+    def donner(self, travail, sujets, metier, genre, valeur, argent, a, choisi):
+        """metier : à faire d'abord, ou None. a, choisi : l'agent tel qu'il était quand la personne a dit oui, à l'écran et ici."""
+        agent, cle, eq = self.selon_la_machine(dict(choisi, offre=a.get('offre'))), self.reglages['payer'] == 'cle', self.etat['equivalences']
         fenetre = pris = par_point = None
         if agent['cle'] == 'local' and locaux.empreinte(a['modele']) != a['empreinte']:      # même nom, autre modèle : son examen ne vaut plus
             self.lancer(self.regarder_agents)
@@ -618,7 +652,7 @@ class Lanceur:
         s = self.session = session.Session(DEPOT, self.a_moi, agent, session.Don(genre, valeur, eq['compter'], fenetre, pris, par_point), travail, sujets,
                                            lambda **k: self.poser('session', **k), eq, argent != 'non', cle, self.deja | (self.lues if agent['cle'] == 'local' else set()), self.couts.get('secondes' if genre == 'minutes' else 'jetons'), self.plus,
                                            minutes={'controle': min(480, max(60, 2 * a['essai']['minutes']))} if agent['cle'] == 'local' else None,
-                                           relire=lambda: {f['genre']: f['pris'] for f in self.lire_limites(agent)['fenetres']})
+                                           relire=lambda: {f['genre']: f['pris'] for f in self.lire_limites(agent)['fenetres']}, premier=metier, parmi=lambda: self.memoire.parmi(int(time.time())))
         if self.fini.is_set() or self.stop.is_set():
             s.arreter('fermee' if self.fini.is_set() else 'personne')
         try:

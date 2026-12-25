@@ -193,8 +193,9 @@ def fermer(p):
             pass
 
 
-def demander(commande, dossier, duree, env=None, entree=''):
-    """(code de sortie, texte) d'une commande courte, lancée dans un dossier vide ; (None, '') si elle ne part pas ou dure trop. « entree » : ce qu'elle lit."""
+def demander(commande, dossier, duree, env=None, entree='', au_plus=SORTIE_MAX):
+    """(code de sortie, texte) d'une commande courte, lancée dans un dossier vide ; (None, '') si elle ne part pas ou dure trop. « entree » : ce qu'elle lit. au_plus : octets gardés de sa réponse ;
+    si elle en dit beaucoup plus, elle est arrêtée."""
     try:
         p = ouvrir(commande, dossier, env=env)
     except (OSError, ValueError):
@@ -205,7 +206,7 @@ def demander(commande, dossier, duree, env=None, entree=''):
     try:
         p.stdin.write(entree.encode('utf-8'))
         p.stdin.close()
-        texte = p.stdout.read(SORTIE_MAX).decode('utf-8', 'replace')
+        texte = p.stdout.read(au_plus).decode('utf-8', 'replace')
         code = p.wait(5)
         return (None if trop.is_set() else code), texte
     except (OSError, ValueError, subprocess.TimeoutExpired):
