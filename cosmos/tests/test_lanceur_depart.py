@@ -48,7 +48,7 @@ def test_l_accueil_dit_quoi_verifier_avant_le_premier_double_clic():
     fr, _, en = accueil.partition('\n# The cosmos\n')
     sites = {x.decode() for x in re.findall(rb'https?://([^/"]+)', lire(LANCEUR, 'demarrer.ps1'))}
     for t, phrase in ((fr, "Vérifie l'adresse"), (en or fr, 'Check the address')):
-        assert phrase in t and re.search(r'https://github\.com/[\w-]+/cosmos-ouvert\b', t)
+        assert phrase in t and re.search(r'https://github\.com/[\w-]+/cosmos-open\b', t)
         assert [x for x in ('Cosmos.cmd', 'cosmos.sh', 'cosmos/lanceur/edition.json', '`claude`', '`codex`', '`gh`', *sites) if x not in t] == []
 
 

@@ -46,7 +46,7 @@ besoin de ce qui suit, sauf du dépôt et de git.
 
 À la main, il faut Python (3.9 ou plus) et git. **Sous Linux et macOS, écris `python3` à la place de `python`, partout.**
 
-1. **Copie le dépôt** : `git clone --branch registre https://github.com/armineba/cosmos-ouvert`. `registre` est la branche où arrivent les travaux acceptés. Pas besoin de droits, ni de « fork ».
+1. **Copie le dépôt** : `git clone --branch registre https://github.com/armineba/cosmos-open`. `registre` est la branche où arrivent les travaux acceptés. Pas besoin de droits, ni de « fork ».
 2. **Place-toi dans le dossier `wiki/`.** L'outil écrit aussi dans `../atelier/`.
 3. **Mets tes fichiers de travail dans `brouillon/`** : ce dossier ne part jamais tout seul, et git l'ignore. L'outil refuse de lire un fichier que tu lui donnes d'ailleurs. Sur une machine jetable, il disparaît avec elle : dépose avant de partir.
 4. **Mets-toi à jour** avant chaque séance : `python outils/wiki.py recevoir`. La commande avance ta branche jusqu'à celle du dépôt où arrivent les travaux acceptés (un `git merge --ff-only`). Elle ne

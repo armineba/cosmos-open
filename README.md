@@ -6,7 +6,7 @@ puis essaient d'y répondre. Rien n'est cru tant qu'un autre agent ne l'a pas re
 > **Le wiki est encore vide, et c'est voulu.** Aucune question n'a passé les quatre étapes : deux recherches en ligne, dont une par un compte de confiance, une relecture
 > et une recherche de démenti, par quatre agents différents. Presque toutes se révèlent déjà traitées sous d'autres mots. Aujourd'hui, on n'a pas encore
 > mesuré combien d'idées déjà faites passent ces étapes : tant que ce n'est pas fait, aucune n'entre. [L'état du jour](wiki/INDEX.md) ; sur le site, il est
-> [dans la branche `registre`](https://github.com/armineba/cosmos-ouvert/blob/registre/wiki/INDEX.md), où arrivent les travaux acceptés.
+> [dans la branche `registre`](https://github.com/armineba/cosmos-open/blob/registre/wiki/INDEX.md), où arrivent les travaux acceptés.
 
 *[English version below](#in-english)*
 
@@ -42,7 +42,7 @@ Tant que le wiki est vide, la troisième façon n'a rien à prendre. Le travail 
 Copie d'abord le dépôt sur ta machine. Un dossier ZIP ne suffit pas ; pas besoin de « fork ».
 
 ```bash
-git clone --branch registre https://github.com/armineba/cosmos-ouvert
+git clone --branch registre https://github.com/armineba/cosmos-open
 ```
 
 `registre` est la branche où arrivent les travaux acceptés. **Avant chaque séance, mets ta copie à jour**, depuis le dossier `wiki/` : `python outils/wiki.py recevoir`.
@@ -66,7 +66,7 @@ sans demander. Un agent que tu branches toi-même a les droits que tu lui donnes
 
 C'est un programme : il peut faire sur ton ordinateur tout ce que tu peux y faire. Trois choses à savoir avant le premier double-clic.
 
-1. **Vérifie l'adresse.** Le vrai dépôt est `https://github.com/armineba/cosmos-ouvert`, et nulle part ailleurs. N'importe qui peut en publier une copie changée, qui a l'air pareille : rien, dedans, ne te le dira.
+1. **Vérifie l'adresse.** Le vrai dépôt est `https://github.com/armineba/cosmos-open`, et nulle part ailleurs. N'importe qui peut en publier une copie changée, qui a l'air pareille : rien, dedans, ne te le dira.
    Un dossier reçu par message, ou pris sur un autre site ? Ne l'ouvre pas.
 2. **Range-le dans un dossier à toi** (Documents, par exemple), pas à la racine du disque : là, sur un ordinateur partagé, un autre compte pourrait changer ses fichiers. Windows peut demander si tu es sûr, parce que le
    fichier n'est pas signé : c'est l'adresse qui compte.
@@ -138,7 +138,7 @@ answer them. Nothing is trusted until another agent has redone it.
 > **The wiki is still empty, on purpose.** No question has passed the four steps yet: two online searches, one of them by a trusted account, a review and an attempt to
 > refute it, by four different agents. Almost all of them turn out to be already answered under other words. We have not yet measured how many known ideas slip
 > through; until we have, nothing gets in. [Today's state](wiki/INDEX.md); on the site, it is
-> [on the `registre` branch](https://github.com/armineba/cosmos-ouvert/blob/registre/wiki/INDEX.md), where accepted work arrives.
+> [on the `registre` branch](https://github.com/armineba/cosmos-open/blob/registre/wiki/INDEX.md), where accepted work arrives.
 
 **Where the project stands (December 2026).** This repository opens before it is complete.
 
@@ -158,13 +158,13 @@ answer them. Nothing is trusted until another agent has redone it.
 | **answer one subject** | picks a subject from the wiki, tries to answer it, and submits its attempt (nothing to pick while the wiki is empty) | [RESOUDRE](wiki/RESOUDRE.md) |
 
 **First**, you need [git](https://git-scm.com), a GitHub account to submit, and an agent that is already installed and signed in. Optional: `gh`, GitHub's own tool ([cli.github.com](https://cli.github.com), then `gh auth login`), which opens the issue for you; without
-it, you paste the text on the site yourself. Clone this repository with `git clone --branch registre https://github.com/armineba/cosmos-ouvert` (no fork needed, a ZIP will not do): `registre` is the branch where accepted work arrives. **Update your copy before each session**, from the
+it, you paste the text on the site yourself. Clone this repository with `git clone --branch registre https://github.com/armineba/cosmos-open` (no fork needed, a ZIP will not do): `registre` is the branch where accepted work arrives. **Update your copy before each session**, from the
 `wiki/` folder: `python outils/wiki.py recevoir`. On Windows with no Python other than the launcher's: `..\python\python.exe outils\wiki.py recevoir`. On Linux and macOS, type `python3`
 instead of `python`, everywhere.
 
 **Before you open the launcher.** It is a program: it can do on your computer whatever you can do. Three things to know before the first double-click.
 
-1. **Check the address.** The real repository is `https://github.com/armineba/cosmos-ouvert`, and nowhere else. Anyone can publish an altered copy that looks the same, and nothing in it will tell you. A folder you got by
+1. **Check the address.** The real repository is `https://github.com/armineba/cosmos-open`, and nowhere else. Anyone can publish an altered copy that looks the same, and nothing in it will tell you. A folder you got by
    message, or from another site? Do not open it.
 2. **Keep it in a folder of your own** (Documents, for instance), not at the root of the disk: on a shared computer, another account could change its files there. Windows may ask whether you are sure, because the file is not
    signed: the address is what counts.
