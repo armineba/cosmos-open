@@ -27,11 +27,13 @@ If the share driven by news coverage is removed from internet searches about hea
 
 ## Pourquoi
 
-Même donnée, deux littératures : la santé a dû apprendre à séparer la recherche due au besoin de celle due aux journaux ; l'énergie se sert de la série brute.
+Même donnée, deux littératures : la santé a dû apprendre à séparer la recherche due au besoin de celle due aux journaux ; dans ce qui a été lu, l'énergie se sert de la série brute.
 
 ## Déjà connu
 
-Côté santé, la séparation est explicite et publiée (« Assessment of the Impact of Media Coverage on COVID-19-Related Google Trends Data », 2020, Journal of Medical Internet Research 22(8) e19611 ; préprint medRxiv 2021, DOI 10.1101/2021.01.18.21250056), et les recherches internet servent déjà à prévoir la consommation et le prix du gaz. Référence la plus proche : Journal of Medical Internet Research 22(8) e19611, 2020 — https://www.jmir.org/2020/8/e19611/
+La forme large de cette question est déjà traitée : voir [la page large](../deja-faits/prob-27176ba3bd.md). Cette piste n'y ajoute qu'une comparaison : le signal corrigé est-il plus utile que la série brute ? Ce point reste à contrôler.
+
+Côté santé, la séparation est explicite et publiée (aussi dans un préprint medRxiv de 2021, DOI 10.1101/2021.01.18.21250056), et les recherches internet servent déjà à prévoir la consommation et le prix du gaz. Référence la plus proche : « Assessment of the Impact of Media Coverage on COVID-19-Related Google Trends Data », Journal of Medical Internet Research 22(8) e19611, 2020 — https://www.jmir.org/2020/8/e19611/
 
 Ce qui n'est pas apparu dans ces recherches : la séparation elle-même, appliquée aux recherches sur le chauffage ou les coupures.
 
@@ -40,7 +42,7 @@ Ce qui n'est pas apparu dans ces recherches : la séparation elle-même, appliqu
 - Question étroite : deux à quatre recherches en ligne le 2026-12-22, titres et résumés seulement ; aucun travail vu qui la traite. Ce n'est pas un contrôle complet. Les mots exacts sont dans le contrôle de la page large.
 - Mots exacts de la carte : 0 publication commune, recompté le 2026-12-22 ; 0,011 attendue au hasard (3 385 publications pour A, 1 049 pour B).
 - Citations entre les deux bouts : 4.
-- Variantes de mots contrôlées : demande et prix de l'énergie, pétrole, attention des investisseurs, prévision boursière × infodémiologie, surveillance par les recherches internet : 0 publication commune, pour 283 928 et 5 033 (5 attendues au hasard) ; vaut aussi pour le rang 124.
+- Variantes de mots contrôlées : demande et prix de l'énergie, pétrole, attention des investisseurs, prévision boursière × infodémiologie, surveillance par les recherches internet : 0 publication commune, pour 283 928 et 5 033 (5 attendues au hasard).
 - Ponts : google trends (140 publications avec A, 351 avec B) ; baidu index (59 publications avec A, 21 avec B) ; internet search volume (25 publications avec A, 14 avec B).
 
 ## Réserve
@@ -53,13 +55,12 @@ inconnu
 
 ## À lire
 
+- « Assessment of the Impact of Media Coverage on COVID-19-Related Google Trends Data » (2020), https://www.jmir.org/2020/8/e19611/
 - W4402828440 (2024) « Investor attention and corporate financialization: Evidence from internet search volume »
-- W2001738056 (2013) « Investor attention and abnormal performance of timberland investments in the United States »
 - W3111853578 (2020) « Telehealth Demand Trends During the COVID-19 Pandemic in the Top 50 Most Affected Countries: Infodemiological Evaluation »
 - W2910155579 (2019) « Association Between Cancer Incidence and Mortality in Web-Based Data in China: Infodemiology Study »
 
 ## Sources
 
 - prob-27176ba3bd
-- controle-b651e52b5a
-- Projet COSMOS, questions resserrées du 2026-12-22, piste coeur1-18 (hors dépôt)
+- controle-5a2e2decdbfd09581816e2979a5536ab

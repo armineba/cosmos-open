@@ -27,13 +27,15 @@ Given how long a wind lull has already lasted and the weather at hand, can we sa
 
 ## Pourquoi
 
-L'analyse de survie répond à « combien de temps cela va-t-il encore durer ? » en tenant compte de l'âge atteint et de facteurs qui changent en route. L'éolien calcule des durées, mais pas cette chance de finir sachant l'âge.
+L'analyse de survie répond à « combien de temps cela va-t-il encore durer ? » en tenant compte de l'âge atteint et de facteurs qui changent en route. Dans ce qui a été lu, l'éolien calcule des durées, mais pas cette chance de finir sachant l'âge.
 
 ## Déjà connu
 
-Le champ a son nom, « Dunkelflaute » (en anglais « energy drought », « wind drought »), et il mesure déjà fréquence, durée, période de retour et seuils (arXiv:2402.06758, 2024 ; arXiv:2410.00244). Référence la plus proche : arXiv:2402.06758, 2024 — https://arxiv.org/abs/2402.06758
+La forme large de cette question est déjà traitée : voir [la page large](../deja-faits/prob-444a8d79f0.md). Cette piste laisse de côté la durée des prix élevés. Elle garde un seul point : l'âge de la période sans vent et le temps qu'il fait disent-ils mieux qu'une prévision heure par heure si elle va finir ? Ce point reste à contrôler.
 
-Ce qui n'est pas apparu dans ces recherches : la durée restante conditionnée à l'âge déjà atteint — le taux de sortie — n'est pas ce que ces travaux calculent.
+Le champ a son nom, « Dunkelflaute » (en anglais « energy drought », « wind drought »), et il mesure déjà fréquence, durée, période de retour et seuils (aussi dans « Multi-threshold time series analysis enables characterization of variable renewable energy droughts in Europe », arXiv:2410.00244). Référence la plus proche : « Measuring the Dunkelflaute: How (not) to analyze variable renewable energy shortage », 2024 — https://arxiv.org/abs/2402.06758
+
+Ce qui n'est pas apparu dans ces recherches : un calcul de la durée restante sachant l'âge déjà atteint, c'est-à-dire le taux de sortie.
 
 ## Preuves de l'absence
 
@@ -41,7 +43,7 @@ Ce qui n'est pas apparu dans ces recherches : la durée restante conditionnée �
 - Mots exacts de la carte : 0 publication commune, recompté le 2026-12-22 ; 0,07 attendue au hasard (4 374 publications pour A, 5 023 pour B).
 - Citations entre les deux bouts : 57.
 - Variantes de mots contrôlées : vitesse et ressource du vent, prévision éolienne, pics et prévision de prix × analyse de survie, modèle de Cox, données censurées, événements répétés, risques concurrents : 7 publications communes au lieu de 8 attendues au hasard ; aucune ne porte sur la durée des périodes sans vent.
-- Ponts : weibull distribution (1360 publications avec A, 354 avec B) ; maximum likelihood estimation (206 publications avec A, 974 avec B).
+- Ponts : weibull distribution (1 360 publications avec A, 354 avec B) ; maximum likelihood estimation (206 publications avec A, 974 avec B).
 
 ## Réserve
 
@@ -53,6 +55,7 @@ inconnu
 
 ## À lire
 
+- « Measuring the Dunkelflaute: How (not) to analyze variable renewable energy shortage » (2024), https://arxiv.org/abs/2402.06758
 - W1964342496 (2000) « Modern estimation of the parameters of the Weibull wind speed distribution for wind energy analysis »
 - W1835720201 (2008) « A review of wind speed probability distributions used in wind energy analysis »
 - W1496753898 (1999) « Theory & Methods: Generalized exponential distributions »
@@ -61,5 +64,4 @@ inconnu
 ## Sources
 
 - prob-444a8d79f0
-- controle-598753ecbf
-- Projet COSMOS, questions resserrées du 2026-12-22, piste coeur1-99 (hors dépôt)
+- controle-9e67bb87a9f9c7153c916e94d61e0958

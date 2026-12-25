@@ -28,11 +28,11 @@ An aircraft propeller placed in air already slowed by the airframe needs less en
 
 Même physique des deux côtés : un disque qui prend ou donne de l'élan à l'air. Les deux métiers utilisent le même modèle (le disque actuateur) sans se lire.
 
-Hypothèse du lecteur, écrite avant tout essai : les outils qui placent les hélices sur une aile aideraient à placer de petites machines dans le sillage des grandes.
+Hypothèse : les outils qui placent les hélices sur une aile aideraient à placer de petites machines dans le sillage des grandes.
 
 ## Déjà connu
 
-Rien de noté à la lecture. L'auteur de cette page n'a rien cherché en ligne.
+Rien de noté à la lecture de la carte. L'auteur de cette page n'a rien cherché en ligne.
 
 ## Preuves de l'absence
 
@@ -51,6 +51,7 @@ Un calcul simple avant tout : le gain survit-il quand la machine prend de l'éne
 
 ## À lire
 
+- « Benefits of collocating vertical-axis and horizontal-axis wind turbines in large wind farms » (2016), https://doi.org/10.1002/we.1990 (trouvé par le contrôle)
 - W2406935772 (2016) « The flow upstream of a row of aligned wind turbine rotors and its effect on power production »
 - W4399490131 (2024) « Numerical Investigation of Atmospheric Boundary Layer Control in Wind Farms with Multirotor Systems »
 - W4380487155 (2023) « Numerical Investigation of High-Lift Propeller Positions for a Distributed Propulsion System »
@@ -58,4 +59,4 @@ Un calcul simple avant tout : le gain survit-il quand la machine prend de l'éne
 
 ## Sources
 
-- Projet COSMOS, `brut/_cosmos/predicteur/pistes_coeur_2_relues_2026-12-22.json`, rang 174 (hors dépôt)
+- Lecture de la carte COSMOS du 2026-12-21

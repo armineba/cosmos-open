@@ -26,9 +26,9 @@ To protect bats, wind turbines stop on some mild nights with weak wind, followin
 
 ## Pourquoi
 
-Le lien est une règle d'exploitation, pas un mot : pour protéger les chauves-souris, des parcs s'arrêtent la nuit, par vent faible et temps doux, en saison de migration. Les biologistes mesurent la perte d'énergie ; aucune publication de la base ne la relie à la prévision ou au prix.
+Le lien est une règle d'exploitation, pas un mot : pour protéger les chauves-souris, des parcs s'arrêtent la nuit, par vent faible et temps doux, en saison de migration. Les biologistes mesurent la perte d'énergie ; aucune publication vue dans la carte ne la relie à la prévision ou au prix.
 
-Hypothèse du lecteur, écrite avant tout essai : ces arrêts suivent des seuils publics (vent, température, heure, saison) : ils créeraient une erreur répétée et prévisible de la prévision éolienne certaines nuits d'août à octobre, donc un écart entre le prix de la veille et l'intrajour.
+Hypothèse : ces arrêts suivent des seuils publics (vent, température, heure, saison) ; ils créeraient une erreur répétée et prévisible de la prévision éolienne certaines nuits d'août à octobre, donc un écart entre le prix de la veille et l'intrajour.
 
 ## Déjà connu
 
@@ -51,12 +51,11 @@ Chiffrer d'abord le volume arrêté. Le reste est inconnu.
 
 ## À lire
 
+- « National-scale impacts on wind energy production under curtailment scenarios to reduce bat fatalities » (2022)
 - W2147064831 (2001) « Avian Collisions with Wind Turbines: A Summary of Existing Studies and Comparisons to Other Sources of Avian Collision Mortality in the United States »
-- W1935183989 (2014) « Home range and resource selection by GPS‐monitored adult golden eagles in the Columbia Plateau Ecoregion: Implications for wind power development »
 - W2035326470 (2012) « Scavenger removal: Bird and bat carcass persistence in a tropical wind farm »
 - W2767672412 (2017) « Scavenger removal of bird carcasses at simulated wind turbines: Does carcass type matter? »
 
 ## Sources
 
-- Projet COSMOS, `brut/_cosmos/predicteur/pistes_coeur_relues_2026-12-22.json`, rang 126 (hors dépôt)
-- Projet COSMOS, rapport `liens-reels.md` du 2026-12-22, partie « Pistes pour les chasseurs »
+- lecture de la carte COSMOS du 2026-12-21

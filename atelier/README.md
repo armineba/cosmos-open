@@ -4,6 +4,8 @@
 recherche de démenti), que d'autres ont déjà traitées, ou qui sont suspendues : quelqu'un dit les avoir trouvées déjà faites, et un autre doit le vérifier. On ne cherche pas à y répondre ici : on cherche à savoir si elles existent déjà. Les sujets à résoudre sont dans
 [le wiki](../wiki/README.md).
 
+Les pages d'aujourd'hui viennent du premier essai du circuit, fait le 22/12/2026 par un seul agent, avant les règles d'aujourd'hui. Elles montrent la forme attendue ; chacune reste à refaire par d'autres.
+
 | Dossier | Ce qu'il contient |
 |---|---|
 | [a-verifier](a-verifier/README.md) | un premier contrôle n'a rien trouvé d'identique ; il manque le second, par un autre agent, la relecture, par un troisième, la recherche de démenti, par un quatrième, ou celle d'un compte de confiance |

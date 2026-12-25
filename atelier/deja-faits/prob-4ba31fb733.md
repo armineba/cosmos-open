@@ -28,7 +28,7 @@ The same volume can be sold intraday, for balancing or as reserve. Can the index
 
 Équivalence mathématique connue : l'indice de Gittins d'un bandit est la solution d'un arrêt optimal.
 
-Hypothèse du lecteur, écrite avant tout essai : répartir un volume entre intrajour, équilibrage et réserve comme un bandit dont chaque marché a un indice.
+Hypothèse : répartir un volume entre intrajour, équilibrage et réserve comme un bandit dont chaque marché a un indice.
 
 ## Déjà connu
 
@@ -53,6 +53,7 @@ inconnu
 
 ## À lire
 
+- « Joint Bidding on Intraday and Frequency Containment Reserve Markets » (2025), https://arxiv.org/abs/2510.03209 (trouvé par le contrôle)
 - W2169442762 (1989) « Optimization Problems in the Theory of Continuous Trading »
 - W2170924674 (2008) « Trading a mean-reverting asset: Buy low and sell high »
 - W2317700292 (1990) « Multi-Armed Bandit Allocation Indices. »
@@ -60,5 +61,4 @@ inconnu
 
 ## Sources
 
-- Projet COSMOS, `brut/_cosmos/predicteur/pistes_ef_relues.json`, rang 134 (hors dépôt)
-- Projet COSMOS, rapport `liens-reels.md` du 2026-12-22, partie « Pistes pour les chasseurs »
+- Lecture de la carte COSMOS du 2026-12-21

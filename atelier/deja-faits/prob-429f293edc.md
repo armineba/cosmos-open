@@ -28,7 +28,7 @@ Underground, microbes consume part of the stored hydrogen, and the loss grows wi
 
 Contrainte physique de stockage : des microbes consomment l'hydrogène stocké et produisent du méthane ou du sulfure. La perte grandit avec la durée ; les calculs de valeur du stockage n'en parlent pas.
 
-Hypothèse du lecteur, écrite avant tout essai : une perte qui dépend du temps agit comme un taux d'intérêt propre au site : au-delà d'une certaine durée, garder l'hydrogène ne paie plus, même si l'écart de prix entre saisons est grand.
+Hypothèse : une perte qui dépend du temps agit comme un taux d'intérêt propre au site. Au-delà d'une certaine durée, garder l'hydrogène ne paie plus, même si l'écart de prix entre saisons est grand.
 
 ## Déjà connu
 
@@ -51,6 +51,7 @@ inconnu
 
 ## À lire
 
+- « Large-Scale Hydrogen Storage in Deep Saline Aquifers: Multiphase Flow, Geochemical–Microbial Interactions, and Economic Feasibility » (2025), https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12654327/ (trouvé par le contrôle)
 - W3000175194 (2020) « Seasonal energy storage for zero-emissions multi-energy systems via underground hydrogen storage »
 - W3025010539 (2020) « Feasibility analysis of utilising underground hydrogen storage facilities in integrated energy system: Case studies in China »
 - W3120344562 (2021) « Microbial side effects of underground hydrogen storage – Knowledge gaps, risks and opportunities for successful implementation »
@@ -58,5 +59,4 @@ inconnu
 
 ## Sources
 
-- Projet COSMOS, `brut/_cosmos/predicteur/pistes_coeur_relues_2026-12-22.json`, rang 90 (hors dépôt)
-- Projet COSMOS, rapport `liens-reels.md` du 2026-12-22, partie « Pistes pour les chasseurs »
+- Lecture de la carte COSMOS du 2026-12-21

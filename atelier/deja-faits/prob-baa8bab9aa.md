@@ -28,7 +28,7 @@ If algorithms choose the news investors read, do investors react more in unison?
 
 Mécanisme clair : la même nouvelle montrée à tous au même moment crée des ordres dans le même sens.
 
-Hypothèse du lecteur, écrite avant tout essai : une nouvelle mise en avant ferait bouger le prix plus fort, puis il reviendrait en partie.
+Hypothèse : une nouvelle mise en avant ferait bouger le prix plus fort, puis il reviendrait en partie.
 
 ## Déjà connu
 
@@ -51,11 +51,11 @@ inconnu
 
 ## À lire
 
-- W2066584965 (1990) « Television News and the Informed Public: An Information-Processing Approach »
+- « The Editor vs. The Algorithm: Returns to Data and Externalities in Online News » (2019), https://doi.org/10.2139/ssrn.3518959 (trouvé par le contrôle)
 - W4210416522 (2021) « Social Media Information Environments and Their Implications for the Uses and Effects of News: The PINGS Framework »
 - W3133423348 (2021) « The echo chamber effect on social media »
 - W3134323617 (2021) « Social Media, News Consumption, and Polarization: Evidence from a Field Experiment »
 
 ## Sources
 
-- Projet COSMOS, `brut/_cosmos/predicteur/pistes_coeur_2_relues_2026-12-22.json`, rang 78 (hors dépôt)
+- Lecture de la carte COSMOS du 2026-12-21
