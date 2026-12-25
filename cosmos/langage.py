@@ -167,7 +167,7 @@ PREFIXE = {'oa': 'W', 'sujets': 'S', 'moissons': 'M'}
 NOM_COUCHE = {'oa': 'papers', 'sujets': 'subjects', 'moissons': 'harvest'}
 DECALAGE = 40                            # clé d'un point = couche << 40 | ligne
 
-FICHE = '''SONDE: query a semantic map of papers (centre = energy, finance, maths). Start requests with @yourname.
+FICHE = '''SONDE: semantic paper map (centre = energy, finance, maths). Start requests with @yourname.
 x=CHAIN stores set x (letters only); CHAIN on set a updates a; else shows 8 rows. CHAIN = source then ops. Statements split by ; or newline; one starting with an op continues the chain.
 Refs W123 paper, a3 row 3 of set a, T12/K34 topic/keyword; X = "text" or ref. Numbers in %: far 50 = d>=.5.
 find X [N] · words "x" (title words) · title "exact title" · W1 W2 · nb X · path X X · docs T12 · meas X (prior art) · pt W1
