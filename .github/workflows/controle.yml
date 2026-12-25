@@ -1,6 +1,7 @@
 # Le contrôle exigé avant toute fusion dans « main ». Il ne lance que nos programmes, sans secret, avec un jeton qui ne fait que lire.
 # Il échoue dans une étape, jamais par une condition sur la tâche : une tâche sautée compte comme réussie.
-# Une demande de fusion ne porte jamais de page du wiki : elles n'entrent que par un ticket, dans la branche « registre ».
+# Une demande de fusion ne porte pas de page du wiki : elles n'entrent que par un ticket, dans la branche « registre ».
+# Seule exception : remettre les pages de « main » à l'identique de celles de « registre », toutes ensemble.
 name: controle
 on:
   pull_request:
@@ -34,11 +35,22 @@ jobs:
           git fetch -q --depth 2 origin "$FUSION"
           git checkout -q "$FUSION"
       - name: Permis
+        env:
+          # Cette étape n'a pas de jeton : « registre » se lit parce que le dépôt est public. S'il ne l'était plus, git s'arrêterait sans rien demander, et l'étape refuserait.
+          GIT_TERMINAL_PROMPT: '0'
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: credential.https://github.com.helper
+          GIT_CONFIG_VALUE_0: '!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
         run: |
           if [ "$TETE" != "$DEPOT" ]; then echo "refusé : cette demande vient d'une copie du dépôt"; exit 1; fi
           # wiki/INDEX.md et wiki/index.json peuvent changer avec l'outil (la phrase de la mesure, par exemple) : l'étape suivante refuse des listes qui ne sont pas celles que l'outil écrit.
           pages=$(git -c core.quotepath=off diff --name-only HEAD^1 HEAD -- atelier wiki/problematiques wiki/suivi)
-          if [ -n "$pages" ]; then echo "refusé : des pages du wiki sont touchées ; elles n'entrent que par un ticket"; echo "$pages"; exit 1; fi
+          if [ -n "$pages" ]; then
+            # Les pages de « registre » sont écrites par la machine. « main » peut en redevenir la copie exacte, rien d'autre : une seule page en plus, en moins ou différente, et c'est non.
+            if ! git fetch -q --depth 1 origin registre; then echo "refusé : des pages du wiki sont touchées, et la branche « registre » ne se lit pas"; echo "$pages"; exit 1; fi
+            ecart=$(git -c core.quotepath=off diff --name-only HEAD FETCH_HEAD -- atelier wiki/problematiques wiki/suivi)
+            if [ -n "$ecart" ]; then echo "refusé : des pages du wiki sont touchées ; elles n'entrent que par un ticket, ou toutes ensemble, à l'identique de « registre »"; echo "$ecart"; exit 1; fi
+          fi
       - name: Le wiki est en ordre
         run: |
           cd wiki
