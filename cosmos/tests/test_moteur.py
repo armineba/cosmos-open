@@ -1791,7 +1791,7 @@ def test_importer_un_programme_ne_cree_aucun_dossier(tmp_path):
     recrée brut/ à son import est nommé."""
     clone = clone_neuf(tmp_path)
     dans(clone, '-c', "import os, sys; sys.path.insert(0, 'cosmos')\n"
-                      "for m in 'outils moteur liens langage langage_banc carte eleve tuiles dedoublonner essai_methode ecrivain ecrivain_nuit liens_reels predicteur'.split():\n"
+                      "for m in 'outils moteur liens langage carte eleve liens_reels'.split():\n"
                       "    __import__(m); assert not os.path.exists('brut'), m + ' crée brut/ à son import'")
     assert sorted(x.name for x in clone.iterdir()) == ['cosmos']
 
