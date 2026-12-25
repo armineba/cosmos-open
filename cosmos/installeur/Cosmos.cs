@@ -611,25 +611,57 @@ namespace CosmosOpen
 
         static readonly string[][] connus = { new string[] { "claude", "Claude Code" }, new string[] { "codex", "Codex" } };
 
-        // Le chemin entier de l'agent, ou null : le premier dossier du PATH qui en a un, comme dans le terminal de la personne.
+        // Le chemin entier de l'agent, ou null : le premier du PATH qui répond, dans l'ordre du terminal de la personne. Un agent effacé laisse parfois
+        // son .cmd derrière lui : l'ouvrir ne montrerait qu'un terminal qui se ferme. « nom », sans réponse : le premier écarté, ou null s'il n'y en a aucun.
         // Les mêmes règles que pour git, et jamais le dossier courant ni celui de Cosmos.exe, même si le PATH les cite.
         static string Trouver(out string nom)
         {
+            nom = null;
+            List<string> vus = new List<string>();               // le PATH cite souvent deux fois le même dossier
             foreach (string[] agent in connus)
                 foreach (string d in Git.DuPath())
                     foreach (string fin in new string[] { ".exe", ".cmd" })
                     {
-                        nom = agent[1];
                         try
                         {
                             string f = Path.GetFullPath(Path.Combine(d, agent[0] + fin)), la = Path.GetDirectoryName(f);
                             if (Memoire.Meme(la, Environment.CurrentDirectory) || Memoire.Meme(la, Path.GetDirectoryName(Moi))) continue;
                             if (fin == ".cmd" && f.IndexOf('%') >= 0) continue;      // Windows y lirait le nom d'une variable
-                            if (File.Exists(f)) return f;
+                            if (!File.Exists(f) || vus.Contains(f.ToUpperInvariant())) continue;
+                            vus.Add(f.ToUpperInvariant());
+                            string panne = Essayer(f);
+                            if (panne == null) { nom = agent[1]; return f; }
+                            nom = nom ?? agent[1];
+                            Journal.Ecrire(Langue.T("agent écarté : ", "agent skipped: ") + f + "  (--version" + Langue.T(" : ", ": ") + panne + ")");
                         }
                         catch (Exception) { }                    // une entrée du PATH mal écrite
                     }
-            return nom = null;
+            return null;
+        }
+
+        // Lance l'agent avec « --version », sans fenêtre. null : il a rendu 0 à temps. Sinon, ce qui ne va pas ; et tout ce qu'il a lancé est arrêté.
+        static string Essayer(string programme)
+        {
+            const int secondes = 8;
+            ProcessStartInfo p = new ProcessStartInfo(programme, "--version");
+            p.UseShellExecute = false;
+            p.CreateNoWindow = true;
+            p.RedirectStandardInput = p.RedirectStandardOutput = p.RedirectStandardError = true;
+            p.WorkingDirectory = Environment.SystemDirectory;    // un .cmd cherche d'abord ses programmes dans le dossier de travail
+            try
+            {
+                using (Process processus = Process.Start(p))
+                using (Groupe g = new Groupe(processus))
+                {
+                    processus.StandardOutput.BaseStream.CopyToAsync(Stream.Null);      // lu et jeté : un tuyau plein le bloquerait
+                    processus.StandardError.BaseStream.CopyToAsync(Stream.Null);
+                    processus.StandardInput.Close();
+                    if (processus.WaitForExit(secondes * 1000)) return processus.ExitCode == 0 ? null : "code " + processus.ExitCode;
+                    g.Arreter();
+                    return Langue.T("pas de réponse en " + secondes + " secondes", "no answer within " + secondes + " seconds");
+                }
+            }
+            catch (Exception e) { return e.Message; }
         }
 
         // Ce qui ne va pas dans un chemin, ou null. L'agent le recopie dans une commande, entre guillemets : « $ », l'accent grave et les guillemets, même courbes,
@@ -660,7 +692,7 @@ namespace CosmosOpen
             quoi = Piege(Moi);
             if (quoi != null) return Dit(Code.Place, quoi);
             string programme = Trouver(out nom);
-            if (programme == null) return Dit(Code.SansAgent, null);
+            if (programme == null) return Dit(Code.SansAgent, nom);
             try
             {
                 if (ici == "") throw new DirectoryNotFoundException();
@@ -688,6 +720,8 @@ namespace CosmosOpen
             return Dit(Code.Bon, nom);
         }
 
+        public static string Verification { get { return Langue.T("Vérification de ton agent", "Checking your agent"); } }
+
         public static string Reserve { get { return Langue.T("Cosmos y range ses fichiers", "Cosmos keeps its own files there"); } }
 
         // « quoi » : le nom de l'agent, ou ce qui ne va pas dans un chemin.
@@ -698,6 +732,7 @@ namespace CosmosOpen
                 : code == Code.Adresse ? Langue.T("Avec ton agent, seule l'adresse officielle est permise.", "With your agent, only the official address is allowed.")
                 : code == Code.Dossier ? Langue.T("Avec ton agent, ce dossier ne convient pas : " + quoi + ". Choisis-en un autre.", "This folder will not work with your agent: " + quoi + ". Choose another one.")
                 : code == Code.Place ? Langue.T("Avec ton agent, range Cosmos.exe ailleurs et rouvre-le : son chemin contient " + quoi + ".", "To use your agent, move Cosmos.exe elsewhere and reopen it: its path contains " + quoi + ".")
+                : code == Code.SansAgent && quoi != null ? Langue.T(quoi + " est installé, mais ne répond pas. Répare-le ou réinstalle-le, puis réessaie.", quoi + " is installed but does not answer. Repair or reinstall it, then try again.")
                 : code == Code.SansAgent ? Langue.T("Aucun agent trouvé.\nInstalle Claude Code ou Codex, puis rouvre Cosmos.", "No agent found.\nInstall Claude Code or Codex, then reopen Cosmos.")
                 : code == Code.Guide ? Langue.T("Impossible d'écrire la marche à suivre dans %LOCALAPPDATA%\\cosmos-open.", "Cannot write the instructions to %LOCALAPPDATA%\\cosmos-open.")
                 : Langue.T("Windows n'a pas ouvert " + quoi + ".", "Windows did not open " + quoi + "."));
@@ -1048,6 +1083,7 @@ namespace CosmosOpen
         public bool ErreurAgent;                                 // cette erreur vient de l'agent, pas de la copie
         public string RefusAdresse;                              // l'agent demandé avec une autre adresse : la phrase qui refuse
         public string Agent;                                     // l'agent a la main : la phrase qui le dit
+        public bool Cherche;                                     // pas encore : on vérifie qu'il répond
         public bool Confie;                                      // il a fini : la copie est là
         public bool Ailleurs;                                    // mais pas dans le dossier choisi au départ
         public int Avance = -1;                                  // pour cent, ou -1 : rien en cours
@@ -1259,7 +1295,7 @@ namespace CosmosOpen
             Signe s = Signe.Rien;
             if (e.EnCours) dit = e.Arret ? Langue.T("Arrêt", "Stopping") : e.Avance >= 100 ? Langue.T("Ouverture", "Opening") : Langue.T("Copie du dépôt", "Copying the repository");
             else if (e.Erreur != null) { dit = e.Erreur; s = Signe.Faux; }
-            else if (e.Agent != null) { dit = e.Agent; s = Signe.Bon; }
+            else if (e.Agent != null) { dit = e.Agent; s = e.Cherche ? Signe.Rien : Signe.Bon; }
             else if (e.GitManque) { dit = Langue.T("Il manque git,\nl'outil qui copie le dépôt.", "git is missing:\nit copies the repository."); s = Signe.Attention; }
             else if (e.Installe) dit = e.Confie ? Langue.T("Cosmos est prêt" + (e.Ailleurs ? ", dans un autre dossier" : "") + ".\nOuvre-le ici, pas depuis ton agent.", "Cosmos is ready" + (e.Ailleurs ? ", in another folder" : "") + ".\nOpen it here, not from your agent.") : Langue.T("Tout est prêt.", "Everything is ready.");
             else dit = Langue.T("Copie le dépôt, puis ouvre Cosmos.", "Copies the repository,\nthen opens Cosmos.");
@@ -1281,9 +1317,9 @@ namespace CosmosOpen
 
             agent.Visible = confier;
             agent.Enabled = e.Dossier.Contenu != Contenu.Refuse;
-            second.Visible = reessayer || attend;
+            second.Visible = reessayer || attend && !e.Cherche;
             second.Text = attend ? Langue.T("ANNULER", "CANCEL") : Langue.T("RÉESSAYER", "TRY AGAIN");
-            guet.Enabled = !image && e.Agent != null;
+            guet.Enabled = !image && e.Agent != null && !e.Cherche;
             principal.Creux = e.EnCours;
             principal.Text = e.EnCours ? Langue.T("ARRÊTER", "STOP") : e.Agent != null || e.Installe && e.Confie ? Langue.T("OUVRIR COSMOS", "OPEN COSMOS") : e.GitManque ? Langue.T("PRENDRE GIT", "GET GIT") : e.Installe ? Langue.T("OUVRIR", "OPEN") : Langue.T("INSTALLER", "INSTALL");
             principal.Enabled = e.EnCours ? !e.Arret && e.Avance < 100 : e.Agent == null && (e.GitManque || e.Pret);
@@ -1381,7 +1417,24 @@ namespace CosmosOpen
             if (etat.Agent != null) return;                      // un seul à la fois
             Rafraichir();
             if (etat.Installe || etat.EnCours || etat.Dossier.Contenu == Contenu.Refuse) return;
-            Resultat r = Agent.Ouvrir(etat.AdressePropre, etat.Dossier.Chemin);
+            string adresse = etat.AdressePropre, dossier = etat.Dossier.Chemin;
+            etat.Erreur = etat.RefusAdresse = null;
+            etat.Agent = Agent.Verification;
+            etat.Cherche = UseWaitCursor = true;
+            Montrer();
+            ActiveControl = null;
+            Thread fil = new Thread(delegate()                   // un agent qui ne répond pas prend 8 secondes : la fenêtre ne doit pas se figer
+            {
+                Resultat r = Agent.Ouvrir(adresse, dossier);
+                Ici(delegate { Rendre(r); });
+            });
+            fil.IsBackground = true;
+            fil.Start();
+        }
+
+        void Rendre(Resultat r)                                  // l'agent est ouvert, ou refusé
+        {
+            etat.Cherche = UseWaitCursor = false;
             Journal.Ecrire(r.Phrase.Replace("\n", " "));
             etat.Agent = r.Code == Code.Bon ? r.Phrase : null;
             etat.RefusAdresse = r.Code == Code.Adresse ? r.Phrase : null;
@@ -1708,6 +1761,8 @@ namespace CosmosOpen
             else if (nom == "agent-dossier-invisible") { e.ErreurAgent = true; e.Erreur = Agent.Dit(Code.Dossier, Langue.T("son chemin contient un signe invisible", "its path contains an invisible character")).Phrase; }
             else if (nom == "agent-dossier-reserve") { e.ErreurAgent = true; e.Dossier.Chemin = @"C:\Users\moi\AppData\Local\cosmos-open"; e.Erreur = Agent.Dit(Code.Dossier, Agent.Reserve).Phrase; }
             else if (nom == "agent-programme") { e.ErreurAgent = true; e.Erreur = Agent.Dit(Code.Place, Langue.T("un signe invisible", "an invisible character")).Phrase; }
+            else if (nom == "agent-cherche") { e.Agent = Agent.Verification; e.Cherche = true; }
+            else if (nom == "agent-muet") { e.ErreurAgent = true; e.Erreur = Agent.Dit(Code.SansAgent, "Claude Code").Phrase; }
             else if (nom == "agent-absent") { e.ErreurAgent = true; e.Erreur = Agent.Dit(Code.SansAgent, null).Phrase; }
             else if (nom == "agent-absent-sans-git") { e.Git = false; e.ErreurAgent = true; e.Erreur = Agent.Dit(Code.SansAgent, null).Phrase; }
             else if (nom == "agent-adresse") { e.AdresseTapee = "https://github.com/quelqu-un/cosmos-open"; e.RefusAdresse = Agent.Dit(Code.Adresse, null).Phrase; }
