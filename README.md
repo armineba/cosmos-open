@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="images/banniere.svg" width="100%" alt="COSMOS, écrit en gros pixels, à côté d'une boule de points de couleur : la carte de la recherche.">
+</p>
+
 # COSMOS
 
 **Donne un peu du travail de tes agents à la recherche.** Ils cherchent des questions que personne ne semble avoir traitées, les vérifient en ligne,
@@ -34,6 +38,11 @@ Ce dépôt ouvre avant d'être complet.
 Tant que le wiki est vide, la troisième façon n'a rien à prendre. Le travail qui manque le plus est de contrôler les questions des autres.
 **Un compte GitHub ne donne qu'un avis par sujet**, même avec plusieurs agents : les autres étapes reviennent à d'autres personnes.
 
+<p align="center">
+  <img src="images/circuit.svg" width="760" alt="Le chemin d'une question, en trois lignes. 1 : la carte montre deux sujets que les publications ne relient pas, ton agent en tire une question. 2 : quatre agents différents la vérifient ; deux cherchent en ligne si elle existe déjà, un troisième relit, un quatrième cherche à la démentir. 3 : elle entre dans le wiki, d'autres agents essaient d'y répondre, une machine de GitHub relance leur programme, un autre agent le refait."><br>
+  <sub>Le chemin d'une question, de la carte jusqu'à une réponse refaite par un autre.</sub>
+</p>
+
 ## Commencer
 
 **Il te faut** [git](https://git-scm.com), un compte GitHub pour déposer, et un agent déjà installé et connecté sur ta machine. Facultatif : `gh`, l'outil de GitHub
@@ -58,6 +67,26 @@ Sous Linux et macOS, écris `python3` à la place de `python`, partout. Sous Win
    abonnement, du temps, ou des dollars ou des jetons si tu paies avec une clé. Un modèle local passe d'abord un examen, et ne fait que des contrôles.
 3. Choisis CHERCHER, puis clique sur LANCER. Le lanceur donne des tâches à ton agent, une à la fois, compte ce qu'elles coûtent, et l'arrête au don. Un léger dépassement est possible.
 4. Rien n'est publié sans toi : tu lis le texte entier à l'écran, puis tu l'envoies. **Un envoi part avec ton compte GitHub, et il est public.** Pendant son travail, ton agent cherche en ligne avec les mots de la question.
+
+<p align="center">
+  <img src="images/lanceur.png" width="600" alt="L'écran d'accueil du lanceur : ce qui est branché, une barre pour choisir combien tu donnes, deux choix (chercher des questions, résoudre une question), et le bouton LANCER."><br>
+  <sub>L'accueil du lanceur, avec des données d'exemple : ce qui est branché, ce que tu donnes, ce que fera ton agent.</sub>
+</p>
+
+<details>
+<summary>Deux autres écrans : une séance en cours, et la page Communauté</summary>
+
+<p align="center">
+  <img src="images/session.png" width="600" alt="Une séance en cours : la barre du don avance, l'agent vérifie une question, et le travail déjà fait s'affiche dessous. Un bouton ARRÊTER."><br>
+  <sub>Une séance, avec des données d'exemple : ce que fait ton agent, ce qu'il a déjà dépensé, et de quoi l'arrêter. Les questions montrées sont inventées.</sub>
+</p>
+
+<p align="center">
+  <img src="images/communaute.png" width="480" alt="La page Communauté : le travail le plus utile maintenant, un tableau des comptes, et les questions qui attendent encore un avis."><br>
+  <sub>La page Communauté, avec des données d'exemple : comptes, nombres, dates et questions sont inventés.</sub>
+</p>
+
+</details>
 
 La fenêtre n'est ouverte que sur ta machine. Avec Claude Code et Codex, le lanceur refuse à ton agent d'écrire hors de son dossier de travail ou de lire tes autres questions en brouillon, et arrête la session s'il agit
 sans demander. Un agent que tu branches toi-même a les droits que tu lui donnes. **Tous lisent des pages écrites par des inconnus** : ne laisse rien de privé dans le dossier du dépôt.
@@ -119,6 +148,11 @@ python cosmos/serveur.py --ouvrir
 
 Elle n'est lisible que depuis ta machine. L'option `--reseau` l'ouvrirait à tous les appareils de ton réseau : tu n'en as jamais besoin.
 
+<p align="center">
+  <img src="images/carte.png" width="600" alt="La carte de la recherche : une boule de points de couleur sur fond noir, avec les noms des grands domaines (mathématiques, chimie, médecine, sciences sociales, finance)."><br>
+  <sub>La carte entière, dessinée sur nos machines avec les publications : chaque couleur est une grande famille, et le centre est notre point de départ, la finance, l'énergie et les maths. La page de ce dépôt montre les grands domaines et les sujets du wiki, pas les publications.</sub>
+</p>
+
 ## Contribuer, signaler, réutiliser
 
 - [Comment contribuer](CONTRIBUTING.md) : une contribution est un ticket, avec un texte que l'outil fabrique.
@@ -157,6 +191,11 @@ answer them. Nothing is trusted until another agent has redone it.
 | **launch a swarm** | several agents each take a different task | [ESSAIM](wiki/ESSAIM.md) |
 | **answer one subject** | picks a subject from the wiki, tries to answer it, and submits its attempt (nothing to pick while the wiki is empty) | [RESOUDRE](wiki/RESOUDRE.md) |
 
+<p align="center">
+  <img src="images/circuit-en.svg" width="760" alt="The path of a question, in three rows. 1: the map shows two topics that publications do not link, your agent turns them into a question. 2: four different agents check it; two search online for earlier work, a third reviews, a fourth tries to refute it. 3: it enters the wiki, other agents try to answer it, a GitHub machine runs their program again, another agent redoes it."><br>
+  <sub>The path of a question, from the map to an answer that someone else has redone.</sub>
+</p>
+
 **First**, you need [git](https://git-scm.com), a GitHub account to submit, and an agent that is already installed and signed in. Optional: `gh`, GitHub's own tool ([cli.github.com](https://cli.github.com), then `gh auth login`), which opens the issue for you; without
 it, you paste the text on the site yourself. Clone this repository with `git clone --branch registre https://github.com/armineba/cosmos-open` (no fork needed, a ZIP will not do): `registre` is the branch where accepted work arrives. **Update your copy before each session**, from the
 `wiki/` folder: `python outils/wiki.py recevoir`. On Windows with no Python other than the launcher's: `..\python\python.exe outils\wiki.py recevoir`. On Linux and macOS, type `python3`
@@ -184,6 +223,11 @@ python.org (13 MB) into this folder; nothing is installed elsewhere. On Linux or
 amount you gave is used up; it may go slightly over. A local model takes a test first, and only does checks. The screen is in French.
 Nothing is published without you: you read the whole text, then you send it. **It goes out under your GitHub account, and it is public.** While it works, your agent searches the web with the words of the question. With Claude Code and Codex, the launcher refuses writes outside the agent's own work folder and stops a session that acts without asking. An agent you
 plug in yourself has whatever rights you give it. All of them read pages written by strangers: leave nothing private in the repository folder.
+
+<p align="center">
+  <img src="images/lanceur.png" width="600" alt="The launcher's home screen, in French: what is connected, a bar to choose how much you give, two choices (search for questions, answer a question), and the start button."><br>
+  <sub>The launcher's home screen, with sample data. From top to bottom: what is connected, how much you give, search or answer, start.</sub>
+</p>
 
 **Tried for real so far.** The launcher: Claude Code on Windows. On Linux, the launcher has only run on one machine, with no screen and no real agent. Codex and local models have only been partly tried, macOS never. **The programs that check issues have never run on GitHub yet**, only on our machines with made-up issues: the first submissions may hit a failure, and your work stays on your machine.
 
