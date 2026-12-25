@@ -21,12 +21,23 @@ CONNUS = {'claude': 'Claude Code', 'codex': 'Codex'}
 CLES = {'claude': ('ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'), 'codex': ('CODEX_API_KEY', 'OPENAI_API_KEY')}       # présentes : l'outil peut payer à l'usage
 TOUTES_LES_CLES = {x for l in CLES.values() for x in l}
 DETOUR = re.compile(r'CLAUDE_CODE_USE_(BEDROCK|VERTEX|FOUNDRY|MANTLE|GATEWAY|ANTHROPIC_AWS)|(ANTHROPIC|OPENAI|CODEX)\w*_BASE_URL')      # un autre service que celui de l'éditeur
+DE_SESSION = re.compile(r'CLAUDECODE|CLAUDE_PID|CLAUDE_EFFORT|CLAUDE_CODE_(?!(GIT_BASH_PATH|OAUTH_TOKEN)\Z).*')      # ce qu'une session de Claude Code pose dans son terminal ; pas la place de bash, ni la connexion par abonnement
 SORTIE_MAX, LECTURE = 4_000_000, 25                            # octets gardés d'une réponse ; secondes laissées à la lecture du pourcentage
 FINS = ('.exe', '.cmd', '.bat', '.com') if sys.platform == 'win32' else ('',)
 HORS = []                                                      # les dossiers où aucun programme n'est pris : le wiki, et ce qui est téléchargé (posés par lanceur.py)
 COURTES, FERME = set(), threading.Event()                       # les demandes courtes en cours ; posé : le lanceur s'en va, plus aucune ne s'ouvre
 os.environ['NoDefaultCurrentDirectoryInExePath'] = '1'         # la même règle pour Windows et pour tout ce que nous ouvrons : jamais un programme du dossier courant
 _SANS_FENETRE = {'creationflags': subprocess.CREATE_NO_WINDOW} if sys.platform == 'win32' else {'start_new_session': True}
+
+
+def oublier_la_session():
+    """Ouvert depuis le terminal de Claude Code, le lanceur a reçu les variables de cette session : un jeton de messagerie, un compte. Rien de ce que nous ouvrons n'a à les avoir. Sans CLAUDECODE,
+    ce sont des réglages de la personne : ils restent. Un autre service (DETOUR) reste toujours : l'écran doit le dire."""
+    noms = {k: k.upper() for k in os.environ}
+    if 'CLAUDECODE' in noms.values():
+        for k, nom in noms.items():
+            if DE_SESSION.fullmatch(nom) and not DETOUR.fullmatch(nom):
+                os.environ.pop(k, None)
 
 
 def python():
@@ -485,6 +496,7 @@ def github(dossier):
 def montrer():
     """« python agents.py », à la main : ce que le lanceur verrait ici, sans les chemins ni le compte."""
     sys.stdout.reconfigure(encoding='utf-8')
+    oublier_la_session()
     t = time.time()
     bons, casses = trouver(os.getcwd())
     for a in bons:
