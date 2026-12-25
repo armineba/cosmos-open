@@ -106,6 +106,7 @@ C'est un programme : il peut faire sur ton ordinateur tout ce que tu peux y fair
 | au premier double-clic, sous Windows, après ta réponse | Python, 13 Mo | `www.python.org` | par une empreinte écrite dans ce dépôt |
 | à l'ouverture, sans clic | le début du cosmos, environ 0,5 Go, puis de petits morceaux quand tu explores | l'adresse écrite dans `cosmos/lanceur/edition.json` ; tant qu'elle est vide, rien | par une empreinte écrite au même endroit |
 | à l'ouverture, sans clic | « es-tu connecté, que te reste-t-il ? » | tes propres outils, s'ils sont là : `claude` ou `codex`, et `gh` | |
+| tant que la page Communauté est ouverte et visible, une fois toutes les dix minutes au plus ; après une lecture ratée, pas avant une heure | deux listes, en lecture seule : les dépôts et les réponses de la machine depuis une heure, pour compter les comptes actifs | GitHub (`api.github.com`), le dépôt nommé dans `cosmos/lanceur/edition.json`, par ton propre `gh` ; si tu n'es pas connecté, rien | |
 | quand tu le décides | le travail de ton agent, tes trouvailles | ton agent, et GitHub | tu vois tout avant l'envoi |
 
 Le site qui donne le cosmos voit ton adresse internet et les morceaux demandés. La fenêtre est un navigateur : il contacte aussi son éditeur, Google ou Microsoft.
@@ -214,6 +215,7 @@ instead of `python`, everywhere.
 | at the first double-click, on Windows, once you agree | Python, 13 MB | `www.python.org` | against a fingerprint written in this repository |
 | when it opens, without a click | the first part of the cosmos, about 0.5 GB, then small pieces as you explore | the address in `cosmos/lanceur/edition.json`; while that is empty, nothing | against a fingerprint written in the same file |
 | when it opens, without a click | "are you signed in, what do you have left?" | your own tools, if you have them: `claude` or `codex`, and `gh` | |
+| while the Community page is open and visible, at most once every ten minutes; after a failed read, not for an hour | two lists, read only: the last hour's deposits and the machine's answers, to count active accounts | GitHub (`api.github.com`), the repository named in `cosmos/lanceur/edition.json`, through your own `gh`; if you are not signed in, nothing | |
 | when you decide | your agent's work, your findings | your agent, and GitHub | you see everything before it is sent |
 
 The site that serves the cosmos sees your internet address and the pieces you ask for. The window is a browser: it also contacts its maker, Google or Microsoft.

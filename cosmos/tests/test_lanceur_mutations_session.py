@@ -120,10 +120,10 @@ def test_ce_que_l_editeur_n_a_pas_encore_compte():
 
 # ================================================================ la tâche choisie
 def test_le_sujet_choisi_ou_rien(depot, tmp_path, monkeypatch):
-    """S033. La personne a choisi une question : si elle n'est pas libre, on ne travaille pas à une autre à sa place."""
+    """S033. La personne a choisi une question : si elle n'est pas libre, on ne travaille pas à une autre à sa place. Sans choix, l'une des libres : laquelle, c'est l'outil qui la tire."""
     monkeypatch.setattr(session.Session, 'libres', lambda self, w, metier: [(metier, x, x) for x in ('prob-aaaaaaaaaa', 'prob-bbbbbbbbbb') if metier == 'tentative'])
     choix = lambda *sujets: une_session(depot, tmp_path, SEMAINE(5), 'resoudre', sujets).prochaine()
-    assert choix()[1] == 'prob-aaaaaaaaaa' and choix('prob-bbbbbbbbbb')[1] == 'prob-bbbbbbbbbb' and choix('prob-cccccccccc', 'prob-bbbbbbbbbb')[1] == 'prob-bbbbbbbbbb'
+    assert choix()[1] in ('prob-aaaaaaaaaa', 'prob-bbbbbbbbbb') and choix('prob-bbbbbbbbbb')[1] == 'prob-bbbbbbbbbb' and choix('prob-cccccccccc', 'prob-bbbbbbbbbb')[1] == 'prob-bbbbbbbbbb'
     assert choix('prob-cccccccccc') is None
 
 

@@ -28,6 +28,7 @@ SANS_NOUVELLE, SANS_COMPTE = 90, 300                          # secondes : sans 
 ESSAIS, PAUSE = 3, 10                                          # lectures ratées de suite avant de dire que l'éditeur ne donne plus son pourcentage ; secondes entre deux
 LOCAL_LU = 'modèle local'                                     # le mot du wiki, champ « lu par » : son avis attend celui d'un agent en ligne
 CALCULENT = ('tentative', 'rejeu')                             # les métiers dont le résultat est un calcul, ou la vérification d'un calcul
+PREMIERS = {'chercher': ('dementi', 'controle', 'relecture', 'resserrement'), 'resoudre': ('tentative', 'rejeu')}      # ce que la personne peut demander d'abord, avec J'Y VAIS (page Communauté)
 MINUTES = {'controle': 60, 'relecture': 120, 'resserrement': 90, 'tentative': 120, 'rejeu': 60, 'dementi': 60, 'plan': 60}
 DIT_CONCLURE = 'Le don de la personne est presque épuisé. Conclus maintenant : dépose ce qui est fini, selon ta consigne ; sinon, rends la place avec « python outils/wiki.py rendre prise-… ». Puis arrête-toi.'
 PLUS = '''- Tu es déjà dans ce dossier, et {bac}/ existe déjà. Seules les commandes de la consigne sont permises, une par appel : pas de « cd », pas de
@@ -47,6 +48,17 @@ def wiki(depot, place=('wiki', 'outils', 'wiki.py'), _garde={}):
         s.loader.exec_module(m)
         _garde[f] = m
     return _garde[f]
+
+
+def les_taches(W, w):
+    """La liste des tâches telle que l'outil la donne à un programme : leur rang, et les voix de chaque question. None avec un outil d'avant, qui ne sait pas la donner."""
+    return W.liste_des_taches(w) if hasattr(W, 'liste_des_taches') else None
+
+
+def en_tete(W, w, nom, liste, qui, parmi):
+    """La même liste, avec en tête la tâche que « qui » fait d'abord : deux ordinateurs qui partent du même état ne prennent pas la même. parmi : combien travaillent en ce moment, ou None. L'outil
+    d'avant a lui aussi une fonction « tirer », qui fait tout autre chose : il se reconnaît à ce qu'il n'a pas de « liste_des_taches ». Avec lui, l'ordre reste le sien."""
+    return W.tirer(w, nom, liste, qui, parmi) if hasattr(W, 'liste_des_taches') else liste
 
 
 class Don:
@@ -114,9 +126,10 @@ class Don:
 
 
 class Session:
-    def __init__(self, depot, a_moi, agent, don, travail, sujets, dire, equivalences, payant=False, payer_avec_la_cle=False, deja=(), couts=None, plus=(), minutes=None, relire=lambda: None):
+    def __init__(self, depot, a_moi, agent, don, travail, sujets, dire, equivalences, payant=False, payer_avec_la_cle=False, deja=(), couts=None, plus=(), minutes=None, relire=lambda: None, premier=None, parmi=lambda: None):
         self.depot, self.a_moi, self.agent, self.don, self.travail, self.sujets = depot, a_moi, agent, don, travail, list(sujets)
         self.dire, self.payant, self.payer, self.plus = dire, payant, payer_avec_la_cle, plus
+        self.premier, self.parmi = premier, parmi              # le métier à faire d'abord, si la personne l'a dit ; combien d'ordinateurs travaillent, demandé à chaque tirage
         self.minutes, self.relire, self.metiers = dict(MINUTES, **(minutes or {})), relire, agent.get('metiers') or tuple(MINUTES)      # un modèle local n'a qu'un métier
         self.W, self.ici = wiki(depot), os.path.join(depot, 'wiki')
         self.couts, self.payes, self.prix = dict(couts or {}), [], float(equivalences.get('dollars_par_million') or 0) / 1e6
@@ -137,17 +150,27 @@ class Session:
                 if metier in self.metiers and not prise and v not in self.ouvertes and (v in self.sujets or v not in nous) and (v if v.startswith('tent-') else i) not in dites
                 and not (local and self.W.pas_a_un_local(w, nom, v, i))]
 
+    def tirees(self, w, metier, de='tent-'):
+        """Les tâches libres de ce métier, celle à faire d'abord en tête. de : ce qu'on refait, une réponse ou un contrôle. Un contrôle, seulement si une question l'attend : il lui manque sa troisième
+        voix, ou un seul avis « déjà fait » l'arrête. L'outil range ceux-là sous zéro (« rang_rejeu ») ; les autres, presque tous sur des questions closes, passeraient devant celles qui restent à contrôler."""
+        nom = {v: k for k, v in self.W.SANS_ACCENT.items()}.get(metier, metier)
+        liste = [(v, i, None) for _, v, i in self.libres(w, metier) if metier != 'rejeu' or v.startswith(de) and (de == 'tent-' or self.W.rang_rejeu(w, v) < 0)]
+        return [(metier, v, i) for v, i, _ in en_tete(self.W, w, nom, liste, '%s-%d' % (self.bac, self.tour), self.parmi())]
+
     def prochaine(self):
         w = self.W.Wiki(self.ici)
-        if self.travail == 'resoudre':
+        if self.travail == 'resoudre' and self.sujets:
             t = self.libres(w, 'tentative')
-            voulus = [x for s in self.sujets for x in t if x[1] == s]
-            suite = voulus or (t + [x for x in self.libres(w, 'rejeu') if x[1].startswith('tent-')] if not self.sujets else [])
+            suite = [x for s in self.sujets for x in t if x[1] == s]      # la personne a choisi : son ordre, et rien d'autre
+        elif self.travail == 'resoudre':
+            suite = self.tirees(w, 'tentative') + self.tirees(w, 'rejeu')
         else:                                                  # d'abord ce qui ferait entrer une question dans le wiki, puis une question à contrôler, puis un lot à relire, en alternance
-            suite = self.libres(w, 'dementi')
+            suite = self.tirees(w, 'dementi') + self.tirees(w, 'rejeu', 'controle-')
             tour = ('controle', 'relecture', 'resserrement')
             for k in range(len(tour)):
-                suite += self.libres(w, tour[(self.tour + k) % len(tour)])[:1]
+                suite += self.tirees(w, tour[(self.tour + k) % len(tour)])[:1]
+        if self.premier and not self.sujets:
+            suite = self.tirees(w, self.premier)[:1] + suite
         reste, moins = self.don.reste(self.prix), max(self.couts.values(), default=0)
         for m, v, i in suite:
             if not self.ouvertes or (self.couts.get(m, moins) <= reste if reste is not None else self.don.part(self.prix) < CONCLURE):          # la première part toujours : la personne a demandé un travail

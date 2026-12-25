@@ -12,6 +12,7 @@
   const LOTS = { socle: 'les liens', sens: 'les ressemblances', mots: 'la recherche par mots', citations: 'les citations', seize_voisins: 'les voisins' };
   const FENETRES = { semaine: 'ta semaine', cinq_heures: 'tes cinq heures', modele: 'ta limite de modèle' };
   const sujets = (n) => (n > 1 ? nb.format(n) + ' sujets nouveaux' : '1 sujet nouveau');
+  const plusieurs = (n, un, des) => nb.format(n) + ' ' + (n > 1 ? des : un);
   const OFFRES = { pro: 'Pro', max: 'Max', ultra: 'Ultra', plus: 'Plus', go: 'Go', free: 'gratuit' };
 
   L.mots = {
@@ -97,7 +98,7 @@
     total: (d) => (d.sessions ? 'Déjà donné : ' + d.sessions + (d.sessions > 1 ? ' sessions, ' : ' session, ') + jetons(d.jetons) + '.' : ''),
 
     session: {
-      metiers: { controle: 'vérification d\'une question', relecture: 'relecture d\'un lot', resserrement: 'question à préciser', tentative: 'recherche d\'une réponse', rejeu: 'essai à refaire', dementi: 'recherche d\'un démenti', plan: 'préparation d\'un essai' },
+      metiers: { controle: 'vérification d\'une question', relecture: 'relecture d\'un lot', resserrement: 'question à préciser', tentative: 'recherche d\'une réponse', rejeu: 'vérification du travail d\'un autre', dementi: 'recherche d\'un démenti', plan: 'préparation d\'un essai' },
       prepare: 'préparation', arrete: 'arrêt en cours', arreter: 'ARRÊTER',
       faits: { ouvre: 'ouvre ton agent', prend: 'prend sa tâche', lit: 'lit', bases: 'interroge les bases de publications', cherche: 'cherche', page: 'lit une page', note: 'note ce qu\'il a vu', juge: 'compare',
         calcule: 'calcule', verifie: 'vérifie sa page', depose: 'dépose', ecrit: 'écrit', rend: 'rend sa place', travaille: 'travaille', conclut: 'termine' },
@@ -109,7 +110,7 @@
         illisible: 'Arrêté : ton agent ne dit plus ce qu\'il consomme.', reste_trop_peu: 'Il ne restait pas assez pour une tâche de plus.', fermee: 'Arrêté avec la fenêtre.', erreur: 'Une panne que je ne connais pas.' },
       refus: { argent: 'Ton agent n\'est plus payé comme tout à l\'heure. Rien n\'est parti.', deconnecte: 'Ton agent n\'est plus connecté.', plein: 'Il ne reste plus rien à donner.', limites: 'Ton agent ne dit plus ce qu\'il te reste.', modele: 'Ce modèle a changé depuis son examen. Refais-le.', inconnue: 'Une panne que je ne connais pas.' },
       bilan: (s) => [s.genre === 'part' ? un.format(s.points) + (s.points < 2 ? ' % donné' : ' % donnés') : s.genre === 'dollars' ? deux.format(s.dollars) + ' $' : s.genre === 'jetons' ? jetons(s.jetons) : '', Math.max(1, Math.round(s.secondes / 60)) + ' min'].filter(Boolean).join(' · '),
-      genres: { prob: 'question', controle: 'contrôle', relecture: 'relecture', plan: 'plan', tent: 'tentative', rejeu: 'essai refait' }, rien: 'Rien de déposé.', aConfirmer: ', à confirmer par un autre agent', rienLocal: (n) => 'Aucune réponse trouvée pour ' + (n > 1 ? 'ces ' + n + ' questions' : 'cette question') + '. Rien de déposé.', envoyer: 'ENVOYER AU WIKI', retour: 'revenir', sites: (n) => (n > 1 ? n + ' sites fermés à tes agents' : 'un site fermé à tes agents'),
+      genres: { prob: 'question', controle: 'contrôle', relecture: 'relecture', plan: 'plan', tent: 'tentative', rejeu: 'vérification' }, rien: 'Rien de déposé.', aConfirmer: ', à confirmer par un autre agent', rienLocal: (n) => 'Aucune réponse trouvée pour ' + (n > 1 ? 'ces ' + n + ' questions' : 'cette question') + '. Rien de déposé.', envoyer: 'ENVOYER AU WIKI', retour: 'revenir', sites: (n) => (n > 1 ? n + ' sites fermés à tes agents' : 'un site fermé à tes agents'),
     },
     envoi: {
       titre: 'ENVOYER AU WIKI', prepare: 'Je prépare…', aucun: 'Rien à envoyer.', public: (d) => 'Chaque envoi est public, sous ton nom, sur ' + d + '. Relis avant.', sansDepot: 'Écris d\'abord dans RÉGLAGES le wiki où envoyer.', envoyer: 'envoyer', envoie: 'J\'envoie…', parti: 'envoyé',
@@ -151,6 +152,21 @@
         compte: 'Rien n\'est changé : ce dossier vient d\'un autre compte, ou d\'une clé, et git refuse de le lire. S\'il est bien à toi, dans un terminal :',
         certificat: 'Rien n\'est changé : je ne peux pas vérifier que c\'est bien GitHub qui répond. Essaie d\'un autre réseau : le tien se met peut-être entre nous.',
         sans_controle: 'Rien n\'est changé : ton git ne vérifie pas à qui il parle. Pour qu\'il le fasse, dans un terminal :', inconnue: 'Je n\'ai pas pu mettre à jour. Rien n\'est changé.' },
+    },
+    communaute: {                                              // jamais « connecté » : on compte des dépôts, pas des présents. Une piste n'est pas un sujet ; une réponse qui tient n'a pas été relue au fond
+      titre: 'COMMUNAUTÉ', cherche: 'Je regarde…', rien: 'Rien à montrer pour l\'instant.', refus: 'Je n\'ai pas pu regarder.', fermer: 'FERMER', allerA: 'J\'Y VAIS',
+      actifs: 'actifs dans l\'heure', combien: (a) => ({ moins: 'au moins ', plus: 'plus de ' }[a.genre] || '') + nb.format(a.nombre), lu: (t) => 'lu ' + quand(t),
+      utile: 'le plus utile maintenant',
+      quoi: { dementi: (n) => plusieurs(n, 'question attend', 'questions attendent') + ' une recherche de démenti', rejeu: (n) => (n > 1 ? nb.format(n) + ' réponses attendent qu\'un autre les refasse' : '1 réponse attend qu\'un autre la refasse'),
+        second_controle: (n) => plusieurs(n, 'question attend', 'questions attendent') + ' un second contrôle', tentative: (n) => plusieurs(n, 'sujet attend', 'sujets attendent') + ' une réponse',
+        controle: (n) => plusieurs(n, 'piste attend', 'pistes attendent') + ' un contrôle', resserrement: (n) => plusieurs(n, 'piste trop large à préciser', 'pistes trop larges à préciser'), relecture: (n) => plusieurs(n, 'lot à relire', 'lots à relire') },
+      etapes: [(n) => (n > 1 ? 'pistes' : 'piste'), () => 'à vérifier', (n) => (n > 1 ? 'sujets' : 'sujet'), (n) => (n > 1 ? 'réponses qui tiennent' : 'réponse qui tient')],
+      pourquoi: 'pourquoi aucun sujet ?', porte: (x) => 'Aucune question ne peut encore entrer dans le wiki : ' + x + '.',
+      voix: 'les voix qui manquent', cases: (n) => plusieurs(n, 'voix', 'voix') + ' sur 4', autres: (n) => 'et ' + plusieurs(n, 'autre', 'autres'),
+      attend: { avis: 'un avis « déjà fait » est à vérifier', controle: 'attend un second contrôle', confiance: 'attend le contrôle d\'un compte de confiance', relecture: 'attend une relecture', dementi: 'attend une recherche de démenti' },
+      visite: 'depuis ta dernière visite',
+      recu: { acceptes: (n) => plusieurs(n, 'dépôt accepté', 'dépôts acceptés'), controlees: (n) => (n > 1 ? nb.format(n) + ' de tes questions contrôlées' : '1 de tes questions contrôlée'), refaits: (n) => (n > 1 ? nb.format(n) + ' de tes travaux refaits par d\'autres' : '1 de tes travaux refait par un autre'),
+        reponses: (n) => plusieurs(n, 'réponse', 'réponses') + ' à tes questions' },
     },
     coupe: 'Le lanceur s\'est arrêté. Ferme cette fenêtre et relance-le.',
     expire: 'Cette adresse a déjà servi. Ferme cette fenêtre et relance le lanceur.',

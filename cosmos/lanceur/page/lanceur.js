@@ -23,6 +23,7 @@
   $('titre').append(L.titre('C*SMOS', 6));
   $('ouvrir-reglages').append(L.picto('reglages')); $('ouvrir-reglages').setAttribute('aria-label', M.reglages); $('ouvrir-reglages').title = M.reglages;
   $('voir').append(L.picto('voir'), el('span', '', M.voirAttend));
+  $('ouvrir-communaute').append(L.picto('communaute'), el('span', '', M.communaute.titre));
   $('don-titre').textContent = M.don.titre;
   $('lancer').textContent = M.lancer;
   $('sujet-q').placeholder = M.sujets.cherche; $('sujet-q').setAttribute('aria-label', M.sujets.cherche);
@@ -30,7 +31,7 @@
   $('choix').setAttribute('aria-label', M.travail); $('s-titre').tabIndex = -1;
   const montrerCiel = L.ciel($('ciel'));
 
-  let E = null, travail = 'chercher', don = null, cielDe = null;     // E : l'état ; don : ce que la personne a choisi
+  let E = null, travail = 'chercher', premier = null, don = null, cielDe = null;     // E : l'état ; don : ce que la personne a choisi ; premier : le métier que J'Y VAIS a préparé
   const choisis = new Set(), peints = {};
   const change = (cle, ...quoi) => { const t = JSON.stringify(quoi); if (peints[cle] === t) return false; peints[cle] = t; return true; };
 
@@ -121,8 +122,8 @@
   });
 
   // ---------------------------------------------------------------- chercher, résoudre, et les sujets du wiki
-  function choisir(quoi) {
-    travail = quoi;
+  function choisir(quoi, metier = null) {                       // un clic sur CHERCHER ou RÉSOUDRE : pas de métier en particulier
+    travail = quoi; premier = metier;
     for (const cle of ['chercher', 'resoudre']) { $(cle).setAttribute('aria-checked', String(travail === cle)); $(cle).tabIndex = travail === cle || (!travail && cle === 'chercher') ? 0 : -1; }
     $('sujets').hidden = travail !== 'resoudre' || !E.wiki.sujets.length;
     if (travail === 'resoudre') peindreSujets();
@@ -136,7 +137,7 @@
     const vus = tous.filter((s) => { const t = simple(s.titre + ' ' + s.id); return mots.every((m) => t.includes(m)); });
     $('sujet-liste').replaceChildren(...vus.slice(0, AU_PLUS).map((s) => {
       const c = el('input'); c.type = 'checkbox'; c.checked = choisis.has(s.id);
-      c.onchange = () => { if (c.checked) choisis.add(s.id); else choisis.delete(s.id); noter(); peindreDepart(); };
+      c.onchange = () => { if (c.checked) choisis.add(s.id); else choisis.delete(s.id); premier = null; noter(); peindreDepart(); };
       return el('li', '', el('label', '', c, el('span', '', s.titre)));
     }));
     const noter = () => { $('sujet-note').textContent = !tous.length ? '' : !vus.length ? M.sujets.aucun : vus.length > AU_PLUS ? M.sujets.plus(vus.length - AU_PLUS) : ''; };
@@ -153,7 +154,7 @@
     geste = ['absent', 'casse'].includes(E.agent.phase) ? [M.brancher, reglages] : local ? autre : !x ? [M.lancer, lancer] : { aucun: [M.essayer, () => agir('essayer')], cours: [M.session.arreter, () => agir('arreter')], panne: [M.encore, () => agir('essayer')], fini: autre }[x.phase];
     $('lancer').textContent = geste[0]; const rien = [P.zip, P.maj].includes(non); $('lancer').disabled = rien || !(local || x || geste[1] === reglages) && !!non;
     if (local || x || non) { p.textContent = rien ? non : local ? P.essai.resoudre : x ? dire(P.essai[x.phase === 'fini' ? 'rate' : x.phase], x) : non; return; }
-    p.replaceChildren((travail === 'chercher' ? P.chercher : choisis.size ? P.choisis(choisis.size) : P.file) + ' · ', el('b', '', combien));
+    p.replaceChildren((travail === 'chercher' ? P.chercher : choisis.size ? P.choisis(choisis.size) : P.file) + ' · ' + (premier ? S.metiers[premier] + ' · ' : ''), el('b', '', combien));
   }
   let geste = [M.lancer, () => {}];
   $('lancer').onclick = () => geste[1]();
@@ -170,7 +171,7 @@
     d.showModal();
   }
   async function partir(a, don, accord) {                       // a : l'agent que la personne avait sous les yeux
-    const r = await agir('partir', { agent: a.cle, travail, sujets: travail === 'resoudre' ? [...choisis] : [], don, accord });
+    const r = await agir('partir', { agent: a.cle, travail, sujets: travail === 'resoudre' ? [...choisis] : [], metier: premier, don, accord });
     if (r && !r.ok) { $('phrase').textContent = M.phrase.change; agir('agent'); }                    // refusé : ce que la personne a vu n'est plus vrai
   }
 
@@ -228,6 +229,30 @@
       : [e.colis.length ? el('p', ou ? '' : 'attention', ou ? V.public(ou) : V.sansDepot) : el('p', '', V.aucun), e.phase === 'envoie' ? el('p', '', V.envoie) : e.faute ? el('p', 'attention', V.faute) : '', ...e.colis.map(colis),
         e.restent.length ? el('details', '', el('summary', '', V.restent(e.restent.length)), ...e.restent.map((x) => el('p', '', x.id + ' : ' + x.pourquoi))) : '']).filter(Boolean),
     el('div', 'boutons', !attend && relie && (e.colis || []).some((c) => !c.adresse) ? bouton(V.plusTard, () => d.close()) : bouton(V.fermer, () => d.close(), 'fort')));
+  }
+
+  // ---------------------------------------------------------------- la communauté : des nombres, des heures, et nos mots ; un inconnu a pu écrire le titre d'une question : du texte, jamais du HTML ni un lien
+  const C = M.communaute;
+  $('ouvrir-communaute').onclick = () => { if (!E) return; agir('communaute'); peindreCommunaute(); $('communaute').showModal(); };
+  setInterval(() => { if (E && $('communaute').open && !document.hidden) agir('actifs'); }, 30000);      // page fermée ou cachée : rien n'est demandé ; ouverte, le lanceur ne lit qu'une fois en dix minutes
+  function allerA(u) {                                          // prépare l'accueil, et s'arrête là : LANCER reste à la personne
+    $('communaute').close(); choisis.clear(); choisir(u.travail, u.metier); $(u.travail).focus();
+  }
+  function peindreCommunaute() {
+    const c = E.communaute, a = E.actifs, d = $('communaute'), titre = el('h2', '', C.titre), u = c.utile, l = c.voix || []; titre.id = 'communaute-titre';
+    const panneau = (nom, ...dedans) => el('div', 'panneau', el('h3', '', nom), ...dedans), tenu = d.contains(document.activeElement) && document.activeElement.textContent;
+    const compte = panneau(C.actifs, el('span', '', el('b', '', a.nombre ? C.combien(a) : ''), a.nombre && (a.vieux || Date.now() / 1000 - a.lu > 900) ? el('small', '', ' · ' + C.lu(a.lu)) : '')); compte.classList.add('nombre');      // pas relu depuis : son heure
+    const etapes = (c.chemin || []).flatMap((n, i) => [i ? ' ▸ ' : '', el('b', '', M.nb.format(n)), ' ' + C.etapes[i](n)]);
+    const cases = (x) => { const n = x.cases.filter(Boolean).length, s = el('span', 'cases', x.cases.map((oui) => (oui ? '■' : '□')).join('')); s.setAttribute('role', 'img'); s.setAttribute('aria-label', C.cases(n)); return s; };
+    const liste = el('ul', 'voix', ...l.map((x) => el('li', '', cases(x), el('span', '', x.titre || x.id, el('small', '', ' · ' + C.attend[x.attend])))));
+    const p = [a.nombre ? compte : '',
+      u || c.chemin ? panneau(C.utile, u ? el('div', 'faire', el('p', '', C.quoi[u.quoi](u.combien)), E.session.phase === 'aucune' ? bouton(C.allerA, () => allerA(u)) : '') : '', c.chemin ? el('p', 'etapes', ...etapes) : '',
+        c.porte && c.chemin && !c.chemin[2] ? el('details', '', el('summary', '', C.pourquoi), el('p', '', C.porte(c.porte))) : '') : '',
+      l.length ? panneau(C.voix, liste, c.autres ? el('small', '', C.autres(c.autres)) : '') : '',
+      c.visite ? panneau(C.visite, c.depuis ? el('small', '', M.quand(c.depuis)) : '', el('ul', '', ...Object.keys(C.recu).filter((k) => c.visite[k]).map((k) => el('li', '', C.recu[k](c.visite[k]))))) : ''].filter(Boolean);
+    if (d.querySelector('details[open]')) p.forEach((x) => { const y = x.querySelector('details'); if (y) y.open = true; });
+    d.replaceChildren(titre, ...(p.length ? p : [el('p', '', c.phase === 'refus' ? C.refus : c.phase === 'pret' ? C.rien : C.cherche)]), el('div', 'boutons', bouton(C.fermer, () => d.close(), 'fort')));
+    if (tenu) ([...d.querySelectorAll('button, summary')].find((x) => x.textContent === tenu) || d.querySelector('.boutons button')).focus();      // le clavier reste où il était
   }
 
   // ---------------------------------------------------------------- réglages
@@ -289,11 +314,12 @@
     if (change('don', E.agent, E.limites, E.don)) peindreDon();
     if (E.agent.phase !== 'cherche' && change('reglages', E.agent, E.reglages, E.sites, E.maj, enCours()) && $('reglages').open && !$('reglages').contains(document.activeElement.closest('input[type=text], select'))) peindreReglages();
     if (change('preuves', E.preuves)) { $('resoudre').disabled = !E.preuves; $('preuves').hidden = E.preuves; $('preuves').textContent = M.preuves; }
-    if (change('wiki', E.wiki) && travail === 'resoudre') choisir(travail);
+    if (change('wiki', E.wiki) && travail === 'resoudre') choisir(travail, premier);
     if (change('theme', E.reglages.theme)) { if (E.reglages.theme === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = E.reglages.theme; }
     if (change('depart', E.agent, E.limites, E.cosmos.phase, E.wiki, E.session.phase, E.maj.phase)) peindreDepart();
     peindreSession();
     if (change('envoi', E.envoi, E.github, E.reglages.depot) && $('envoi').open) peindreEnvoi();
+    if (change('communaute', E.communaute, E.actifs, E.session.phase) && $('communaute').open) peindreCommunaute();
     const ciel = E.cosmos.phase === 'pret' && E.cosmos.ciel ? E.cosmos.empreinte : null;
     if (ciel !== cielDe) { cielDe = ciel; if (ciel) demander('/api/ciel').then((r) => r.json()).then(montrerCiel).catch(() => {}); else montrerCiel([]); }
     document.body.dataset.phase = E.cosmos.phase;

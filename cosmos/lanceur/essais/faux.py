@@ -9,6 +9,7 @@ modele : bon (sait la clé de l'examen), oui, non, invente (dit oui sans pouvoir
 claude : version, connecte, methode, offre, palier, limites [[genre, %, remise]], payant, casse, muet, abime, auth (réponse illisible) ; pour « /usage » : commandes (celles qu'il dit connaître), compte (jetons
          que la lecture consomme), lent (s)
 codex  : version, connecte, offre, cinq_heures, semaine, credits, casse, compte (sorte de compte), ancien, serveurs [les noms de ses serveurs MCP]      gh : compte (null : pas connecté), ancien, refuse
+gh api : tickets, reponses (tels que GitHub les donne ; « age » : nés il y a tant de secondes ; « touche » : changés depuis), api (un refus : 403, 429… ; geant, abime, coupe, lent ; ou un par adresse : {"issues": …, "issues/comments": …})
 seance (claude, codex) : ce que fait l'agent quand on lui donne une tâche : tours, par_tour [neuf, relu, mis en mémoire, écrit], pause (s), monte (points par tour), sans_demander [outil ou genre, en erreur ou état, texte rendu],
          sourd (n'entend pas l'arrêt), prend (réserve sa tâche), depose (rend une vraie page), veut [ce qu'il demande : une commande, ou {tool_name, input} pour claude, {command, cwd…} ou {changes} pour codex ; la réponse va dans
          reponses.txt], tait (ne dit aucun pourcentage), sans_reglages (codex : ne sait pas les dire), cle, credit, plante, forme (réponse inconnue), muet
@@ -116,6 +117,111 @@ class Reponses(BaseHTTPRequestHandler):
         if s.comportement == 'pense':
             t = '<think>Je me demande {si} c\'est pareil…</think>\n```json\n' + t + '\n```'
         self.rendre(200, {'choices': [{'message': {'role': 'assistant', 'content': t}, 'finish_reason': 'stop'}], 'usage': {'prompt_tokens': 700, 'completion_tokens': 60}})
+
+
+def jq(filtre):
+    """Un tout petit « jq » : les mots de nos filtres, et aucun autre. Il lit le vrai texte du filtre : une parenthèse de trop se voit ici, pas chez la personne. Rend la fonction x -> [ce qui sort]."""
+    mots = re.findall(r'\.[a-z_]+|\.\[\]|==|\d+|@?[a-z]+|\S', filtre) + ['']
+
+    def suivant(voulu=None):
+        m = mots.pop(0)
+        if voulu not in (None, m):
+            raise SyntaxError('jq : « %s » au lieu de « %s »' % (m, voulu))
+        return m
+
+    def suite():
+        f = virgules()
+        if mots[0] != '|':
+            return f
+        suivant()
+        g = suite()
+        return lambda x: [z for y in f(x) for z in g(y)]
+
+    def virgules():
+        l = [et()]
+        while mots[0] == ',':
+            suivant()
+            l.append(et())
+        return lambda x: [y for f in l for y in f(x)]
+
+    def et():
+        l = [egal()]
+        while mots[0] == 'and':
+            suivant()
+            l.append(egal())
+        return l[0] if len(l) == 1 else lambda x: [all(f(x)[0] for f in l)]
+
+    def egal():
+        f = terme()
+        if mots[0] != '==':
+            return f
+        suivant()
+        g = terme()
+        return lambda x: [f(x)[0] == g(x)[0]]
+
+    def champ(nom):
+        return lambda x: [None if x is None else x.get(nom)]      # sur un texte ou une liste : une panne, comme le vrai
+
+    def terme():
+        m = suivant()
+        if m == '(':
+            f = suite()
+            suivant(')')
+        elif m == '[':
+            g = suite()
+            suivant(']')
+            f = lambda x: [g(x)]
+        elif m == '.[]':
+            return list
+        elif re.fullmatch(r'\.[a-z_]+', m):
+            f = champ(m[1:])
+        elif m.isdigit() or m == 'null':
+            return lambda x: [int(m) if m.isdigit() else None]
+        elif m in ('test', 'startswith', 'split'):
+            suivant('(')
+            g = suite()
+            suivant(')')
+            return lambda x: [{'test': lambda t: re.search(t, x) is not None, 'startswith': lambda t: x.startswith(t), 'split': lambda t: x.split(t)}[m](g(x)[0])]
+        else:
+            simple = lambda y: '' if y is None else str(y).lower() if isinstance(y, bool) else str(y).replace('\\', '\\\\').replace('\t', '\\t').replace('\n', '\\n').replace('\r', '\\r')
+            faire = {'length': len, 'last': lambda x: x[-1], 'implode': lambda x: ''.join(map(chr, x)), 'tostring': lambda x: x if isinstance(x, str) else json.dumps(x), '@tsv': lambda x: '\t'.join(map(simple, x))}[m]
+            return lambda x: [faire(x)]
+        while re.fullmatch(r'\.[a-z_]+', mots[0]):
+            g, h = f, champ(suivant()[1:])
+            f = lambda x, g=g, h=h: [z for y in g(x) for z in h(y)]
+        return f
+    f = suite()
+    suivant('')
+    return f
+
+
+def gh_api(r, a):
+    """Deux listes de GitHub, triées et coupées comme les siennes. Des champs sans « --method GET », et le vrai « gh » enverrait un ticket : ici, c'est une faute."""
+    options, champs, adresses, a = {}, {}, [], a[1:]
+    while a:
+        x = a.pop(0)
+        if x == '-f':
+            k, _, v = a.pop(0).partition('=')
+            champs[k] = v
+        elif x.startswith('-'):
+            options[x] = a.pop(0)
+        else:
+            adresses.append(x)
+    m = re.fullmatch(r'repos/[\w.-]+/[\w.-]+/(issues(?:/comments)?)', ' '.join(adresses))
+    if not m or options.pop('--method', 'POST') != 'GET' or options.pop('--hostname', '') != 'github.com' or set(options) != {'--jq'}:
+        sys.exit('appel inattendu')
+    mode = r.get('api').get(m[1]) if isinstance(r.get('api'), dict) else r.get('api')
+    if isinstance(mode, int):
+        print(json.dumps({'message': 'API rate limit exceeded for user ID 1.', 'status': str(mode)}))
+        sys.exit('gh: HTTP %d' % mode)
+    if mode == 'lent':
+        time.sleep(3600)
+    quand = lambda age: time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() - age))
+    l = [dict(x, created_at=x.get('created_at') or quand(x['age'])) for x in r.get('tickets' if m[1] == 'issues' else 'reponses') or []]
+    l = [x for x in l if (quand(x['touche']) if 'touche' in x else x['created_at']) >= champs.get('since', '')]
+    l.sort(key=lambda x: x[{'created': 'created_at'}[champs['sort']]], reverse=champs['direction'] == 'desc')
+    t = ''.join('%s\n' % y for y in jq(options['--jq'])(l[:int(champs['per_page'])]))
+    print({'geant': t + 'x' * 5_000_000, 'abime': t.replace('true', 'vrai'), 'coupe': t[:-9]}.get(mode, t), end='')
 
 
 def dit(o):
@@ -311,6 +417,8 @@ def jouer(dossier, nom, a):
         if not r.get('compte'):
             sys.exit(0 if '--json' in a else 1)
         return print('success\t' + r['compte'])
+    if nom == 'gh' and a[:1] == ['api']:
+        return gh_api(r, a)
     if nom == 'gh' and a[:2] in (['issue', 'create'], ['issue', 'comment']):
         corps = sys.stdin.buffer.read().decode('utf-8') if a[a.index('--body-file') + 1] == '-' else open(a[a.index('--body-file') + 1], encoding='utf-8').read()
         with open(os.path.join(dossier, 'corps.txt'), 'a', encoding='utf-8') as f:
