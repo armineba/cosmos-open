@@ -47,14 +47,14 @@ def python():
     return c if nom.lower() == 'pythonw.exe' and os.path.isfile(c) else sys.executable
 
 
-def ouvrir(commande, dossier, avec_nous=False, jusqu_au_bout=False, **k):
+def ouvrir(commande, dossier, avec_nous=False, jusqu_au_bout=False, erreurs=False, **k):
     """p.lien tient ensemble ce programme et tout ce qu'il ouvrira. avec_nous : si le lanceur meurt, même tué, tout s'arrête avec lui ; si ce lien ne tient pas, OSError, et sous Windows
     le programme n'a rien fait : il dort encore. Sans avec_nous, c'est une demande courte : quand le lanceur s'en va, plus aucune ne s'ouvre, et celles qui tournent sont coupées, sauf jusqu_au_bout."""
     if FERME.is_set() and not avec_nous:
         raise OSError('le lanceur se ferme')
     windows = sys.platform == 'win32'
     comment = {'creationflags': subprocess.CREATE_NO_WINDOW | 4} if windows else _SANS_FENETRE      # 4 : créé endormi. Lié d'abord, réveillé ensuite : rien de ce qu'il ouvre ne naît hors du lien
-    p = subprocess.Popen(commande, cwd=dossier, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **comment, **k)
+    p = subprocess.Popen(commande, cwd=dossier, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT if erreurs else subprocess.DEVNULL, **comment, **k)
     try:
         p.lien = _lier(p, avec_nous) if windows else _Groupe(p.pid, avec_nous)
         if avec_nous and not p.lien.tient:
@@ -222,11 +222,11 @@ def couper_courtes():
             arreter(p)
 
 
-def demander(commande, dossier, duree, env=None, entree='', au_plus=SORTIE_MAX, jusqu_au_bout=False):
+def demander(commande, dossier, duree, env=None, entree='', au_plus=SORTIE_MAX, jusqu_au_bout=False, erreurs=False):
     """(code de sortie, texte) d'une commande courte, lancée dans un dossier vide ; (None, '') si elle ne part pas ou dure trop. « entree » : ce qu'elle lit. au_plus : octets gardés de sa réponse ;
-    si elle en dit beaucoup plus, elle est arrêtée. jusqu_au_bout : la fermeture du lanceur ne la coupe pas."""
+    si elle en dit beaucoup plus, elle est arrêtée. jusqu_au_bout : la fermeture du lanceur ne la coupe pas. erreurs : aussi ce qu'elle dit sur sa seconde sortie."""
     try:
-        p = ouvrir(commande, dossier, jusqu_au_bout=jusqu_au_bout, env=env)
+        p = ouvrir(commande, dossier, jusqu_au_bout=jusqu_au_bout, erreurs=erreurs, env=env)
     except (OSError, ValueError):
         return None, ''
     trop = threading.Event()

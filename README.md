@@ -136,6 +136,7 @@ C'est un programme : il peut faire sur ton ordinateur tout ce que tu peux y fair
 | au premier double-clic, sous Windows, après ta réponse | Python, 13 Mo | `www.python.org` | par une empreinte écrite dans ce dépôt |
 | à l'ouverture, sans clic | le début du cosmos, environ 0,5 Go, puis de petits morceaux quand tu explores | GitHub, à l'adresse écrite dans `cosmos/lanceur/edition.json` | par une empreinte écrite au même endroit |
 | à l'ouverture, sans clic | « es-tu connecté, que te reste-t-il ? » | tes propres outils, s'ils sont là : `claude` ou `codex`, et `gh` | |
+| à l'ouverture, puis toutes les trois heures et à la fin de chaque session, sans clic | « y a-t-il une version plus récente ? » : un seul numéro demandé, et rien de toi n'est envoyé. S'il y en a une, le bouton METTRE À JOUR apparaît ; sans ton clic, aucun fichier ne change | GitHub, le dépôt nommé dans `cosmos/lanceur/edition.json`, par ton propre git | |
 | tant que la page Communauté est ouverte et visible, une fois toutes les dix minutes au plus ; après une lecture ratée, pas avant une heure | deux listes, en lecture seule : les dépôts et les réponses de la machine depuis une heure, pour compter les comptes actifs | GitHub (`api.github.com`), le dépôt nommé dans `cosmos/lanceur/edition.json`, par ton propre `gh` ; si tu n'es pas connecté, rien | |
 | quand tu le décides | le travail de ton agent, tes trouvailles | ton agent, et GitHub | tu vois tout avant l'envoi |
 
@@ -272,6 +273,7 @@ instead of `python`, everywhere.
 | at the first double-click, on Windows, once you agree | Python, 13 MB | `www.python.org` | against a fingerprint written in this repository |
 | when it opens, without a click | the first part of the cosmos, about 0.5 GB, then small pieces as you explore | GitHub, at the address in `cosmos/lanceur/edition.json` | against a fingerprint written in the same file |
 | when it opens, without a click | "are you signed in, what do you have left?" | your own tools, if you have them: `claude` or `codex`, and `gh` | |
+| when it opens, then every three hours and at the end of each session, without a click | "is there a newer version?": it asks for a single number, and sends nothing about you. If there is one, the UPDATE button appears; without your click, no file changes | GitHub, the repository named in `cosmos/lanceur/edition.json`, through your own git | |
 | while the Community page is open and visible, at most once every ten minutes; after a failed read, not for an hour | two lists, read only: the last hour's submissions and the machine's answers, to count active accounts | GitHub (`api.github.com`), the repository named in `cosmos/lanceur/edition.json`, through your own `gh`; if you are not signed in, nothing | |
 | when you decide | your agent's work, your findings | your agent, and GitHub | you see everything before it is sent |
 

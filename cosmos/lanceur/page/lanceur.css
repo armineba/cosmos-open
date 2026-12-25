@@ -53,6 +53,7 @@ button.petit:disabled, button.petit[aria-disabled="true"] { color: var(--encre2)
 /* ---------------------------------------------------------------- l'état */
 #puces { display: flex; flex-wrap: wrap; gap: 4px 44px; padding: 8px 18px; }
 #puces button { padding: 3px 0; gap: 12px; } #puces button:hover span { text-decoration: underline; text-underline-offset: 4px; }
+#puces #maj-neuf { margin: 1px 3px 1px auto; padding: 2px 12px; min-height: 28px; } #maj-neuf.armee { background: var(--panneau); color: var(--soleil); }      /* au bout de la ligne ; s'il n'y tient pas, sur la suivante */
 .ligne { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px 18px; padding: 8px 18px; border-top: var(--p) dotted var(--creux); }
 .ligne > div { flex: 1; } .ligne .suite { display: block; color: var(--encre2); }
 .ligne details { color: var(--encre2); margin-top: 4px; } .ligne code { overflow-wrap: anywhere; font: inherit; }
