@@ -86,6 +86,7 @@ SUJETS = LOCAL + 'sujets'
 RACINES = ('', ATELIER, LOCAL)                                # chacune a son dossier suivi/
 OU = {LISTE: 'sujet admis', A_VERIFIER: 'à vérifier', PISTES: 'piste', DEJA_FAITS: 'déjà fait ou en cours', SUJETS: 'sur ta machine'}
 JOURNAL = ATELIER + 'depots.jsonl'                            # une ligne par dépôt entré par un ticket : quel compte, quels fichiers, quels calculs une machine a refaits
+TABLEAU = ATELIER + 'tableau.json'                             # ce que chaque compte a fait avancer, calculé d'après le reste ; rien ne le lit pour décider. Une copie qui ne connaîtrait pas ce nom refuserait toute mise à jour
 CONFIANCE = '../juge/confiance.json'                          # les comptes dont une recherche refaite peut faire entrer un sujet ; seul le mainteneur le change, dans « main »
 LISTES_FAITES = ('INDEX.md', 'index.json', ATELIER + 'index.json', A_VERIFIER + '/README.md', PISTES + '/README.md', DEJA_FAITS + '/README.md', LOTS + '/README.md')
 VERSION_INDEX = 2
@@ -4064,7 +4065,7 @@ SANS_CLONE = 'Installer git (git-scm.com) s\'il manque, reprendre le dépôt ave
 
 def hors_travaux(racine, a, b, ici):
     """Les fichiers changés entre deux commits qui ne sont ni un travail déposé, ni une liste que l'outil refait : les programmes, et les consignes que lisent les agents."""
-    listes = {posixpath.normpath(ici + x) for x in (*LISTES_FAITES, JOURNAL)}
+    listes = {posixpath.normpath(ici + x) for x in (*LISTES_FAITES, JOURNAL, TABLEAU)}
     travail = re.compile('(?:%s)/(?:[\\w-]+/)*(?:(?:prob|controle|tent|plan|rejeu|relecture|prise|lot)-%s\\.(?:md|json)|(code|preuve)-%s/(.+))' % ('|'.join(re.escape(posixpath.normpath(ici + x)) for x in (LISTE, 'suivi', ATELIER)), SIGNES, SIGNES))
 
     def depose(f):                                            # un nom qu'aucun colis ne pourrait porter n'est pas un travail : « code-…/AGENTS.md » est une consigne
