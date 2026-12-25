@@ -2,9 +2,11 @@
 //
 //   La première fois : il demande à git de copier le dépôt dans un dossier, puis ouvre Cosmos.cmd.
 //   Ensuite          : il retrouve ce dossier et ouvre Cosmos.cmd.
+//   AVEC MON AGENT   : il écrit la marche à suivre dans un fichier, ouvre l'agent de la personne dessus, et attend la copie pour proposer d'ouvrir Cosmos.
 //
-// Il n'écrit que deux choses : le dossier choisi, et un petit fichier texte qui retient ce dossier
-// (%LOCALAPPDATA%\cosmos-open\installation.txt). Une copie arrêtée en route reste à côté, sous un autre nom.
+// Il n'écrit que trois choses : le dossier choisi, un petit fichier texte qui retient ce dossier
+// (%LOCALAPPDATA%\cosmos-open\installation.txt), et la marche à suivre de l'agent (installer-avec-agent.md, au même endroit).
+// Une copie arrêtée en route reste à côté, sous un autre nom.
 // Il ne télécharge rien lui-même, n'installe rien,
 // ne demande aucun droit d'administrateur et n'ouvre aucun port.
 //
@@ -28,10 +30,11 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Cosmos")]
 [assembly: AssemblyProduct("cosmos-open")]
 [assembly: AssemblyDescription("Copie le dépôt cosmos-open avec git, puis ouvre le lanceur.")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 [assembly: ComVisible(false)]
-// Les bibliothèques de Windows se prennent dans son dossier système, jamais à côté du programme.
+// Les bibliothèques de Windows appelées plus bas se prennent dans son dossier système. Cela ne protège pas de tout : au départ, Windows lit aussi un
+// « Cosmos.exe.config » posé à côté du programme, qui peut faire tourner autre chose avant lui. Il n'y peut rien : LISEZMOI.md dit de le ranger seul.
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 
 namespace CosmosOpen
@@ -54,13 +57,17 @@ namespace CosmosOpen
 
         public static void Ouvrir(string chemin)
         {
-            fichier = Path.GetFullPath(chemin);
+            string entier = Path.GetFullPath(chemin);
+            if (!entier.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException();      // ni un programme, ni un fichier que l'agent lirait comme un ordre
+            fichier = entier;
             Ecrire("Cosmos.exe " + Assembly.GetExecutingAssembly().GetName().Version);
         }
 
+        // Une ligne reste une ligne : un nom de dossier ne peut pas en ajouter d'autres.
         public static void Ecrire(string texte)
         {
             if (fichier == null) return;
+            texte = Regex.Replace(texte, @"[\p{Cc}\p{Zl}\p{Zp}]", " ");
             lock (verrou)
                 File.AppendAllText(fichier, DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + "  " + texte + "\r\n", new UTF8Encoding(false));
         }
@@ -221,16 +228,23 @@ namespace CosmosOpen
     {
         public const string PageOfficielle = "https://git-scm.com/download/win";
 
-        // Le chemin entier de git.exe, ou null. Jamais le dossier courant : un fichier téléchargé pourrait y porter ce nom.
-        public static string Trouver()
+        // Les dossiers du PATH écrits en chemin entier : une entrée vide ou relative voudrait dire le dossier courant.
+        public static List<string> DuPath()
         {
-            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("COSMOS_EXE_SANS_GIT"))) return null;      // pour les essais : comme si git manquait
             List<string> places = new List<string>();
             foreach (string brut in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';'))
             {
                 string d = brut.Trim().Trim('"');
                 if (Regex.IsMatch(d, @"\A[A-Za-z]:[\\/]")) places.Add(d);
             }
+            return places;
+        }
+
+        // Le chemin entier de git.exe, ou null. Jamais le dossier courant : un fichier téléchargé pourrait y porter ce nom.
+        public static string Trouver()
+        {
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("COSMOS_EXE_SANS_GIT"))) return null;      // pour les essais : comme si git manquait
+            List<string> places = DuPath();
             // Un git installé pendant que cette fenêtre est ouverte n'est pas encore dans le PATH qu'elle a reçu.
             foreach (string variable in new string[] { "ProgramW6432", "ProgramFiles" })
             {
@@ -382,7 +396,8 @@ namespace CosmosOpen
 
     static class Code
     {
-        public const int Bon = 0, Options = 2, Adresse = 3, Dossier = 4, SansGit = 5, Copie = 6, PasCosmos = 7, Lancement = 8, Arrete = 9;
+        public const int Bon = 0, Options = 2, Adresse = 3, Dossier = 4, SansGit = 5, Copie = 6, PasCosmos = 7, Lancement = 8, Arrete = 9,
+            SansAgent = 10, Guide = 11, Agent = 12, Place = 13;
     }
 
     class Resultat
@@ -587,6 +602,108 @@ namespace CosmosOpen
         }
     }
 
+    // ------------------------------------------------------------------ AVEC MON AGENT : ouvrir l'agent de la personne sur la marche à suivre
+
+    static class Agent
+    {
+        // Tout ce qui est dit à l'agent sur sa ligne de commande. Ce qui varie (dossier, langue) est dans le fichier.
+        const string Consigne = "Read the file installer-avec-agent.md in this folder and follow it.";
+
+        static readonly string[][] connus = { new string[] { "claude", "Claude Code" }, new string[] { "codex", "Codex" } };
+
+        // Le chemin entier de l'agent, ou null : le premier dossier du PATH qui en a un, comme dans le terminal de la personne.
+        // Les mêmes règles que pour git, et jamais le dossier courant ni celui de Cosmos.exe, même si le PATH les cite.
+        static string Trouver(out string nom)
+        {
+            foreach (string[] agent in connus)
+                foreach (string d in Git.DuPath())
+                    foreach (string fin in new string[] { ".exe", ".cmd" })
+                    {
+                        nom = agent[1];
+                        try
+                        {
+                            string f = Path.GetFullPath(Path.Combine(d, agent[0] + fin)), la = Path.GetDirectoryName(f);
+                            if (Memoire.Meme(la, Environment.CurrentDirectory) || Memoire.Meme(la, Path.GetDirectoryName(Moi))) continue;
+                            if (fin == ".cmd" && f.IndexOf('%') >= 0) continue;      // Windows y lirait le nom d'une variable
+                            if (File.Exists(f)) return f;
+                        }
+                        catch (Exception) { }                    // une entrée du PATH mal écrite
+                    }
+            return nom = null;
+        }
+
+        // Ce qui ne va pas dans un chemin, ou null. L'agent le recopie dans une commande, entre guillemets : « $ », l'accent grave et les guillemets, même courbes,
+        // y deviendraient un ordre. Un signe invisible (contrôle, sens du texte, fin de ligne, moitié de signe) cacherait à la personne ce qu'elle accepte.
+        static string Piege(string chemin)
+        {
+            for (int i = 0; i < chemin.Length; i += char.IsSurrogatePair(chemin, i) ? 2 : 1)
+            {
+                char c = chemin[i];
+                if (c == '$' || c == '`' || c == '"' || c >= '\u2018' && c <= '\u201F') return Langue.T("« " + c + " »", "\"" + c + "\"");
+                UnicodeCategory genre = CharUnicodeInfo.GetUnicodeCategory(chemin, i);
+                if (genre == UnicodeCategory.Control || genre == UnicodeCategory.Format || genre == UnicodeCategory.LineSeparator
+                    || genre == UnicodeCategory.ParagraphSeparator || genre == UnicodeCategory.Surrogate) return Langue.T("un signe invisible", "an invisible character");
+            }
+            return null;
+        }
+
+        static string Moi { get { return Assembly.GetExecutingAssembly().Location; } }
+
+        // Écrit la marche à suivre, puis ouvre l'agent dessus. La phrase rendue est celle que la fenêtre montre.
+        public static Resultat Ouvrir(string adresse, string dossier)
+        {
+            if (!Adresse.EstOfficielle(adresse)) return Dit(Code.Adresse, null);
+            string ici = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), quoi = Piege(dossier), nom;
+            if (ici != "") ici = Path.Combine(ici, "cosmos-open");
+            if (quoi != null) return Dit(Code.Dossier, Langue.T("son chemin contient ", "its path contains ") + quoi);
+            if (ici != "" && (dossier + "\\").StartsWith(ici + "\\", StringComparison.OrdinalIgnoreCase)) return Dit(Code.Dossier, Reserve);
+            quoi = Piege(Moi);
+            if (quoi != null) return Dit(Code.Place, quoi);
+            string programme = Trouver(out nom);
+            if (programme == null) return Dit(Code.SansAgent, null);
+            try
+            {
+                if (ici == "") throw new DirectoryNotFoundException();
+                Directory.CreateDirectory(ici);
+                string fichier = Path.Combine(ici, "installer-avec-agent.md");
+                byte[] tete = new UTF8Encoding(false).GetBytes("Programme : " + Moi + "\nDossier choisi : " + dossier + "\nLangue : " + Langue.T("fr", "en") + "\n\n");
+                using (Stream guide = Assembly.GetExecutingAssembly().GetManifestResourceStream("INSTALLER.md"))
+                using (FileStream f = File.Create(fichier))
+                {
+                    f.Write(tete, 0, tete.Length);
+                    guide.CopyTo(f);
+                }
+                Journal.Ecrire(Langue.T("marche à suivre écrite dans ", "instructions written to ") + fichier);
+            }
+            catch (Exception e) { Journal.Ecrire(e.Message); return Dit(Code.Guide, nom); }
+
+            ProcessStartInfo p = new ProcessStartInfo(programme, "\"" + Consigne + "\"");
+            p.UseShellExecute = false;                           // ce programme-là, par son chemin entier. Cosmos.exe n'a pas de terminal : Windows en ouvre un
+            p.WorkingDirectory = ici;
+            Journal.Ecrire((Lanceur.SansLancer ? Langue.T("aurait ouvert ", "would have opened ") : Langue.T("ouvre ", "opens ")) + nom + Langue.T(" : ", ": ")
+                + "\"" + programme + "\" " + p.Arguments + Langue.T("  (nouveau terminal, dans ", "  (new terminal, in ") + ici + ")");
+            if (Lanceur.SansLancer) return Dit(Code.Bon, nom);
+            try { using (Process.Start(p)) { } }
+            catch (Exception e) { Journal.Ecrire(e.Message); return Dit(Code.Agent, nom); }
+            return Dit(Code.Bon, nom);
+        }
+
+        public static string Reserve { get { return Langue.T("Cosmos y range ses fichiers", "Cosmos keeps its own files there"); } }
+
+        // « quoi » : le nom de l'agent, ou ce qui ne va pas dans un chemin.
+        public static Resultat Dit(int code, string quoi)
+        {
+            return new Resultat(code,
+                code == Code.Bon ? Langue.T("Ton agent (" + quoi + ") a la main.\nRéponds-lui dans sa fenêtre.\nLaisse celle-ci ouverte.", "Your agent (" + quoi + ") is in charge.\nAnswer it in its own window.\nKeep this one open.")
+                : code == Code.Adresse ? Langue.T("Avec ton agent, seule l'adresse officielle est permise.", "With your agent, only the official address is allowed.")
+                : code == Code.Dossier ? Langue.T("Avec ton agent, ce dossier ne convient pas : " + quoi + ". Choisis-en un autre.", "This folder will not work with your agent: " + quoi + ". Choose another one.")
+                : code == Code.Place ? Langue.T("Avec ton agent, range Cosmos.exe ailleurs et rouvre-le : son chemin contient " + quoi + ".", "To use your agent, move Cosmos.exe elsewhere and reopen it: its path contains " + quoi + ".")
+                : code == Code.SansAgent ? Langue.T("Aucun agent trouvé.\nInstalle Claude Code ou Codex, puis rouvre Cosmos.", "No agent found.\nInstall Claude Code or Codex, then reopen Cosmos.")
+                : code == Code.Guide ? Langue.T("Impossible d'écrire la marche à suivre dans %LOCALAPPDATA%\\cosmos-open.", "Cannot write the instructions to %LOCALAPPDATA%\\cosmos-open.")
+                : Langue.T("Windows n'a pas ouvert " + quoi + ".", "Windows did not open " + quoi + "."));
+        }
+    }
+
     // ------------------------------------------------------------------ les couleurs et les traits
 
     enum Signe { Rien, Bon, Attention, Faux }
@@ -642,81 +759,206 @@ namespace CosmosOpen
                 for (int i = 0; i < 7; i++)
                     if (dessin[j][i] == '#') Plein(g, Couleur(s), x + i * p, y + j * p, p, p);
         }
+    }
 
-        // ---------------------------------------------- le ciel : COSMOS en caractères, et des étoiles autour
+    // ------------------------------------------------------------------ le ciel : COSMOS en caractères, et des étoiles autour
 
-        const int Colonnes = 88, Lignes = 11, CelluleL = 7, CelluleH = 12;
+    // Une boucle d'images numérotées. Chacune se calcule de son seul numéro : ni horloge, ni hasard.
+    class CielAscii
+    {
+        // Les réglages de l'animation. Le haut du lanceur bouge selon les mêmes.
+        public const int Images = 96, Duree = 125;               // une boucle ; la durée d'une image, en millisecondes
+        const double Taches = 0.14;                              // la boule : la force des taches qui passent
+        const int Tour = 48;                                     // la planète : images par tour
+        const double OrbiteX = 8.5, OrbiteY = 1.7, Cote = 0.3;   // son orbite, en cases ; en dessous de « Cote », elle est vue de côté
+        // Les étoiles : une étincelle toutes les 24 images, ou 32... Une liste : un tableau de nombres ferait changer plus d'octets d'une compilation à l'autre.
+        static readonly List<int> rythmes = new List<int> { 24, 32, 48, 96 };
+        const int Etincelle = 3;                                 // et sa durée
+        const int Filante = 60, FilanteFin = 75;                 // l'étoile filante : ses images
+        const int FilanteX = 82, FilantePas = 3, FilanteBas = 8; // sa colonne de départ, son pas, et quand elle descend d'une ligne
+
+        public const int Arretee = -1;                           // le numéro du dessin arrêté
+
+        const int Colonnes = 88, Lignes = 11, CelluleL = 7, CelluleH = 12, Haut = 2, BouleX = 20;
+
+        static readonly Color Gris = Color.FromArgb(0x4a, 0x52, 0x72), GrisVif = Color.FromArgb(0x8a, 0x93, 0xb5), Brun = Color.FromArgb(0x8a, 0x5a, 0x2c),
+            Pres = Color.FromArgb(0x3f, 0xd0, 0xae), Loin = Color.FromArgb(0x2a, 0x8f, 0x78);
 
         static readonly string[][] lettres = {
             new string[] { ".###.", "#...#", "#....", "#....", "#....", "#...#", ".###." },      // C
-            null,                                                                              // O : la planète
+            null,                                                                              // O : la boule
             new string[] { ".####", "#....", "#....", ".###.", "....#", "....#", "####." },      // S
             new string[] { "#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#" },      // M
             new string[] { ".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###." },      // O
             new string[] { ".####", "#....", "#....", ".###.", "....#", "....#", "####." },      // S
         };
 
-        static Color Melange(Color a, Color b, double t)
-        {
-            return Color.FromArgb((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
-        }
+        struct Caractere { public char Signe; public Color Teinte; }
 
-        public static Bitmap CielAscii()
+        readonly Caractere[,] fixe = new Caractere[Colonnes, Lignes];      // les lettres et les étoiles
+        readonly Caractere[,] vus = new Caractere[Colonnes, Lignes];       // tous ceux de l'image du moment
+        readonly bool[,] cache = new bool[Colonnes, Lignes];     // les lettres et la boule : elles cachent la planète qui passe derrière
+        readonly List<Point> etoiles = new List<Point>();        // dans l'ordre de lecture
+
+        public readonly Bitmap Vue;                              // l'image du moment, peinte
+        readonly int[] points;                                   // ses points : écrire ici, c'est écrire dans Vue (la mémoire ne bouge pas, « Pinned »)
+        readonly int large = Dessin.S(Colonnes * CelluleL), haute = Dessin.S(Lignes * CelluleH);
+
+        public CielAscii()
         {
-            char[,] signe = new char[Colonnes, Lignes];
-            Color[,] teinte = new Color[Colonnes, Lignes];
             bool[,] pris = new bool[Colonnes, Lignes];
-            int haut = 2;
             for (int n = 0, gauche = (Colonnes - 72) / 2; n < 6; gauche += lettres[n] == null ? 14 : 12, n++)
                 for (int j = 0; j < 7; j++)
                     for (int i = 0; i < 12; i++)
                     {
-                        int x = gauche + i, y = haut + j;
-                        if (lettres[n] == null)
-                        {
-                            // une boule éclairée d'en haut à gauche
-                            double u = (i - 5.5) / 6.0, v = (j - 3) / 3.5, w = 1 - u * u - v * v;
-                            if (w <= 0) continue;
-                            double jour = Math.Max(0, Math.Min(1, 0.12 + 0.88 * (-0.50 * u - 0.55 * v + 0.67 * Math.Sqrt(w))));
-                            signe[x, y] = ":-=+*oO8"[(int)(jour * 7.99)];
-                            teinte[x, y] = Melange(Color.FromArgb(0x8a, 0x5a, 0x2c), Soleil, Math.Min(1, jour * 1.25));
-                        }
-                        else if (i < 10 && lettres[n][j][i / 2] == '#')
-                        {
-                            signe[x, y] = '#';
-                            teinte[x, y] = Encre;
-                        }
-                        else continue;
+                        int x = gauche + i, y = Haut + j;
+                        if (lettres[n] == null ? Relief(i, j) <= 0 : i >= 10 || lettres[n][j][i / 2] != '#') continue;
+                        if (lettres[n] != null) Poser(fixe, x, y, '#', Dessin.Encre);
+                        cache[x, y] = true;
                         for (int a = -1; a <= 1; a++) for (int b = -2; b <= 2; b++)
                                 if (x + b >= 0 && x + b < Colonnes && y + a >= 0 && y + a < Lignes) pris[x + b, y + a] = true;
                     }
             string[] palette = { "#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263" };
-            Random hasard = new Random(12);
+            Random hasard = new Random(12);                      // toujours le même tirage : les étoiles ne changent pas de place
             for (int y = 0; y < Lignes; y++)
                 for (int x = 0; x < Colonnes; x++)
                 {
                     double tirage = hasard.NextDouble();
                     string couleur = palette[hasard.Next(palette.Length)];
                     int forme = hasard.Next(10);
-                    if (pris[x, y] || signe[x, y] != 0 || x == 0 || x == Colonnes - 1) continue;
-                    if (tirage < 0.075) { signe[x, y] = '.'; teinte[x, y] = Color.FromArgb(0x4a, 0x52, 0x72); }
-                    else if (tirage < 0.17)
-                    {
-                        signe[x, y] = "....+++**o"[forme];
-                        teinte[x, y] = ColorTranslator.FromHtml(couleur);
-                    }
+                    if (pris[x, y] || x == 0 || x == Colonnes - 1 || tirage >= 0.17) continue;
+                    if (tirage < 0.075) Poser(fixe, x, y, '.', Gris);
+                    else Poser(fixe, x, y, "....+++**o"[forme], ColorTranslator.FromHtml(couleur));
+                    etoiles.Add(new Point(x, y));
                 }
-            Bitmap image = new Bitmap(S(Colonnes * CelluleL), S(Lignes * CelluleH), PixelFormat.Format24bppRgb);
-            using (Graphics g = Graphics.FromImage(image))
-            using (Font f = Police(12.7f, true))
+            points = new int[large * haute];
+            Vue = new Bitmap(large, haute, 4 * large, PixelFormat.Format32bppRgb, GCHandle.Alloc(points, GCHandleType.Pinned).AddrOfPinnedObject());
+            Montrer(Arretee);
+        }
+
+        static void Poser(Caractere[,] ou, int x, int y, char signe, Color teinte)
+        {
+            ou[x, y].Signe = signe;
+            ou[x, y].Teinte = teinte;
+        }
+
+        // Peint l'image « n » dans Vue.
+        public void Montrer(int n)
+        {
+            Array.Copy(fixe, vus, fixe.Length);
+            Boule(n);
+            if (n != Arretee)
             {
-                g.Clear(Ciel);
-                for (int y = 0; y < Lignes; y++)
-                    for (int x = 0; x < Colonnes; x++)
-                        if (signe[x, y] != 0)
-                            TextRenderer.DrawText(g, signe[x, y].ToString(), f, new Point(S(x * CelluleL), S(y * CelluleH - 1.5f)), teinte[x, y], Nu | TextFormatFlags.NoClipping);
+                Scintiller(n);
+                if (n >= Filante && n <= FilanteFin) Filer(n - Filante);
+                Planete(2 * Math.PI * n / Tour);
             }
-            return image;
+            Peindre();
+        }
+
+        // -------------------------------------------------------------- les caractères de l'image « n »
+
+        // Au-dessus de zéro : une case de la boule.
+        static double Relief(int i, int j)
+        {
+            double u = (i - 5.5) / 6.0, v = (j - 3) / 3.5;
+            return 1 - u * u - v * v;
+        }
+
+        static double Borne(double x) { return Math.Max(0, Math.Min(1, x)); }
+
+        static Color Melange(Color a, Color b, double t)
+        {
+            return Color.FromArgb((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
+        }
+
+        // Une boule éclairée d'en haut à gauche. Des taches y passent de gauche à droite : elle tourne.
+        void Boule(int n)
+        {
+            for (int j = 0; j < 7; j++)
+                for (int i = 0; i < 12; i++)
+                {
+                    double u = (i - 5.5) / 6.0, v = (j - 3) / 3.5, w = Relief(i, j);
+                    if (w <= 0) continue;
+                    double jour = Borne(0.12 + 0.88 * (-0.50 * u - 0.55 * v + 0.67 * Math.Sqrt(w)));
+                    if (n != Arretee) jour = Borne(jour + Taches * Math.Sin(3 * (Math.Atan2(u, Math.Sqrt(w)) - 2 * Math.PI * n / Images) + 2 * Math.Asin(v)));
+                    Poser(vus, BouleX + i, Haut + j, ":-=+*oO8"[(int)(jour * 7.99)], Melange(Brun, Dessin.Soleil, Math.Min(1, jour * 1.25)));
+                }
+        }
+
+        void Scintiller(int n)
+        {
+            for (int k = 0; k < etoiles.Count; k++)
+            {
+                int rythme = rythmes[k % rythmes.Count], x = etoiles[k].X, y = etoiles[k].Y;
+                if ((n + k * 37 % rythme) % rythme >= Etincelle) continue;
+                if (vus[x, y].Teinte == Gris) vus[x, y].Teinte = GrisVif;
+                else vus[x, y].Signe = "+*+O"[".+*o".IndexOf(vus[x, y].Signe)];
+            }
+        }
+
+        void Filer(int k)                                        // une tête, et cinq cases de traîne à sa droite
+        {
+            for (int i = 0; i < 6; i++)
+            {
+                int x = FilanteX - FilantePas * k + i;
+                if (x > 0 && x < Colonnes - 1) Poser(vus, x, k < FilanteBas ? 0 : 1, "*==---"[i], i == 0 ? Dessin.Encre : i < 3 ? GrisVif : Gris);
+            }
+        }
+
+        // Elle passe devant la boule par le bas, derrière par le haut.
+        void Planete(double angle)
+        {
+            double devant = Math.Sin(angle);
+            int x = (int)Math.Floor(BouleX + 5.5 - OrbiteX * Math.Cos(angle) + 0.5), y = (int)Math.Floor(Haut + 3 + OrbiteY * devant + 0.5);
+            if (devant < 0 && cache[x, y]) return;
+            Poser(vus, x, y, devant > Cote ? 'O' : devant < -Cote ? '.' : 'o', devant < -Cote ? Loin : Pres);
+        }
+
+        // -------------------------------------------------------------- les écrire
+
+        // Windows met du temps à écrire un caractère, et les mêmes reviennent sans cesse : chacun est écrit une fois, puis recopié.
+        // Il y en a quelques centaines en tout, car les couleurs de la boule sont prises sur un seul dégradé.
+        readonly Dictionary<long, int[]> tampons = new Dictionary<long, int[]>();
+        readonly Font police = Dessin.Police(12.7f, true);
+        readonly int marge = Dessin.S(3), tamponL = Dessin.S(CelluleL) + 2 * Dessin.S(3), tamponH = Dessin.S(16);      // un caractère déborde un peu de sa case
+
+        int[] Tampon(char signe, Color teinte)
+        {
+            int[] t;
+            long cle = ((long)signe << 32) | (uint)teinte.ToArgb();
+            if (tampons.TryGetValue(cle, out t)) return t;
+            t = new int[tamponL * tamponH];
+            using (Bitmap b = new Bitmap(tamponL, tamponH, PixelFormat.Format24bppRgb))
+            {
+                using (Graphics g = Graphics.FromImage(b))
+                {
+                    g.Clear(Dessin.Ciel);
+                    TextRenderer.DrawText(g, signe.ToString(), police, new Point(marge, 0), teinte, Dessin.Nu | TextFormatFlags.NoClipping);
+                }
+                BitmapData d = b.LockBits(new Rectangle(0, 0, tamponL, tamponH), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
+                Marshal.Copy(d.Scan0, t, 0, t.Length);
+                b.UnlockBits(d);
+            }
+            int fond = Dessin.Ciel.ToArgb() & 0xffffff;
+            for (int i = 0; i < t.Length; i++) t[i] = (t[i] & 0xffffff) == fond ? 0 : t[i] | -0x1000000;      // 0 : rien à recopier ici
+            return tampons[cle] = t;
+        }
+
+        void Peindre()
+        {
+            int fond = Dessin.Ciel.ToArgb();
+            for (int i = 0; i < points.Length; i++) points[i] = fond;
+            for (int y = 0; y < Lignes; y++)
+                for (int x = 0; x < Colonnes; x++)
+                {
+                    if (vus[x, y].Signe == 0) continue;
+                    int[] t = Tampon(vus[x, y].Signe, vus[x, y].Teinte);
+                    int gauche = Dessin.S(x * CelluleL) - marge, haut = Dessin.S(y * CelluleH - 1.5f);
+                    for (int j = Math.Max(0, -haut); j < tamponH && haut + j < haute; j++)
+                        for (int i = 0, de = j * tamponL, vers = (haut + j) * large + gauche; i < tamponL; i++)
+                            if (t[de + i] != 0) points[vers + i] = t[de + i];
+                }
         }
     }
 
@@ -803,6 +1045,11 @@ namespace CosmosOpen
         public bool Git = true;
         public bool Accord;
         public string Erreur;
+        public bool ErreurAgent;                                 // cette erreur vient de l'agent, pas de la copie
+        public string RefusAdresse;                              // l'agent demandé avec une autre adresse : la phrase qui refuse
+        public string Agent;                                     // l'agent a la main : la phrase qui le dit
+        public bool Confie;                                      // il a fini : la copie est là
+        public bool Ailleurs;                                    // mais pas dans le dossier choisi au départ
         public int Avance = -1;                                  // pour cent, ou -1 : rien en cours
         public bool Arret;
 
@@ -820,23 +1067,26 @@ namespace CosmosOpen
     {
         const int Large = 672, Haut = 484, Marge = 28;
 
-        readonly Bitmap ciel = Dessin.CielAscii();
+        readonly CielAscii ciel = new CielAscii();
         readonly Font texte = Dessin.Police(14, false), gras = Dessin.Police(14, true), petit = Dessin.Police(13, false), titre = Dessin.Police(12, true);
         readonly TextBox champAdresse, champDossier;
         readonly Ligne ligneAdresse, ligneDossier, message, pourcent;
-        readonly Bouton choisir, second, principal;
+        readonly Bouton choisir, agent, second, principal;
         readonly Case accord;
         readonly Rectangle cadreCiel, cadreAdresse, cadreDossier, cadreBas, barre;
-        readonly System.Windows.Forms.Timer attente = new System.Windows.Forms.Timer();
+        readonly System.Windows.Forms.Timer attente = new System.Windows.Forms.Timer(), battement = new System.Windows.Forms.Timer(), guet = new System.Windows.Forms.Timer();
 
         Etat etat = new Etat();
         readonly string retenu;
         readonly bool image;                                     // une capture : rien n'est lu sur le disque
         Installation travail;
         bool remplit, fermer;
+        int numero;                                              // l'image du ciel, de 0 à 95
 
         [DllImport("dwmapi.dll")]
         static extern int DwmSetWindowAttribute(IntPtr fenetre, int attribut, ref int valeur, int taille);
+        [DllImport("user32.dll")]
+        static extern bool SystemParametersInfo(uint quoi, uint nombre, out bool valeur, uint suite);
 
         static Rectangle R(int x, int y, int l, int h) { return new Rectangle(Dessin.S(x), Dessin.S(y), Dessin.S(x + l) - Dessin.S(x), Dessin.S(y + h) - Dessin.S(y)); }
 
@@ -875,9 +1125,10 @@ namespace CosmosOpen
 
             accord = new Case { Bounds = R(Marge + 20, 398, 400, 40), Font = texte, BackColor = Dessin.Panneau, Text = Langue.T("Je fais confiance à cette adresse", "I trust this address") };
             choisir = UnBouton(R(Marge + l - 112, 296, 112, 38), Langue.T("CHOISIR", "BROWSE"), true, Dessin.Fond);
-            second = UnBouton(R(Marge + l - 20 - 120 - 12 - 130, 396, 130, 44), Langue.T("RÉESSAYER", "TRY AGAIN"), true, Dessin.Panneau);
+            agent = UnBouton(Rectangle.Empty, Langue.T("AVEC MON AGENT", "WITH MY AGENT"), true, Dessin.Panneau);      // sa place dépend de l'état : voir Montrer
+            second = UnBouton(R(Marge + l - 20 - 120 - 12 - 130, 396, 130, 44), "", true, Dessin.Panneau);
             principal = UnBouton(R(Marge + l - 20 - 120, 396, 120, 44), "", false, Dessin.Panneau);
-            Controls.AddRange(new Control[] { champAdresse, champDossier, choisir, accord, second, principal, ligneAdresse, ligneDossier, message, pourcent });
+            Controls.AddRange(new Control[] { champAdresse, champDossier, choisir, accord, agent, second, principal, ligneAdresse, ligneDossier, message, pourcent });
             for (int i = 0; i < Controls.Count; i++) Controls[i].TabIndex = i;
             AcceptButton = principal;
             ActiveControl = principal;
@@ -897,25 +1148,36 @@ namespace CosmosOpen
 
             attente.Interval = 250;
             attente.Tick += delegate { Rafraichir(); };
+            guet.Interval = 2000;
+            guet.Tick += delegate { Guetter(); };
+            battement.Interval = CielAscii.Duree;
+            battement.Tick += delegate
+            {
+                numero = (numero + 1) % CielAscii.Images;
+                ciel.Montrer(numero);
+                Invalidate(cadreCiel);
+            };
             champAdresse.TextChanged += delegate
             {
                 if (remplit) return;
                 etat.AdresseTapee = champAdresse.Text.Trim();
                 etat.Accord = false;                             // une autre adresse : l'accord donné ne vaut plus
-                etat.Erreur = null;
+                etat.Erreur = etat.RefusAdresse = etat.Agent = null;
                 Montrer();
             };
             champDossier.TextChanged += delegate
             {
                 if (remplit) return;
                 etat.Accord = false;
-                etat.Erreur = null;
+                etat.Erreur = etat.RefusAdresse = etat.Agent = null;
+                etat.Confie = etat.Ailleurs = false;
                 attente.Stop();
                 attente.Start();
             };
             accord.CheckedChanged += delegate { if (!remplit) { etat.Accord = accord.Checked; Montrer(); } };
             choisir.Click += delegate { Choisir(); };
-            second.Click += delegate { Rafraichir(); };
+            agent.Click += delegate { Confier(); };
+            second.Click += delegate { etat.Erreur = etat.Agent = null; Rafraichir(); };      // RÉESSAYER, ou ANNULER quand l'agent a la main
             principal.Click += delegate { Agir(); };
             foreach (TextBox c in new TextBox[] { champAdresse, champDossier })
             {
@@ -972,32 +1234,42 @@ namespace CosmosOpen
             Etat e = etat;
             remplit = true;
             if (champAdresse.Text.Trim() != e.AdresseVue) champAdresse.Text = e.AdresseVue;
-            champAdresse.ReadOnly = e.Installe || e.EnCours;
+            champAdresse.ReadOnly = e.Installe || e.EnCours || e.Agent != null;
             champAdresse.ForeColor = champAdresse.ReadOnly ? Dessin.Encre2 : Dessin.Encre;
-            champDossier.ReadOnly = e.EnCours;
+            champDossier.ReadOnly = e.EnCours || e.Agent != null;
             champDossier.ForeColor = champDossier.ReadOnly ? Dessin.Encre2 : Dessin.Encre;
             accord.Checked = e.Accord;
             remplit = false;
-            choisir.Enabled = !e.EnCours;
+            choisir.Enabled = !e.EnCours && e.Agent == null;
 
             if (e.Officielle) Dire(ligneAdresse, out signeAdresse, Signe.Bon, Langue.T("adresse officielle", "official address"));
+            else if (e.RefusAdresse != null && !e.Installe) Dire(ligneAdresse, out signeAdresse, Signe.Faux, e.RefusAdresse);
             else if (e.Installe && e.Dossier.Origine == null) Dire(ligneAdresse, out signeAdresse, Signe.Attention, Langue.T("Rien ne dit d'où vient ce dossier.", "Nothing says where this folder comes from."));
             else if (e.AdressePropre == null && !e.Installe) Dire(ligneAdresse, out signeAdresse, Signe.Faux, Langue.T("Il faut une adresse comme https://github.com/compte/depot", "It must look like https://github.com/account/repository"));
             else Dire(ligneAdresse, out signeAdresse, Signe.Attention, Langue.T("Ce n'est pas l'adresse officielle : la copie peut être piégée.", "This is not the official address: the copy may be unsafe."));
 
             if (e.Dossier.Contenu == Contenu.Refuse) Dire(ligneDossier, out signeDossier, Signe.Faux, e.Dossier.Refus);
+            else if (e.Installe && e.Ailleurs) Dire(ligneDossier, out signeDossier, Signe.Attention, Langue.T("Ton agent a changé de dossier : Cosmos est dans celui-ci.", "Your agent changed the folder: Cosmos is in this one."));
             else if (e.Installe) Dire(ligneDossier, out signeDossier, Signe.Bon, Langue.T("déjà installé", "already installed"));
             else if (e.Dossier.Contenu == Contenu.AMoitie && !e.EnCours) Dire(ligneDossier, out signeDossier, Signe.Attention, Langue.T("Une copie incomplète est là : elle sera mise de côté.", "An incomplete copy is there: it will be set aside."));
             else Dire(ligneDossier, out signeDossier, Signe.Rien, "");
 
-            // en bas, une seule chose à la fois : ce qui avance, ce qui a raté, ce qui manque, l'accord à donner
+            // en bas, une seule chose à la fois : ce qui avance, ce qui a raté, l'agent qui a la main, ce qui manque, l'accord à donner
             string dit = "";
             Signe s = Signe.Rien;
             if (e.EnCours) dit = e.Arret ? Langue.T("Arrêt", "Stopping") : e.Avance >= 100 ? Langue.T("Ouverture", "Opening") : Langue.T("Copie du dépôt", "Copying the repository");
             else if (e.Erreur != null) { dit = e.Erreur; s = Signe.Faux; }
+            else if (e.Agent != null) { dit = e.Agent; s = Signe.Bon; }
             else if (e.GitManque) { dit = Langue.T("Il manque git,\nl'outil qui copie le dépôt.", "git is missing:\nit copies the repository."); s = Signe.Attention; }
-            else dit = e.Installe ? Langue.T("Tout est prêt.", "Everything is ready.") : Langue.T("Copie le dépôt, puis ouvre Cosmos.", "Copies the repository, then opens Cosmos.");
-            message.Bounds = e.EnCours ? R(Marge + 20, 398, 300, 20) : s == Signe.Rien ? R(Marge + 20, 382, 404, 72) : R(Marge + 42, 382, e.GitManque ? 260 : 382, 72);
+            else if (e.Installe) dit = e.Confie ? Langue.T("Cosmos est prêt" + (e.Ailleurs ? ", dans un autre dossier" : "") + ".\nOuvre-le ici, pas depuis ton agent.", "Cosmos is ready" + (e.Ailleurs ? ", in another folder" : "") + ".\nOpen it here, not from your agent.") : Langue.T("Tout est prêt.", "Everything is ready.");
+            else dit = Langue.T("Copie le dépôt, puis ouvre Cosmos.", "Copies the repository,\nthen opens Cosmos.");
+            // Les boutons se rangent de droite à gauche, et le message prend la place qui reste. Une copie ratée a une longue phrase : pas de bouton de l'agent.
+            bool attend = !e.EnCours && e.Agent != null, libre = !e.EnCours && e.Agent == null, refuse = e.Erreur != null && e.ErreurAgent;
+            bool reessayer = libre && e.GitManque && !refuse, confier = libre && !e.Installe && (e.Erreur == null || refuse);
+            agent.Bounds = R(reessayer ? 220 : 362, 396, 130, 44);
+            message.Bounds = e.EnCours ? R(Marge + 20, 398, 300, 20) : s == Signe.Rien ? R(Marge + 20, 382, confier ? 306 : 404, 72)
+                : R(Marge + 42, 382, reessayer ? (confier ? 130 : 260) : confier || attend ? 284 : 382, 72);
+            accord.Bounds = R(Marge + 20, 398, confier ? 306 : 400, 40);
             message.Font = s == Signe.Rien ? texte : petit;
             Dire(message, out signeMessage, s, dit);
             message.ForeColor = s == Signe.Rien && !e.EnCours && !e.Pret ? Dessin.Encre2 : Dessin.Encre;
@@ -1007,10 +1279,14 @@ namespace CosmosOpen
             accord.Visible = demande;                            // « Visible » se relit faux tant que la fenêtre n'est pas affichée : on garde la réponse à part
             message.Visible = messageVu = !demande;
 
-            second.Visible = e.GitManque && !e.EnCours;
+            agent.Visible = confier;
+            agent.Enabled = e.Dossier.Contenu != Contenu.Refuse;
+            second.Visible = reessayer || attend;
+            second.Text = attend ? Langue.T("ANNULER", "CANCEL") : Langue.T("RÉESSAYER", "TRY AGAIN");
+            guet.Enabled = !image && e.Agent != null;
             principal.Creux = e.EnCours;
-            principal.Text = e.EnCours ? Langue.T("ARRÊTER", "STOP") : e.GitManque ? Langue.T("PRENDRE GIT", "GET GIT") : e.Installe ? Langue.T("OUVRIR", "OPEN") : Langue.T("INSTALLER", "INSTALL");
-            principal.Enabled = e.EnCours ? !e.Arret && e.Avance < 100 : e.GitManque || e.Pret;
+            principal.Text = e.EnCours ? Langue.T("ARRÊTER", "STOP") : e.Agent != null || e.Installe && e.Confie ? Langue.T("OUVRIR COSMOS", "OPEN COSMOS") : e.GitManque ? Langue.T("PRENDRE GIT", "GET GIT") : e.Installe ? Langue.T("OUVRIR", "OPEN") : Langue.T("INSTALLER", "INSTALL");
+            principal.Enabled = e.EnCours ? !e.Arret && e.Avance < 100 : e.Agent == null && (e.GitManque || e.Pret);
             principal.Invalidate();
             Invalidate();
         }
@@ -1028,8 +1304,9 @@ namespace CosmosOpen
             Dessin.Cadre(g, cadreCiel, Dessin.Trait, Dessin.Ciel);
             Rectangle dedans = Rectangle.Inflate(cadreCiel, -Dessin.S(2), -Dessin.S(2));
             g.SetClip(dedans);
-            g.DrawImageUnscaled(ciel, cadreCiel.X + (cadreCiel.Width - ciel.Width) / 2, cadreCiel.Y + (cadreCiel.Height - ciel.Height) / 2);
+            g.DrawImageUnscaled(ciel.Vue, cadreCiel.X + (cadreCiel.Width - ciel.Vue.Width) / 2, cadreCiel.Y + (cadreCiel.Height - ciel.Vue.Height) / 2);
             g.ResetClip();
+            if (cadreCiel.Contains(e.ClipRectangle)) return;     // seul le ciel a bougé
             Dessin.Cadre(g, cadreAdresse, champAdresse.Focused && !champAdresse.ReadOnly ? Dessin.Soleil : Dessin.Trait, Dessin.Panneau);
             Dessin.Cadre(g, cadreDossier, champDossier.Focused && !champDossier.ReadOnly ? Dessin.Soleil : Dessin.Trait, Dessin.Panneau);
             Dessin.Cadre(g, cadreBas, Dessin.Trait, Dessin.Panneau);
@@ -1040,6 +1317,29 @@ namespace CosmosOpen
             int pas = Dessin.S(6), plein = Dessin.S(4), n = (barre.Width + pas - plein) / pas, faits = n * Math.Min(100, etat.Avance) / 100;
             for (int i = 0; i < n; i++)
                 using (SolidBrush b = new SolidBrush(i < faits ? Dessin.Soleil : Dessin.Creux)) g.FillRectangle(b, barre.X + i * pas, barre.Y, plein, barre.Height);
+        }
+
+        // -------------------------------------------------------------- le ciel qui bouge
+
+        // La minuterie ne tourne que si la fenêtre se voit. Moins de mouvement demandé dans Windows : le dessin arrêté, sans minuterie.
+        void Animer()
+        {
+            if (image || !IsHandleCreated) return;
+            bool permis;
+            if (!SystemParametersInfo(0x1042, 0, out permis, 0)) permis = false;      // SPI_GETCLIENTAREAANIMATION
+            battement.Enabled = permis && Visible && WindowState != FormWindowState.Minimized;
+            ciel.Montrer(permis ? numero : CielAscii.Arretee);
+            Invalidate(cadreCiel);
+        }
+
+        protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); Animer(); }
+        protected override void OnResize(EventArgs e) { base.OnResize(e); Animer(); }
+        protected override void OnFormClosed(FormClosedEventArgs e) { battement.Stop(); guet.Stop(); base.OnFormClosed(e); }
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg == 0x1A) Animer();                         // WM_SETTINGCHANGE : un réglage de Windows vient de changer
         }
 
         // -------------------------------------------------------------- agir
@@ -1063,6 +1363,7 @@ namespace CosmosOpen
             if (etat.Installe) { Ouvrir(); return; }
 
             etat.Erreur = null;
+            etat.ErreurAgent = false;
             etat.Avance = 0;
             Installation i = travail = new Installation(etat.AdressePropre, etat.Dossier.Chemin, delegate(string quoi, int part) { Ici(delegate { Avancer(part); }); });
             Montrer();
@@ -1073,6 +1374,45 @@ namespace CosmosOpen
             });
             fil.IsBackground = true;
             fil.Start();
+        }
+
+        void Confier()                                           // AVEC MON AGENT
+        {
+            if (etat.Agent != null) return;                      // un seul à la fois
+            Rafraichir();
+            if (etat.Installe || etat.EnCours || etat.Dossier.Contenu == Contenu.Refuse) return;
+            Resultat r = Agent.Ouvrir(etat.AdressePropre, etat.Dossier.Chemin);
+            Journal.Ecrire(r.Phrase.Replace("\n", " "));
+            etat.Agent = r.Code == Code.Bon ? r.Phrase : null;
+            etat.RefusAdresse = r.Code == Code.Adresse ? r.Phrase : null;
+            etat.Erreur = r.Code == Code.Bon || r.Code == Code.Adresse ? null : r.Phrase;
+            etat.ErreurAgent = true;
+            Montrer();
+            if (etat.RefusAdresse != null) champAdresse.Focus();
+            else if (principal.Enabled) principal.Focus();
+            else ActiveControl = null;                           // plus rien à taper ici, et une touche ne doit pas tomber sur ANNULER
+        }
+
+        // L'agent a la main : la copie est-elle là ? Dans le dossier choisi, ou dans celui que Cosmos.exe a retenu depuis, si l'agent a dû en changer.
+        // C'est cette fenêtre qui ouvre Cosmos, jamais l'agent : les variables de sa session passeraient au lanceur, puis à l'agent qui lit des pages d'inconnus.
+        void Guetter()
+        {
+            if (etat.Agent == null) return;
+            string la = etat.Dossier.Chemin, autre = Memoire.Lire();
+            if (Dossier.Regarder(la).Contenu != Contenu.Installation)
+            {
+                if (Memoire.Meme(autre, retenu) || Dossier.Regarder(autre).Contenu != Contenu.Installation) return;
+                la = autre;
+                etat.Ailleurs = true;
+            }
+            Journal.Ecrire(Langue.T("copie trouvée : ", "copy found: ") + la);
+            etat.Agent = null;
+            etat.Confie = true;
+            remplit = true;
+            champDossier.Text = la;
+            remplit = false;
+            Rafraichir();
+            if (principal.Enabled) principal.Focus();
         }
 
         void Ici(MethodInvoker suite)                            // revenir sur le fil de la fenêtre
@@ -1138,7 +1478,7 @@ namespace CosmosOpen
         protected override void OnActivated(EventArgs e)         // on revient peut-être d'avoir installé git
         {
             base.OnActivated(e);
-            if (etat.GitManque) Rafraichir();
+            if (etat.GitManque && etat.Agent == null) Rafraichir();
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -1152,9 +1492,10 @@ namespace CosmosOpen
             base.OnFormClosing(e);
         }
 
-        // La fenêtre dessinée dans une image, sans jamais être affichée.
-        public Bitmap Capturer()
+        // La fenêtre dessinée dans une image, sans jamais être affichée. « n » : le numéro de l'image du ciel.
+        public Bitmap Capturer(int n)
         {
+            ciel.Montrer(n);
             Creer(this);
             Bitmap tout = new Bitmap(Width, Height, PixelFormat.Format24bppRgb);
             DrawToBitmap(tout, new Rectangle(0, 0, Width, Height));
@@ -1250,9 +1591,10 @@ namespace CosmosOpen
 
     static class Programme
     {
-        //   Cosmos.exe [--langue fr|en] [--adresse URL] [--dossier CHEMIN] [--sans-lancer] [--journal FICHIER]
-        //   Cosmos.exe --sans-fenetre --dossier CHEMIN [--adresse URL [--accepter-adresse]] [--sans-lancer] [--journal FICHIER]
-        //   Cosmos.exe --capture FICHIER.png [--etat NOM] [--echelle 1.5] [--langue fr|en]
+        //   Cosmos.exe [--langue fr|en] [--adresse URL] [--dossier CHEMIN] [--sans-lancer] [--journal FICHIER.txt]
+        //   Cosmos.exe --sans-fenetre --dossier CHEMIN [--adresse URL [--accepter-adresse]] [--sans-lancer] [--journal FICHIER.txt]
+        //   Cosmos.exe --sans-fenetre --avec-agent --dossier CHEMIN [--sans-lancer] [--journal FICHIER.txt]
+        //   Cosmos.exe --capture FICHIER.png [--etat NOM] [--image 0 à 95] [--echelle 1.5] [--langue fr|en]
         [STAThread]
         static int Main(string[] mots)
         {
@@ -1261,20 +1603,24 @@ namespace CosmosOpen
             for (int i = 0; i < mots.Length; i++)
             {
                 string m = mots[i];
-                if (m == "--sans-fenetre" || m == "--sans-lancer" || m == "--accepter-adresse") o[m] = "";
-                else if ((m == "--langue" || m == "--adresse" || m == "--dossier" || m == "--journal" || m == "--capture" || m == "--etat" || m == "--echelle") && i + 1 < mots.Length) o[m] = mots[++i];
+                if (m == "--sans-fenetre" || m == "--sans-lancer" || m == "--accepter-adresse" || m == "--avec-agent") o[m] = "";
+                else if ((m == "--langue" || m == "--adresse" || m == "--dossier" || m == "--journal" || m == "--capture" || m == "--etat" || m == "--image" || m == "--echelle") && i + 1 < mots.Length) o[m] = mots[++i];
                 else faute = m;
             }
             if (o.ContainsKey("--langue")) Langue.Francais = o["--langue"] == "fr";
             Lanceur.SansLancer = o.ContainsKey("--sans-lancer");
             try { if (o.ContainsKey("--journal")) Journal.Ouvrir(o["--journal"]); }
-            catch (Exception) { return Code.Options; }
+            catch (Exception)
+            {
+                Console.Error.WriteLine(Langue.T("--journal : il faut un fichier .txt, et le droit d'y ajouter du texte", "--journal: it must be a .txt file you are allowed to add text to"));
+                return Code.Options;
+            }
 
             if (o.ContainsKey("--sans-fenetre"))
             {
                 if (faute != null) return Fin(Code.Options, Langue.T("option inconnue ou incomplète : ", "unknown or incomplete option: ") + faute);
                 if (!o.ContainsKey("--dossier")) return Fin(Code.Options, Langue.T("il manque --dossier", "--dossier is missing"));
-                return SansFenetre(o.ContainsKey("--adresse") ? o["--adresse"] : Adresse.Officielle, o["--dossier"], o.ContainsKey("--accepter-adresse"));
+                return SansFenetre(o.ContainsKey("--adresse") ? o["--adresse"] : Adresse.Officielle, o["--dossier"], o.ContainsKey("--accepter-adresse"), o.ContainsKey("--avec-agent"));
             }
 
             Application.EnableVisualStyles();
@@ -1284,10 +1630,12 @@ namespace CosmosOpen
             {
                 float e;
                 if (o.ContainsKey("--echelle") && float.TryParse(o["--echelle"], NumberStyles.Float, CultureInfo.InvariantCulture, out e) && e >= 1 && e <= 4) Dessin.Echelle = e;
+                int n = CielAscii.Arretee;                       // sans --image : le dessin arrêté
+                if (o.ContainsKey("--image") && !(int.TryParse(o["--image"], NumberStyles.None, CultureInfo.InvariantCulture, out n) && n < CielAscii.Images)) faute = "--image";
                 Etat montre = Exemple(o.ContainsKey("--etat") ? o["--etat"] : "installer");
                 if (faute != null || montre == null) return Fin(Code.Options, Langue.T("option ou état inconnu", "unknown option or state"));
                 using (Fenetre f = new Fenetre(null, null, montre))
-                using (Bitmap b = f.Capturer()) b.Save(o["--capture"], ImageFormat.Png);
+                using (Bitmap b = f.Capturer(n)) b.Save(o["--capture"], ImageFormat.Png);
                 return Code.Bon;
             }
             Application.Run(new Fenetre(o.ContainsKey("--adresse") ? o["--adresse"] : null, o.ContainsKey("--dossier") ? o["--dossier"] : null, null));
@@ -1301,7 +1649,7 @@ namespace CosmosOpen
             return code;
         }
 
-        static int SansFenetre(string adresse, string dossier, bool accepte)
+        static int SansFenetre(string adresse, string dossier, bool accepte, bool confie)
         {
             Journal.Ecrire(Langue.T("adresse : ", "address: ") + adresse);
             Journal.Ecrire(Langue.T("dossier : ", "folder: ") + dossier);
@@ -1313,6 +1661,11 @@ namespace CosmosOpen
             {
                 Journal.Ecrire(Langue.T("installation trouvée, venue de ", "installation found, from ") + (d.Origine ?? "?") + Langue.T(" : rien à copier", ": nothing to copy"));
                 if (Adresse.Lire(d.Origine) != propre) return Fin(Code.Dossier, Langue.T("dossier refusé : cette installation vient d'une autre adresse", "folder refused: this installation comes from another address"));
+            }
+            if (confie)
+            {
+                Resultat a = Agent.Ouvrir(propre, d.Chemin);
+                return Fin(a.Code, a.Code == Code.Bon ? "" : a.Phrase);
             }
             if (!Adresse.EstOfficielle(propre))
             {
@@ -1347,6 +1700,19 @@ namespace CosmosOpen
                 e.Dossier.Contenu = Contenu.Refuse;
                 e.Dossier.Refus = Langue.T("Ce dossier contient déjà autre chose.", "This folder already contains something else.");
             }
+            else if (nom == "agent-ouvert") e.Agent = Agent.Dit(Code.Bon, "Claude Code").Phrase;
+            else if (nom == "agent-ouvert-codex") e.Agent = Agent.Dit(Code.Bon, "Codex").Phrase;
+            else if (nom == "agent-fini") { e.Dossier.Contenu = Contenu.Installation; e.Dossier.Origine = Adresse.Officielle; e.Confie = true; }
+            else if (nom == "agent-fini-ailleurs") { e.Dossier.Contenu = Contenu.Installation; e.Dossier.Origine = Adresse.Officielle; e.Confie = e.Ailleurs = true; }
+            else if (nom == "agent-dossier") { e.ErreurAgent = true; e.Dossier.Chemin = @"C:\jeux$2024\cosmos-open"; e.Erreur = Agent.Dit(Code.Dossier, Langue.T("son chemin contient « $ »", "its path contains \"$\"")).Phrase; }
+            else if (nom == "agent-dossier-invisible") { e.ErreurAgent = true; e.Erreur = Agent.Dit(Code.Dossier, Langue.T("son chemin contient un signe invisible", "its path contains an invisible character")).Phrase; }
+            else if (nom == "agent-dossier-reserve") { e.ErreurAgent = true; e.Dossier.Chemin = @"C:\Users\moi\AppData\Local\cosmos-open"; e.Erreur = Agent.Dit(Code.Dossier, Agent.Reserve).Phrase; }
+            else if (nom == "agent-programme") { e.ErreurAgent = true; e.Erreur = Agent.Dit(Code.Place, Langue.T("un signe invisible", "an invisible character")).Phrase; }
+            else if (nom == "agent-absent") { e.ErreurAgent = true; e.Erreur = Agent.Dit(Code.SansAgent, null).Phrase; }
+            else if (nom == "agent-absent-sans-git") { e.Git = false; e.ErreurAgent = true; e.Erreur = Agent.Dit(Code.SansAgent, null).Phrase; }
+            else if (nom == "agent-adresse") { e.AdresseTapee = "https://github.com/quelqu-un/cosmos-open"; e.RefusAdresse = Agent.Dit(Code.Adresse, null).Phrase; }
+            else if (nom == "agent-fichier") { e.ErreurAgent = true; e.Erreur = Agent.Dit(Code.Guide, null).Phrase; }
+            else if (nom == "agent-panne") { e.ErreurAgent = true; e.Erreur = Agent.Dit(Code.Agent, "Claude Code").Phrase; }
             else return null;
             return e;
         }
