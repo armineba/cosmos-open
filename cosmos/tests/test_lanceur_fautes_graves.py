@@ -106,7 +106,7 @@ def test_la_mise_a_jour_ne_prend_pas_un_git_pose_dans_la_copie(tmp_path, copie, 
 
 
 def test_le_depot_des_reglages_ne_donne_pas_le_code(tmp_path, copie):  # noqa: F811
-    """RÉGLAGES dit où partent les envois. Un inconnu qui y fait écrire son dépôt ne fait pas venir son code pour autant [G03]."""
+    """PARAMÈTRES dit où partent les envois. Un inconnu qui y fait écrire son dépôt ne fait pas venir son code pour autant [G03]."""
     L, bon, sien = ouvert(tmp_path), copie.parent / 'monde' / 'une-personne' / 'cosmos.git', copie.parent / 'monde' / 'quelqu-un' / 'd-autre.git'
     la_bas(copie, **{'README.md': 'neuf\n'})
     shutil.copytree(bon, sien)

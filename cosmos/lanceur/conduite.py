@@ -78,7 +78,7 @@ NOM_AU_TABLEAU = 'WIKI_NOM_AU_TABLEAU'                          # l'outil du wik
 
 
 def au_tableau(env, choix=None):
-    """Le même environnement, où cette variable dit ce que la personne a coché dans RÉGLAGES, « oui » ou « non ». Jamais touché : elle n'y est pas, même si elle y était avant nous."""
+    """Le même environnement, où cette variable dit ce que la personne a coché dans PARAMÈTRES, « oui » ou « non ». Jamais touché : elle n'y est pas, même si elle y était avant nous."""
     e = {k: v for k, v in env.items() if k.upper() != NOM_AU_TABLEAU}
     return dict(e, **{NOM_AU_TABLEAU: choix}) if choix in ('oui', 'non') else e
 
