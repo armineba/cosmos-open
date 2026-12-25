@@ -267,8 +267,8 @@ def test_une_panne_deja_dite_ne_l_est_pas_deux_fois(dossier, tmp_path):
 
 
 @windows
-@pytest.mark.parametrize('casse, dit', [('', 'Il manque un fichier du cosmos : portable'), ('<<<<<<< ici\n', 'Un fichier du cosmos est abîmé : maj.py')], ids=['manque', 'abime'])
-def test_un_programme_manque_et_ca_se_voit(tmp_path, casse, dit):
+@pytest.mark.parametrize('casse, dit, anglais', [('', 'Il manque un fichier du cosmos : portable', 'A cosmos file is missing: portable'), ('<<<<<<< ici\n', 'Un fichier du cosmos est abîmé : maj.py', 'A cosmos file is damaged: maj.py')], ids=['manque', 'abime'])
+def test_un_programme_manque_et_ca_se_voit(tmp_path, casse, dit, anglais):
     """Un antivirus a pris portable.py, ou des marques de conflit sont restées dans un fichier : sans console, rien ne s'affichait."""
     shutil.copytree(LANCEUR, tmp_path / 'c' / 'cosmos' / 'lanceur', ignore=shutil.ignore_patterns('__pycache__'))
     if casse:
@@ -285,4 +285,4 @@ sys.argv = ["lanceur.py"]
 sys.stderr = sys.stdout = None
 runpy.run_path(%r, run_name="__main__")''' % (str(tmp_path / 'boite'), f)
     assert subprocess.run([sys.executable, '-B', '-c', code], capture_output=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW).returncode == 1
-    assert (tmp_path / 'boite').read_text(encoding='utf-8') == 'Cosmos|%s. Reprends le dossier entier.' % dit
+    assert (tmp_path / 'boite').read_text(encoding='utf-8') == 'Cosmos|%s. Reprends le dossier entier.\n\n%s. Get the whole folder again.' % (dit, anglais)      # les deux langues : la page n'est pas encore ouverte

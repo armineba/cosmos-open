@@ -322,6 +322,41 @@ const SCENES = {
   } },
 };
 
+// L'anglais, d'un bout à l'autre, aux trois tailles : l'accueil, les réglages, la communauté, un envoi, l'avertissement, une session. Rien ne déborde, et aucun mot français ne reste, sauf ce que des gens ont écrit (titres, colis).
+const OU = `([...document.querySelectorAll('dialog[open]')].pop() || document.querySelector('main'))`, DEBORDE = `(() => { const d = ${OU}, b = d.getBoundingClientRect(), l = [];
+    if (document.documentElement.scrollWidth > innerWidth || d.scrollWidth > d.clientWidth) l.push('la fenêtre');
+    for (const x of d.querySelectorAll('button, p, span, td, th, label, legend, summary, h1, h2, h3, li, strong, small, code, select, input')) { const r = x.getBoundingClientRect(); if (x.classList.contains('lu') || x.closest('pre') || !r.width || !x.checkVisibility()) continue;
+      if (r.right > b.right + 1 || r.left < b.left - 1 || (x.tagName === 'BUTTON' && x.scrollWidth > x.clientWidth + 1)) l.push(x.textContent.slice(0, 40) || x.id); } return l.join(' | '); })()`;
+const FRANCAIS = `(() => { const d = ${OU}.cloneNode(true); d.querySelectorAll('.colis h3, .colis pre, .colis ul, .voix li > span, .relais li > span:first-child, .site small, [lang=fr], #s-sujet, #s-deposes').forEach((x) => x.remove());
+    return (d.textContent.match(/\\S*[À-ÿœ«»]\\S*|\\b(?:le|la|les|des|pas|ton|tes|pour|avec|dans|qui|rien|sujets?|heures?|fermer|envoyer)\\b/gi) || []).join(' '); })()`;
+const anglais = (largeur, hauteur) => ({ roles: { claude: claude({ seance: { tours: 60, pause: 0.1, monte: 0.025, depose: true } }), gh: { compte: 'une-personne', tickets: TICKETS } }, langue: 'en-US', largeur, hauteur, python: TABLEAU + MAJ, nouveaute: FERMES,
+  avant: ENVOI.replace(`'aucun contrôle'`, `'aucune base n\\'a répondu', code: 'bases', mots: []`), gestes: async (p) => {
+    const voir = async (quoi) => { await pause(250); await p.capture('en_' + largeur + '_' + quoi); p.attendre(quoi + ' : ' + await p.dire(DEBORDE), quoi + ' : '); p.attendre(quoi + ' : ' + await p.dire(FRANCAIS), quoi + ' : '); }, fermer = `document.querySelector('dialog[open]').close()`;
+    p.attendre(await p.dire(`document.documentElement.lang + ' ' + document.querySelector('#ouvrir-reglages').textContent + ' ' + document.querySelector('#lancer').textContent + ' ' + document.querySelector('#phrase').textContent`), 'en SETTINGS START Search · 5% of your week'); await voir('accueil');
+    await p.dire(`document.querySelector('#don-legende').click(); document.querySelector('#puce-cosmos').click()`); await voir('details'); await p.dire(`document.querySelector('#don-legende').click(); document.querySelector('#puce-cosmos').click()`);
+    await p.dire(`document.querySelector('#ouvrir-reglages').click()`); await p.jusqua(`Lanceur.etat.sites.liste.length === 7`, 5000); await voir('reglages');
+    await p.dire(`document.querySelector('#reglages summary').click(); document.querySelector('#reglages input[name=langue]').scrollIntoView({ block: 'center' })`); await voir('reglages_langue');
+    p.attendre(await p.dire(`[...document.querySelectorAll('#reglages input[name=langue]')].map((x) => x.parentNode.textContent + ' ' + x.checked).join()`), 'automatic true,Français false,English false'); await p.dire(fermer);
+    await p.dire(OUVRIR); await p.jusqua(`Lanceur.etat.communaute.phase === 'pret' && Lanceur.etat.actifs.nombre && document.querySelector('.tableau')`, 15000); await voir('communaute');
+    await p.dire(`document.querySelector('.tableau').scrollIntoView()`); await voir('communaute_tableau'); await p.dire(fermer);
+    await p.dire(`document.querySelector('#puce-github').click(); document.querySelector('#ligne-github button').click()`); await p.jusqua(`document.querySelectorAll('#envoi .colis').length === 2`, 5000); await p.dire(`document.querySelectorAll('#envoi details').forEach((x) => { x.open = true; })`); await voir('envoi');
+    p.attendre(await p.dire(`[...document.querySelectorAll('#envoi details p')].map((x) => x.textContent).join()`), 'prob-2123456789: no publication database answered.'); await p.dire(fermer + `; document.querySelector('#puce-github').click()`);
+    await p.dire(`document.querySelector('#lancer').click(); document.querySelector('#avertir summary').click()`); await voir('avertir'); await p.dire(`[...document.querySelectorAll('#avertir button')].pop().click()`);
+    await p.jusqua(`Lanceur.etat.session.phase === 'travaille' && Lanceur.etat.session.points >= 1`, 20000); await voir('session');
+    p.attendre(await p.dire(`/^(less than 1|\\d)% out of 5%$/.test(document.querySelector('#s-reste').textContent) + ' ' + document.querySelector('#s-boutons').textContent`), 'true STOP');
+    await p.jusqua(`Lanceur.etat.session.deposes.length === 1`, 30000); await p.dire(`document.querySelector('#s-boutons button').click()`); await p.jusqua(`Lanceur.etat.session.phase === 'finie'`, 15000); await voir('session_finie');
+  } });
+for (const [l, h] of [[1280, 900], [800, 560], [360, 800]]) SCENES['anglais_' + l] = anglais(l, h);
+// Changer de langue : tout de suite, sans recharger la page, et pour la prochaine fois.
+SCENES.langue = { roles: { claude: claude(), ...RELIE }, gestes: async (p) => {
+  const vu = `document.documentElement.lang + ' ' + document.querySelector('#ouvrir-reglages').textContent + ' ' + document.querySelector('#reglages h2').textContent + ' ' + document.querySelector('#don-valeur').textContent + ' ' + window.temoin`, choisir = async (n, l) => { await p.dire(`(() => { const x = document.querySelectorAll('#reglages input[name=langue]')[${n}]; x.focus(); x.click(); })()`); await p.jusqua(`document.documentElement.lang === '${l}'`, 3000); };
+  await p.dire(`window.temoin = 'la même page'; (() => { const c = document.querySelector('#curseur'); c.value = 60; c.dispatchEvent(new Event('input')); })(); document.querySelector('#ouvrir-reglages').click()`); p.attendre(await p.dire(vu), 'fr PARAMÈTRES PARAMÈTRES 19 % de ta semaine la même page');
+  await choisir(2, 'en'); p.attendre(await p.dire(vu), 'en SETTINGS SETTINGS 19% of your week la même page'); p.attendre(await p.dire(`document.querySelector('#reglages').open + ' ' + document.activeElement.name + ' ' + document.activeElement.parentNode.textContent`), 'true langue English'); await p.capture('langue');
+  p.attendre(await p.dire(`fetch('/api/agir', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cosmos-Jeton': sessionStorage.getItem('jeton') }, body: JSON.stringify({ action: 'regler', cle: 'langue', valeur: 'de' }) }).then((r) => r.text())`), '{"refuse":true}');
+  await p.dire(`location.reload()`); await p.jusqua(`!window.temoin && window.Lanceur && Lanceur.etat && document.documentElement.lang === 'en'`, 10000); p.attendre(await p.dire(`navigator.language + ' ' + document.querySelector('#ouvrir-reglages').textContent`), 'fr-FR SETTINGS');      // retenue, contre l'avis du navigateur
+  await p.dire(`document.querySelector('#ouvrir-reglages').click()`); await choisir(0, 'fr'); p.attendre(await p.dire(`document.querySelector('#ouvrir-reglages').textContent`), 'PARAMÈTRES');
+} };
+
 let rang = 0;
 const LENT = /^\[\.WebGL-\w+\]GL Driver Message \(OpenGL, Performance,/;               // sans carte graphique, le pilote prévient que c'est lent : ce n'est pas une faute de la page
 async function scene(nom, s, place) {
@@ -365,13 +400,14 @@ async function scene(nom, s, place) {
   };
   try {
     for (const x of ['Page', 'Runtime', 'Log']) await cdp(x + '.enable');
+    await cdp('Emulation.setUserAgentOverride', { userAgent: await p.dire('navigator.userAgent'), acceptLanguage: s.langue || 'fr-FR' });      // la langue de la personne ; sinon, celle de la machine choisirait les mots
     if (s.avant) await cdp('Page.addScriptToEvaluateOnNewDocument', { source: s.avant });
     await cdp('Emulation.setDeviceMetricsOverride', { width: largeur, height: hauteur, deviceScaleFactor: 1, mobile: largeur < 500 });
     await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: s.clair ? 'light' : 'dark' }, { name: 'prefers-reduced-motion', value: s.calme ? 'reduce' : 'no-preference' }] });
     const t0 = Date.now(); await p.aller(sortie);
     await p.jusqua(`window.Lanceur && Lanceur.etat && ['pret', 'refus', 'absent'].includes(Lanceur.etat.cosmos.phase) && Lanceur.etat.agent.phase !== 'cherche' && Lanceur.etat.limites.phase !== 'lecture' && Lanceur.etat.github.phase !== 'cherche'`, 20000);
     const ms = Date.now() - t0; await pause(1500);              // le ciel se remplit
-    p.attendre(await p.dire('location.search + location.pathname'), '/');
+    p.attendre(await p.dire('location.search + location.pathname'), '/'); p.attendre(await p.dire('navigator.language'), s.langue || 'fr-FR');
     const large = await p.dire('document.documentElement.scrollWidth'); if (large > largeur) fautes.push('la page déborde : ' + large + ' pour ' + largeur);
     const mots = await p.dire(`document.querySelector('main').innerText.split(/\\s+/).filter((x) => /[\\p{L}\\p{N}]/u.test(x)).length`);
     if (s.gestes) await s.gestes(p); else await p.capture(nom);
