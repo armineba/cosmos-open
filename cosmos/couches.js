@@ -1,5 +1,5 @@
 // couches.js — les couches de points (sujets, moissons, publications) et leur chargement progressif.
-// Format des fichiers : voir cosmos/tuiles.py. Rien n'est dessiné ici : ce module dit à rendu.js quoi afficher.
+// Format des fichiers : voir l'en-tête de cosmos/vitrine.py. Rien n'est dessiné ici : ce module dit à rendu.js quoi afficher.
 //
 // Principe : l'espace est découpé en cellules (espace.js). Au départ, seuls les 16 premiers points de chaque
 // cellule sont chargés (base.bin). Quand une cellule occupe beaucoup de place à l'écran, on charge la suite

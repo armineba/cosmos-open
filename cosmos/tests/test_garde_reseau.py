@@ -254,7 +254,7 @@ def test_un_python_enfant_est_garde(tmp_path, journal):
         assert quoi == ('connexion 192.0.2.1', 'recherche de nom essai-garde.test')
         assert set(ici) == {os.environ['PYTEST_CURRENT_TEST'].rsplit(' (', 1)[0]}             # l'essai qui l'a lancé
         assert len(journal.read_text(encoding='utf-8').splitlines()) == 2
-    _, notes, _ = lancer([sys.executable, '-c', AVALE], tmp_path, PYTHONPATH=os.pathsep.join(sys.path))    # comme le fait test_ecrivain_nuit.py
+    _, notes, _ = lancer([sys.executable, '-c', AVALE], tmp_path, PYTHONPATH=os.pathsep.join(sys.path))
     assert len(notes) == 2
 
 

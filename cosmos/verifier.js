@@ -1,5 +1,5 @@
 // verifier.js — ouvre le cosmos dans Chrome sans fenêtre, prend des captures et signale les erreurs de la page.
-// C'est l'œil des agents : après chaque changement, lancer ce script puis REGARDER les images de cosmos/apercus/.
+// Après chaque changement : lancer ce script, puis regarder les images de cosmos/apercus/.
 //
 // Usage, depuis la racine du dépôt :
 //   node cosmos/verifier.js                      toutes les vues de la liste VUES ci-dessous
@@ -152,7 +152,7 @@ async function main() {
   const probleme = ((wiki && wiki.problematiques || []).find((p) => ['admise', 'tentée'].includes(p.etat)) || {}).id || '';
 
   const dejaLa = LOGICIEL ? surLaCarte() : [];
-  const profil = path.join(RACINE, 'brut', '_chrome_profil' + (PORT === 8787 ? '' : '_' + PORT));   // sur E : le disque C est plein
+  const profil = path.join(RACINE, 'brut', '_chrome_profil' + (PORT === 8787 ? '' : '_' + PORT));   // profil à part, dans brut/ : celui de la personne n'est pas touché
   enfants.push(spawn(CHROME, ['--headless=new', '--remote-debugging-port=' + PORT_CHROME, '--user-data-dir=' + profil, '--no-first-run',
     '--no-default-browser-check', '--hide-scrollbars', '--mute-audio', '--window-size=1600,900', ...RENDU, ...(process.getuid && process.getuid() === 0 ? ['--no-sandbox'] : []),   // Linux en root : Chrome refuse de partir autrement
      'about:blank'], { stdio: 'ignore' }));

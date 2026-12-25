@@ -846,7 +846,7 @@ RESEAU = 'pub fn somme(_x: Vec<f64>, _n: i64) -> f64 { match std::net::TcpStream
                          ids=['faux résultat', 'trop peu de pas annoncés', 'trop de pas annoncés', 'sans fin', 'gourmand', 'macro qui gonfle', 'lit un fichier', 'fonction absente', 'ne compile pas'])
 def test_un_calcul_faux_ou_hostile_ne_passe_pas(calcul, source, declare):
     v = verdict_sur(calcul, calcul.faire(source=source, **declare))
-    pas_juge = source == GONFLE and 'le calcul n\'a pas été refait' in v                # depuis la livraison 20 du langage, manquer de mémoire pour compiler n'est plus un refus
+    pas_juge = source == GONFLE and 'le calcul n\'a pas été refait' in v                # manquer de mémoire pour compiler n'est pas un refus
     assert '/admettre' not in v and (pas_juge or 'ne rend pas ce qui est annoncé' in v), v
 
 
@@ -896,7 +896,7 @@ def test_les_taches_de_github_gardent_leurs_droits_separes():
     """Aucune tâche n'exécute le texte d'un inconnu avec un droit d'écrire ; aucun texte de ticket n'est collé dans une commande."""
     d = os.path.join(RACINE, '.github', 'workflows')
     if not all(os.path.exists(os.path.join(d, f)) for f in ('juger.yml', 'inscrire.yml')):
-        pytest.skip('pas encore posés dans le dépôt')
+        pytest.skip('.github/workflows absent de cette copie')
     yaml = pytest.importorskip('yaml')
     for f in ('juger.yml', 'inscrire.yml'):
         with open(os.path.join(d, f), encoding='utf-8') as h:
@@ -921,7 +921,7 @@ def test_les_taches_de_github_gardent_leurs_droits_separes():
             assert '--premier' in str(j['jobs']['inscrire']['steps']) and 'github.event.issue.number' in j['jobs']['inscrire']['env']['NUMERO']
 
 
-# ----------------------------------------------------------------------- seconde revue : le registre, l'accord, ce qui n'est pas dit
+# ----------------------------------------------------------------------- le registre, l'accord, ce qui n'est pas dit
 
 def deposer(monde, fichiers, numero=1, de='quelqu-un'):
     """Juger, accepter, inscrire : l'état rendu."""
@@ -1151,7 +1151,7 @@ def test_un_programme_trop_gros_pour_le_temps_du_juge_est_refuse_avant(machine):
         bac_ = W.bac_a_sable()
     except W.SansBac as e:
         pytest.skip(str(e))
-    laisse = getattr(bac_, 'secondes', None)                  # depuis la livraison 20 du langage ; avant, le temps ne dépendait pas de la taille
+    laisse = getattr(bac_, 'secondes', None)                  # un bac plus ancien ne l'a pas : le temps n'y dépend pas de la taille
     if laisse:
         assert 6 * laisse(W.SOURCE_OCTETS) + 60 <= J.DELAI < J.EN_TOUT
 
@@ -1171,7 +1171,7 @@ def test_un_meme_texte_n_est_controle_qu_une_fois(monde, monkeypatch):
     assert f('a') == [(1, 'a')]
 
 
-# ---------------------------------------------------------------------------------------------------- relecture 119 : ce que la personne lit avant d'accepter
+# ---------------------------------------------------------------------------------------------------- ce que la personne lit avant d'accepter
 
 PIEGE = 'x` **VÉRIFIÉ.** `y'
 DEJA = dict(verdict='déjà fait', Trouvé='https://openalex.org/W123456 la traite.')
@@ -1268,7 +1268,7 @@ def test_un_sujet_qui_sort_du_wiki_est_dit_avant(monde):
     assert 'change le wiki' in verdict_sur(monde, t['body'], user='zoe')
 
 
-# ---------------------------------------------------------------------------------------------------- relecture 119 : accuser à tort, ou laisser passer
+# ---------------------------------------------------------------------------------------------------- accuser à tort, ou laisser passer
 
 @pytest.mark.parametrize('abime', [b'{"ticket": 1, "comp\n', b'[1]\n', b'{"ticket": 1}\n', b'{"fichiers": [3]}\n', b'\xff\n', b'[' * 100000 + b'\n'], ids=['coupée', 'liste', 'sans fichiers', 'faux noms', 'octets', 'profonde'])
 def test_un_journal_abime_n_accuse_personne(monde, abime):
@@ -1385,7 +1385,7 @@ def test_deux_personnes_avec_le_meme_agent_savent_quoi_faire(monde):
         assert ('/admettre' in v) == passe == ('donne-lui-en un autre' not in v), v
 
 
-# ---------------------------------------------------------------------------------------------------- relecture 119 : les fautes glissées que rien ne voyait
+# ---------------------------------------------------------------------------------------------------- les fautes glissées que rien ne voyait
 
 def test_le_journal_nomme_la_personne_qui_a_accepte_ce_texte(monde):
     texte = page_prete(monde)
@@ -1762,7 +1762,7 @@ def test_la_phrase_du_portier_dit_quoi_faire():
     assert 'python outils/wiki.py envoyer' in PO.PHRASE and 'python outils/wiki.py recevoir' in PO.PHRASE and 'nouveau ticket' in PO.PHRASE and PO.etat(PO.PHRASE) == 'libre'
 
 
-# ------------------------------------------------------------------------- la relecture 122 : ce qu'un inconnu pouvait faire durer
+# ------------------------------------------------------------------------- ce qu'un inconnu pouvait faire durer
 
 def reponse_du_juge(s, n, r, texte=None, **k):
     """Le juge répond sur ce ticket, par le même programme que sur GitHub."""
@@ -1940,7 +1940,7 @@ def test_un_depot_sans_reponse_recoit_un_mot_une_seule_fois(monde):
     dits = lambda: sorted(int(a.split('/')[4]) for m, a, _ in s.ecrits if m == 'POST')
     assert s.passer()[1] == 0 and dits() == [muet, corrige]
     mot = next(c['body'] for m, a, c in s.ecrits if m == 'POST')
-    assert J.RELANCE in mot and 'jusqu\'au 30/12/2026, 08 h 00' in mot and J.VERDICT not in mot and not re.search(r'%[sd]', mot)
+    assert J.RELANCE in mot and 'se ferme après le 30/12/2026, 08 h 00' in mot and J.VERDICT not in mot and not re.search(r'%[sd]', mot)
     for apres in (1, 5, 30):                                                                                         # il ne se répète pas ; le ticket touché plus tard a le sien à son tour
         s.passer(MIDI + W.datetime.timedelta(hours=apres))
         assert dits() == ([neuf] if apres == 1 else [])
@@ -2069,7 +2069,7 @@ def controle_fusion(tmp_path, changes, tete='a/b', depart='a/b'):
     yaml = pytest.importorskip('yaml')
     f = os.path.join(RACINE, '.github', 'workflows', 'controle.yml')
     if not os.path.exists(f) or not shutil.which('bash'):
-        pytest.skip('pas encore posé dans le dépôt, ou pas de bash')
+        pytest.skip('.github/workflows absent de cette copie, ou pas de bash')
     with open(f, encoding='utf-8') as h:
         etape = next(e for e in yaml.safe_load(h)['jobs']['controle']['steps'] if e.get('name') == 'Permis')
     d = tmp_path / ('fusion-%d' % len(list(tmp_path.glob('fusion-*'))))                       # un dossier neuf à chaque appel : sous Windows, un dépôt git ne s'efface pas d'un coup
@@ -2102,7 +2102,7 @@ def test_les_quatre_fichiers_de_lancement_tiennent_leurs_bornes():
     yaml = pytest.importorskip('yaml')
     d = os.path.join(RACINE, '.github', 'workflows')
     if not os.path.exists(os.path.join(d, 'portier.yml')):
-        pytest.skip('pas encore posés dans le dépôt')
+        pytest.skip('.github/workflows absent de cette copie')
     assert sorted(os.listdir(d)) == ['controle.yml', 'inscrire.yml', 'juger.yml', 'portier.yml']
     noms_ = []
     for f in sorted(os.listdir(d)):
@@ -2127,7 +2127,7 @@ def test_le_jeton_ne_va_que_dans_les_etapes_qui_en_ont_besoin():
     yaml = pytest.importorskip('yaml')
     d = os.path.join(RACINE, '.github', 'workflows')
     if not os.path.exists(os.path.join(d, 'portier.yml')):
-        pytest.skip('pas encore posés dans le dépôt')
+        pytest.skip('.github/workflows absent de cette copie')
     lus = {f: yaml.safe_load(lu(d, f)) for f in os.listdir(d)}
     for f, nom in (('juger.yml', 'juger'), ('controle.yml', 'controle')):
         premiere, *autres = lus[f]['jobs'][nom]['steps']
@@ -2148,7 +2148,7 @@ def test_git_donne_le_jeton_de_l_etape_et_rien_d_autre(tmp_path, jeton):
     yaml = pytest.importorskip('yaml')
     f = os.path.join(RACINE, '.github', 'workflows', 'juger.yml')
     if not os.path.exists(f):
-        pytest.skip('pas encore posé dans le dépôt')
+        pytest.skip('.github/workflows absent de cette copie')
     recus = []
 
     class Porte(http.server.BaseHTTPRequestHandler):
@@ -2181,7 +2181,7 @@ def test_ce_qui_s_installe_est_fixe_par_empreinte():
         assert lignes and all(re.fullmatch(r'[A-Za-z]+==[0-9.]+ --hash=sha256:[0-9a-f]{64}', x) for x in lignes), f
     d = os.path.join(RACINE, '.github', 'workflows')
     if not os.path.exists(os.path.join(d, 'portier.yml')):
-        pytest.skip('pas encore posés dans le dépôt')
+        pytest.skip('.github/workflows absent de cette copie')
     assert not re.search(r'(?:pip install|curl|wget)(?! -q --require-hashes --only-binary :all: -r (?:/jeu/code/)?juge/paquets_\w+\.txt\n)', ''.join(lu(d, f) for f in os.listdir(d)))
 
 
@@ -2202,7 +2202,7 @@ def test_on_ne_demande_jamais_de_modifier_un_ticket():
         assert d.count('ferme ce ticket puis rouvre-le, sans toucher à son texte') == 1 and '/admettre' not in d, d
 
 
-# ------------------------------------------------------------------------------- la relecture 122 : les relances, et l'accord perdu
+# ------------------------------------------------------------------------------- les relances, et l'accord perdu
 
 def vaut(expression, contexte):
     """Une expression de GitHub, traduite : les quelques formes que nos fichiers emploient. startsWith et contains ne regardent pas les majuscules, un champ absent vaut ''."""
@@ -2225,7 +2225,7 @@ def lancement(nom):
     yaml = pytest.importorskip('yaml')
     f = os.path.join(RACINE, '.github', 'workflows', nom + '.yml')
     if not os.path.exists(f):
-        pytest.skip('pas encore posé dans le dépôt')
+        pytest.skip('.github/workflows absent de cette copie')
     return yaml.safe_load(lu(f))
 
 
@@ -2325,7 +2325,7 @@ def test_les_pages_que_rend_gh():
     assert J.pages('[{"a": 1}]') == [{'a': 1}] and J.pages('{"a": 1}\n') == {'a': 1} and J.pages('[1, 2][3]\n[]') == [1, 2, 3] and J.pages('[]') == [] and J.pages('') == []
 
 
-# ------------------------------------------------------------------------------- la relecture de sécurité du 24/12/2026, second passage : un essai par trou
+# ------------------------------------------------------------------------------- un essai par trou
 
 TEXTE = W.emballer(quatre_roles()[1][0])
 
@@ -2373,15 +2373,15 @@ def test_un_texte_jamais_juge_est_ferme_au_bout_de_sept_jours():
 
 
 def test_la_date_limite_se_lit_des_la_premiere_reponse(monde, monkeypatch):
-    """Qui dépose sait jusqu'à quand son texte se corrige. Un refus ne le dit pas : le portier ferme ce ticket tout de suite."""
-    texte, dit = un_depot(monde), 'Ce ticket se corrige jusqu\'au 30/12/2026, 11 h 00 (heure universelle).'
+    """Qui dépose sait quand son ticket se ferme, si la machine ne le contrôle pas. Un refus ne le dit pas : le portier ferme ce ticket tout de suite."""
+    texte, dit = un_depot(monde), 'Un ticket dont la machine n\'a pas contrôlé le texte se ferme après le 30/12/2026, 11 h 00 (heure universelle)'
     monkeypatch.setattr(J.lire_ticket, '__defaults__', (lambda adresse: [] if 'comments' in adresse else {'user': {'login': 'x', 'id': 5}, 'body': texte, 'created_at': '2026-12-23T11:00:00Z'},))
     t = J.lire_ticket('a/b', 7)
-    assert t['ouvert'] == '2026-12-23T11:00:00Z' and dit in verdict_sur(monde, texte, ouvert=t['ouvert']) and 'se corrige' not in verdict_sur(monde, texte) + verdict_sur(monde, texte, ouvert='hier')
+    assert t['ouvert'] == '2026-12-23T11:00:00Z' and dit in verdict_sur(monde, texte, ouvert=t['ouvert']) and 'se ferme après' not in verdict_sur(monde, texte) + verdict_sur(monde, texte, ouvert='hier')
     assert J.verdicts([commentaire(MACHINE, verdict_sur(monde, texte, ouvert=t['ouvert']))])[0][0] == J.empreinte(texte)      # l'accord se lit toujours
     f = W.emballer({'prob-%032d.md' % 0: 'rien\n'})
     v = verdict_sur(monde, f, ouvert=t['ouvert'])
-    assert J.juge_sur(v)[1] and 'se corrige' not in v, v
+    assert J.juge_sur(v)[1] and 'se ferme après' not in v, v
     monkeypatch.setattr(J, 'OUBLI', 0)
     assert J.limite(t) == ''
     with open(os.path.join(RACINE, 'wiki', 'README.md'), encoding='utf-8') as h:

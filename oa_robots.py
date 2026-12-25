@@ -305,7 +305,7 @@ def _fin_commune(nom):
 @functools.lru_cache(None)                                          # une table illisible n'est pas gardée : elle est relue à la demande suivante
 def _interdits():
     """sites_interdits.json, à côté de ce fichier : {site: {raison, lu_le, source}}. Lève une
-    erreur si elle est illisible. nouveaute.py s'en servira (sa livraison 18) : garder ce nom et cette forme."""
+    erreur si elle est illisible. nouveaute.py s'en sert aussi : garder ce nom et cette forme."""
     tout = _json(_texte(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sites_interdits.json')))
     for nom, x in tout.items():
         if not re.fullmatch(r'[a-z0-9_-]+(\.[a-z0-9_-]+)*', nom) or _deguisee('https://' + nom) or site('https://' + nom) != nom or _fin_commune(nom) or not all(_ecrit(x[k]) for k in ('raison', 'lu_le', 'source')):

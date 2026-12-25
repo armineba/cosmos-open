@@ -138,7 +138,7 @@ def monde(tmp_path_factory):
     with pytest.MonkeyPatch.context() as mp:
         brancher(mp, base)
         mp.delenv('COSMOS_PAUSE', raising=False)
-        for nom, v in {'K_SQ': 10, 'BUDGET': 3000, 'PLACES_PAR_BLOC': 400, 'DRAPEAU_JEU': str(base / 'jeu'), 'borner_memoire': lambda *a: True}.items():
+        for nom, v in {'K_SQ': 10, 'BUDGET': 3000, 'PLACES_PAR_BLOC': 400, 'DRAPEAU_JEU': str(base / 'pause'), 'borner_memoire': lambda *a: True}.items():
             mp.setattr(lr, nom, v)
         lignes = {'listes': 12, 'liens': 12, 'dates': 24, 'numeros': 16, 'titres': 8, 'publications': 100, 'notions': 40, 'notions_nombres': 50, 'forts': 24,
                   'par_numero': 12, 'premiers_numeros': 50, 'etiquettes': 60, 'etiquettes_debuts': 16, 'cite': 40, 'citee': 40, 'cite_debuts': 50, 'citee_debuts': 50}
@@ -764,7 +764,7 @@ def pic(faire):
 
 @pytest.mark.parametrize('ouvrir', [po.Porte, lambda d, r: po.ouvrir(lr, d, r)], ids=['porte', 'édition'])
 def test_quatre_milliards_de_lignes_annoncees_ne_prennent_pas_la_memoire(monde, E, monkeypatch, ouvrir):
-    """Le défaut trouvé le 23/12/2026 : « forts » démesuré dans « notions_nombres », et « ordres » qui en parle ; l'ouverture fabriquait une liste de cette longueur. Six millions d'abord :
+    """« forts » démesuré dans « notions_nombres », et « ordres » qui en parle : l'ouverture ne fabrique pas une liste de cette longueur. Six millions d'abord :
     un lecteur qui la fabrique encore échoue là, sans remplir la machine."""
     vraie, x = po.Lecteur.entiere, int(np.flatnonzero(E.t['forts'] >= 3)[0])
     o = {'date': np.zeros(1, np.uint16), 'notion': np.full(1, x, np.uint32), 'place': np.zeros(1, np.uint8)}
@@ -929,7 +929,7 @@ def test_les_sommes_des_notions_ne_mentent_pas(monde, E, monkeypatch):
     # le point en lettres, l'arobase aussi ; « (a) »
     ('écrire à jean at example dot org, merci', 'écrire à [adresse retirée], merci'), ('b.c AT cs DOT example DOT edu', '[adresse retirée]'), ('x_y (at) st (dot) uni-example (dot) de)', '[adresse retirée])'),
     ('nom[at]cse[dot]example[dot]edu.', '[adresse retirée].'), ('nom (at) cse dot example dot edu dot au', '[adresse retirée]'), ('Nom At example Dot edu', '[adresse retirée]'), ('ab{at}x{dot}example{dot}edu', '[adresse retirée]'),
-    ('jean dot petit at pg dot example dot it', '[adresse retirée]'), ('ab at me dot com', '[adresse retirée]'), ('J. Petit j.petit(a)uni-example.fr', 'J. Petit [adresse retirée]'), ('ab<at>example<dot>org', '[adresse retirée]'),
+    ('jean dot petit at pg dot example dot it', '[adresse retirée]'), ('ab at example dot com', '[adresse retirée]'), ('J. Petit j.petit(a)uni-example.fr', 'J. Petit [adresse retirée]'), ('ab<at>example<dot>org', '[adresse retirée]'),
     # coupée par des espaces
     ('(contact@ example. fr)', '([adresse retirée])'), ('<ab@ mail. example. edu >', '<[adresse retirée] >'), ('ab[at] example. ac. uk', '[adresse retirée]'), ('ab@example. ac. uk WWW', '[adresse retirée] WWW'),
     ('ab @ nv. example. edu', '[adresse retirée]'), ('E-mail: Ab@Example. Ru', 'E-mail: [adresse retirée]'), ('mail: Ab @example . com;', 'mail: [adresse retirée];'), ('ab@x.example. org', '[adresse retirée]'),
@@ -963,7 +963,7 @@ NUL = '[numéro retiré]'
     # les numéros gratuits d'Amérique du Nord, brouillés par n'importe quels signes
     ('(+1➔800➔555➔0100)', '(+%s)'), ('a 1/800/555/0100 b', 'a %s b'), ('1"800"555"0100', '%s'), ('1\\\\800\\\\555\\\\0100', '%s'), ('✍1800✍555✍0100✍', '✍%s✍'), ('1800·555·0100 @', '%s @'), ('1 (800) (555) (0100)', '%s)'),
     ('Aide1-800-555-0100', 'Aide%s'), ('Aide-1::800::555::0100', 'Aide-%s'), ('1‑800‑555‑0100', '%s'), ('+1/800/555/01+00', '+%s'), ('1-800-555-010-0$', '%s$'), ('...1.8.0.0.5.5.5.0.1.0.0,', '...%s,'), ('((_18005550100_))', '((_%s_))'),
-    ('1卐800卐555卐0100', '%s'), ('1✓ ✔✓800✓ ✔✓555✓ ✔✓0100', '%s'), ('1800┌┛555┌┛0100', '%s')] + [(x, x) for x in (
+    ('1\u5350800\u5350555\u53500100', '%s'), ('1✓ ✔✓800✓ ✔✓555✓ ✔✓0100', '%s'), ('1800┌┛555┌┛0100', '%s')] + [(x, x) for x in (
         'v1.8.0.0.5.5.5.0.1.0.0.2', '1/8/0/0/5/5', '1800・555、0100', 'Eu 1800555 (1992', 'IMG_18005550100_a', 'ref 2-1/800/555/0100', '1/800/555/0100-3', '1.8.1.0.5.5.5.0.1.0.0', '1833-1844, 1855-1866',
         '1+80+555+0100', '1+800+55+0100', '1+800+555+01001', 'a1+800+555+01001', '1, 800, 555, 0100', '1+900+555+0100', '1=800=555', 'NIM 05550100000', '0555 010 0000', '0555 010 00 001', '0655 010 00 00', '10555 010 00 00',
         '2+800+555+0100 = 1457',
@@ -1381,7 +1381,7 @@ def test_les_voisins_reprennent_tranche_par_tranche(monde, ailleurs, monkeypatch
 
 
 def test_construire_attend_et_s_arrete_quand_il_faut(monde, ailleurs, tmp_path, monkeypatch, capsys):
-    """Une partie ou une pause demandée : il attend, puis reprend. Trop peu de mémoire libre : il s'arrête et le dit. Une carte changée en route : il refuse."""
+    """Une pause demandée : il attend, puis reprend. Trop peu de mémoire libre : il s'arrête et le dit. Une carte changée en route : il refuse."""
     f = tmp_path / 'pause'
     f.write_text('')
     with monkeypatch.context() as mp:
@@ -1907,8 +1907,8 @@ def test_installer_sans_rien_d_autre_que_python(monde, tmp_path):
 
 
 # ---------------------------------------------------------------- ce qu'il faut sur la machine
-# Un Python où rien d'autre n'est installé que les bibliothèques nommées et ce qu'elles demandent elles-mêmes, puis le programme. Le 24/12/2026, le guide oubliait duckdb, et personne ne
-# l'avait vu : les essais tournent sur une machine qui a tout.
+# Un Python où rien d'autre n'est installé que les bibliothèques nommées et ce qu'elles demandent elles-mêmes, puis le programme. Les essais tournent sur une
+# machine qui a tout : sans cela, une bibliothèque oubliée dans le guide (duckdb, une fois) ne se verrait pas.
 SEULEMENT = r"""
 import importlib.machinery, importlib.metadata as md, os, re, runpy, sys
 file, vus = sys.argv.pop(1).split(','), set()
@@ -2237,7 +2237,7 @@ def test_le_modele_vient_de_chez_son_auteur_seulement():
 
 
 def test_sans_le_modele_une_phrase_dit_comment_le_prendre(auteur):
-    """Le moteur ne télécharge jamais rien de lui-même : jusqu'au 24/12/2026, le guide disait le contraire et la demande finissait sur une exception."""
+    """Le moteur ne télécharge jamais rien de lui-même : la demande finit sur une phrase courte, qui dit comment prendre le modèle."""
     import moteur as M
     assert M.REGLAGES['modele'] == po.MODELE[0] and os.environ['HF_HUB_OFFLINE'] == '1'
     dit = str(pytest.raises(ValueError, M.charger_grand, 'cpu').value)
@@ -2868,7 +2868,7 @@ def S(tmp_path_factory):
                   'mots_listes': 32, 'mots_debuts': 64, 'titres_exacts': 16, 'titres_debuts': 16, 'proches': 16, 'sujets_proches': 8, 'moissons_proches': 8, 'moissons_origine': 5}
         for nom, v in {'EDITIONS': str(base / 'editions'), 'LIGNES': lignes, 'FICHIER_MAX': 9000, 'PAQUET': 2400, 'RANGES': 400, 'LIBRE_MIN': 0, 'DISQUE_MIN': 0}.items():
             mp.setattr(po, nom, v)
-        for nom, v in {'K_SQ': 10, 'BUDGET': 3000, 'PLACES_PAR_BLOC': 400, 'DRAPEAU_JEU': str(base / 'jeu'), 'borner_memoire': lambda *a: True}.items():
+        for nom, v in {'K_SQ': 10, 'BUDGET': 3000, 'PLACES_PAR_BLOC': 400, 'DRAPEAU_JEU': str(base / 'pause'), 'borner_memoire': lambda *a: True}.items():
             mp.setattr(lr, nom, v)
         lr.construire(1)
         assert '--sources' in str(pytest.raises(SystemExit, po.construire, 'sens').value) and not [x for x in os.listdir(base / 'editions' / 'sens.en_cours') if x.endswith('.bin')]      # dit avant la première étape, pas des heures après
@@ -3149,7 +3149,7 @@ def test_sens_un_mot_retire_d_un_titre_n_est_plus_dans_l_index(S):
 
 
 def test_sens_une_ligne_hors_de_la_table_se_refuse(S):
-    """Une colonne calculée répondait à toute ligne : numpy la parcourait sans fin, jusqu'à prendre toute la mémoire (23/12/2026)."""
+    """Une colonne calculée répondait à toute ligne : numpy la parcourait sans fin, jusqu'à prendre toute la mémoire."""
     S.demander('édition', commande='centre')
     m = S.m['édition']
     for nom in ('oa', 'sujets', 'moissons'):
@@ -3501,7 +3501,7 @@ def test_sens_ce_qui_ne_demande_pas_le_modele_de_langue(S, monkeypatch, tmp_path
 
 
 def test_sens_sonde_dit_une_erreur_entiere(S, monkeypatch, tmp_path):
-    """Coupée à 200 signes jusqu'au 24/12/2026 : l'agent ne voyait pas ce qui lui restait à faire."""
+    """Coupée à 200 signes, elle cacherait à l'agent ce qui lui reste à faire."""
     P = Sondes(S, tmp_path)
 
     def refuser(*a, **k):
@@ -3568,7 +3568,7 @@ def fausse(S, dossier, table, champ, faux):
 
 @pytest.mark.parametrize('quoi', ['écart énorme', 'somme qui dépasse'])
 def test_sens_un_voisin_au_dela_des_publications_est_refuse(S, tmp_path, quoi):
-    """La demande de l'orchestrateur (23/12/2026) : « voisins --graphe » et « grow » sur une table de voisins qui ment. Avant, une exception de Python."""
+    """« voisins --graphe » et « grow » sur une table de voisins qui ment : un refus clair, jamais une exception de Python."""
     n = S.demander('édition', commande='etat') and S.m['édition'].couches['oa'].n
     faux = mettre(slice(1, None, 4), 0xFFFFFFFF) if quoi == 'écart énorme' else mettre(slice(1, None, 4), n)      # la seconde : chaque écart paraît possible, pas leur somme
     for table, w in (('proches', W(S, 0)), ('sujets_proches', 'S7')):

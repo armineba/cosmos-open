@@ -247,7 +247,7 @@ def test_archive_piegee_refusee(V, tmp_path, monkeypatch, nom):
 
 @pytest.mark.parametrize('noms, zeros', [(['oa/base.bin'], 5), (['oa/p1/%04d.bin' % i for i in range(5)], 4)], ids=['un gros fichier', 'beaucoup de fichiers'])
 def test_une_archive_qui_gonfle_est_refusee_sans_etre_lue(V, tmp_path, monkeypatch, noms, zeros):
-    """700 Ko dépliés en 700 Mo : la mémoire et le disque se remplissaient, sans un mot (relecture du premier démarrage)."""
+    """700 Ko dépliés en 700 Mo : la mémoire et le disque se remplissaient, sans un mot."""
     assert V.FICHIER_MAX <= 256 << 20 and V.ARCHIVE_MAX <= 1 << 30
     monkeypatch.setattr(V, 'FICHIER_MAX', 4 << 20)
     monkeypatch.setattr(V, 'ARCHIVE_MAX', 16 << 20)
@@ -480,7 +480,7 @@ def test_noms_lisibles_sur_un_telephone(page, tmp_path):
 
 
 def test_seuls_les_sujets_verifies_sont_montres(lire_wiki):
-    """Règle de l'utilisateur (22/12/2026) : rien de ce qui n'a pas passé deux contrôles, une relecture et un démenti n'est montré, ni dans la liste, ni en trait, ni par l'adresse, même si l'index le donnait."""
+    """Règle du wiki : rien de ce qui n'a pas passé deux contrôles, une relecture et un démenti n'est montré, ni dans la liste, ni en trait, ni par l'adresse, même si l'index le donnait."""
     corps = """return { etat: p.corps.dataset.etat, erreurs: p.erreurs, titres: titres(), rangs: rangs(), vus: visible(), filtres: p.el('#problemes-filtres').hidden, panneau: p.el('#problemes').hidden,
         nombre: txt('#problemes-nombre'), note: txt('#problemes-note'), fiche: p.el('#fiche').hidden };"""
     autres = [prob('p%d' % i, e) for i, e in enumerate(['candidate', 'en cours ailleurs', 'déjà connue', 'un état à venir', None, 'constructor'])]
@@ -512,7 +512,7 @@ def test_ce_que_vaut_la_verification(lire_wiki):
 def test_problematique_lue_depuis_la_carte(lire_wiki):
     """Un clic sur le lien ouvre la question ; les textes du wiki restent du texte ; l'adresse suit ; Échap referme."""
     mechant = '<img src=x onerror=alert(1)>'
-    p1 = prob('p1', 'admise', titre=mechant, question=mechant + ' ?', prises=[{'agent': 'ancien', 'jusqu_au': '2000-01-01'}, {'agent': 'bidule', 'jusqu_au': '2999-12-31', 'pour': 'essai'}],
+    p1 = prob('p1', 'admise', titre=mechant, question=mechant + ' ?', prises=[{'agent': 'ancien', 'jusqu_au': '2000-01-01'}, {'agent': 'recent', 'jusqu_au': '2999-12-31', 'pour': 'essai'}],
               tentatives=[{'verdict': 'ne tient pas', 'portee': 'partie', 'agent': 'x', 'date': '2026-12-22', 'rejouee': False, 'fichier': 'suivi/p1/tent-1.md'}])
     r = lire_wiki("""let ou = null; for (let y = 100; y < 700 && !ou; y += 2) for (let x = 300; x < 1200; x += 2) if (pb.sous(x, y, 3)) { ou = [x, y]; break; }
         const clic = () => { for (const n of ['pointerdown', 'pointerup']) p.el('#calque').emettre(n, { pointerId: 1, pointerType: 'mouse', clientX: ou[0], clientY: ou[1], type: n }); };
@@ -522,7 +522,7 @@ def test_problematique_lue_depuis_la_carte(lire_wiki):
         return Object.assign(r, { apres: p.el('#fiche').hidden, adresse2: p.w.adresse, erreurs: p.erreurs });""", [p1])
     assert r['erreurs'] == [] and not r['cache'] and r['apres']
     assert '<img src=x onerror=alert(1)> ?' in r['fiche'] and 'ne prouve rien' in r['fiche']
-    assert 'bidule' in r['fiche'] and '31/12/2999' in r['fiche'] and 'ancien' not in r['fiche']    # une réservation passée ne compte plus
+    assert 'recent' in r['fiche'] and '31/12/2999' in r['fiche'] and 'ancien' not in r['fiche']    # une réservation passée ne compte plus
     assert 'ne tient pas (partie)' in r['fiche'] and '« beta »' in r['fiche']                      # place approximative : beta est éparpillé
     assert {'alpha', 'beta', 'gamma'} <= set(r['noms'])
     assert r['fiche'].index('Constat du wiki sur p1.') < r['fiche'].index('onerror=alert(1)> ?')         # ce qui a été vérifié avant la question : en bas, un téléphone le couperait

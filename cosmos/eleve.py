@@ -2,7 +2,7 @@
 """L'élève : un petit modèle rapide qui imite le grand modèle de langue, pour placer des centaines de
 millions de publications en une heure au lieu de plusieurs jours.
 
-Pourquoi : l'essai (essai_methode.py) a montré que fabriquer le vecteur d'une publication à partir de ses
+Pourquoi : un essai a montré que fabriquer le vecteur d'une publication à partir de ses
 thèmes et mots-clés ne suit le grand modèle qu'à moitié. L'élève, lui, lit les MOTS du titre et des mots-clés
 (plus les thèmes) et apprend, sur un gros échantillon lu par le grand modèle, à rendre le même vecteur.
 

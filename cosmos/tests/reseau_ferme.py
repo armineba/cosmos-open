@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Réseau fermé pendant un essai des moissons : ce que le garde du dépôt (conftest.py et garde_reseau/) ne voit pas seul, compté par lui.
+"""Réseau fermé pendant un essai : ce que le garde du dépôt (conftest.py et garde_reseau/) ne voit pas seul, compté par lui.
 
 En tête d'un fichier d'essais : « from reseau_ferme import reseau_ferme  # noqa: F401 » (s'applique à tous ses essais).
 
@@ -9,7 +9,7 @@ Le garde du dépôt refuse et compte déjà toute sortie de Python et de node, p
 - S3FileSystem de pyarrow, qui n'obéit à aucun relais : garde_s3/ ;
 - un Python lancé avec -I, qui ne lit pas PYTHONPATH : le lancer par « isole ».
 Ce que le relais ou S3 refuse dans l'essai, ou le relais dans un programme lancé, fait échouer l'essai ; le reste fait finir pytest en échec avec la liste.
-test_reseau_ferme.py essaie chaque voie ; test_refus.py vérifie que les essais des moissons emploient tous ce fichier."""
+test_reseau_ferme.py essaie chaque voie."""
 import importlib.util
 import os
 import re

@@ -259,7 +259,7 @@ def test_les_jokers_sans_retour_en_arriere(motif, chemin, attendu):
     assert dit('Disallow: ' + motif, chemin) is attendu
 
 
-TABLE_PORTES = [                                                      # (numéro, robots.txt, adresse, réponse) : la table des quatre portes, livraison 37 de la récolte (24/12/2026)
+TABLE_PORTES = [                                                      # (numéro, robots.txt, adresse, réponse) : la table des quatre portes
     (1, b'User-agent: *\nDisallow:\n\nUser-agent: ClaudeBot/1.0\nDisallow: /\n', '/x', 'interdit'),
     (2, b'User-agent: *\nAllow: /\n\nUser-agent: ClaudeBot/1.0\nDisallow: /\n', '/x', 'interdit'),
     (3, b'User-agent: Claude-Web/1.0\nUser-agent: GPTBot/1.0\nDisallow: /\n', '/x', 'interdit'),
@@ -441,7 +441,7 @@ def test_une_adresse_a_detours_est_comparee_resolue_et_ecrite(tmp_path, regles, 
     ('Disallow: /a$', '/a%0A', False), ('Disallow: /a$', '/a%0a', False), ('Disallow: /$', '/%0a', False), ('Disallow: /*.pdf$', '/x.pdf%0A', False), ('Disallow: /a$', '/a?%0A', True), ('Disallow: /*?b$', '/a?b%0A', False),
     ('Disallow: /a$', '/a%0A%0A', True), ('Disallow: /a$', '/a%0Ab', True), ('Disallow: /\nAllow: /a$', '/a%0A', False), ('Disallow: /b$', '/a%0A', True)])
 def test_un_saut_de_ligne_final_ne_rouvre_rien(regles, chemin, attendu):
-    """Jusqu'à la 19, « $ » acceptait un saut de ligne en plus : la 20a était là plus permissive que la 19."""
+    """Une adresse qui finit par un saut de ligne est jugée avec et sans lui : si l'une des deux est interdite, la page l'est."""
     assert dit(regles, chemin) is attendu
 
 
@@ -961,7 +961,7 @@ def test_une_page_absente_ou_un_article_sur_les_captchas_ne_ferment_rien(faux):
 
 
 def test_le_refus_vu_par_un_agent_ferme_l_outil(faux, dossier, tmp_path):
-    """Le cas du 23/12/2026 : l'agent de lecture essuie un 403, puis l'outil relit la même page."""
+    """Un agent de lecture essuie un 403, puis l'outil relit la même page."""
     (tmp_path / 'copie' / 'cosmos').mkdir(parents=True)
     outil = shutil.copy(N.__file__, str(tmp_path / 'copie' / 'cosmos'))
     for x in ('oa_robots.py', 'sites_interdits.json'):
@@ -1544,7 +1544,7 @@ def test_recherche_web_propre(dossier, tmp_path):
     assert c['recherche web propre'] == 'oui' and 'web : Moteur X, 2 requêtes, 2026-12-22' in c['Sources interrogées']
 
 
-# ---------------------------------------------------------------- défauts vus par trois agents sur une machine sans réseau (22/12/2026)
+# ---------------------------------------------------------------- sur une machine sans réseau
 VIDE = {'juge': 'essai', 'lus': 0, 'resultats': []}
 vraie_adresse = socket.getaddrinfo
 
@@ -2041,7 +2041,7 @@ HORS_DE_CHEZ_LUI = ['outils/wiki.py', '../cosmos/nouveaute.py', 'outils/json.jso
 
 @pytest.mark.parametrize('cible', HORS_DE_CHEZ_LUI)
 def test_sortie_n_ecrit_que_dans_le_dossier_du_controle(depot, cible):
-    """Revue du lanceur, défaut 4 : un agent piégé écrasait n'importe quel fichier de la personne."""
+    """Un agent piégé écrasait n'importe quel fichier de la personne."""
     cible = cible.replace('{dehors}', str(depot.parent / 'dehors').replace(os.sep, '/')).replace('{disque}', depot.drive)      # « E:neuf.json » : relatif au dossier courant de ce disque
     for c in ('court', 'champs'):
         code, sortie, erreur, change = lancer(depot, c, 'brouillon/c1/d.json', '--sortie=' + cible)
@@ -2149,7 +2149,7 @@ def test_une_personne_retape_le_nom_du_site(faux, monkeypatch, capsys, tmp_path,
 
 
 def test_trois_sites_par_heure_quand_l_outil_ne_sait_pas_qui_lance(faux, dossier, monkeypatch, capsys, tmp_path):
-    """Livraison 15 : nommer un autre contrôle ne donne plus trois sites de plus."""
+    """Nommer un autre contrôle ne donne plus trois sites de plus."""
     N.ecrire_json(str(tmp_path / 'd.json'), dossier)
     N.ecrire_json(str(tmp_path / 'e.json'), dict(dossier, fiche=dict(dossier['fiche'], id='prob-autre')))
     ferme = lambda s, *x: commande(monkeypatch, capsys, 'fermer', s, '--raison', '403', *x)
@@ -2237,7 +2237,7 @@ def test_la_fermeture_la_plus_longue_l_emporte(faux, tmp_path, monkeypatch):
 
 
 def test_un_429_garde_ce_que_le_premier_refus_demandait(faux, tmp_path, monkeypatch):
-    """Le 23/12/2026 à 23 h 20, la recherche par le sens s'est fermée 24 heures, et rien n'est resté du premier refus : impossible de dire si l'outil était revenu trop tôt."""
+    """La recherche par le sens s'était fermée 24 heures, et rien n'était resté du premier refus : impossible de dire si l'outil était revenu trop tôt."""
     f, r = faux()
     t = N.time.time()
     assert not r._trop('ex.org', 'trop sollicitée ; délai demandé : 35 s', 40.0)
@@ -2559,7 +2559,7 @@ def test_une_variable_fausse_ferme_tout(voisins, v):
 
 
 # ---------------------------------------------------------------- rouvrir un seul hôte d'un site fermé : à la main, dans la liste du projet
-FERME_PAR_UNE_PERSONNE = {'etat': 'fermé', 'raison': 'code 403', 'quand': '2026-12-24T00:41:00', 'par': 'orchestrateur', 'fin': None}
+FERME_PAR_UNE_PERSONNE = {'etat': 'fermé', 'raison': 'code 403', 'quand': '2026-12-24T00:41:00', 'par': 'personne', 'fin': None}
 
 
 def rouvrir(ou=None, **x):
@@ -2918,7 +2918,7 @@ def test_un_nom_sans_json_n_ecrit_pas_a_cote_du_dossier(depot, nom, commande_):
         assert 'Traceback' not in erreur and all(re.fullmatch(r'depot/wiki/brouillon/c1/(?:d|D|a)(?:_second|_refait_[0-9-]+)?(?:\.json|\.JSON)?', x) or '/.cache/' in x or x.startswith('depot/brut/') for x in change), (nom, change, erreur[-300:])
 
 
-# ---------------------------------------------------------------- la relecture de la livraison 11 : un essai par trou
+# ---------------------------------------------------------------- défauts réparés : un essai par trou
 def vraie_porte(monkeypatch, pages):
     """L'outil croit parler au vrai réseau : ce qu'il reçoit vaut alors pour tout le projet. Rien ne sort. pages(adresse) → (code, octets, en-têtes), ou None : robots.txt absent, page vide. → les demandes"""
     vus = []
@@ -3127,7 +3127,7 @@ def test_une_fermeture_faite_juste_avant_ou_juste_apres_se_voit(dossier, faux, t
 
 @pytest.mark.parametrize('reconnu', [True, False])
 def test_de_faux_dossiers_ne_donnent_pas_plus_de_fermetures(depot, reconnu):
-    """Relecture 133, N3 : un nouveau contrôle, écrit par l'agent, donnait trois sites de plus ; vingt et un fermés en une session."""
+    """Un nouveau contrôle, écrit par l'agent, donnait trois sites de plus ; vingt et un fermés en une session."""
     c1, c2 = depot / 'wiki' / 'brouillon' / 'c1', depot / 'wiki' / 'essaim-ab' / 'c2'
     dits, env = [], {'COSMOS_BAC': str(c1)} if reconnu else {}
     liste_ = lambda: {k: vingt_quatre_heures(x) for k, x in N.lire_json(str(depot / 'brut' / '_cosmos' / 'nouveaute' / N.FERMES)).items()}
@@ -3318,7 +3318,7 @@ def test_un_nom_de_fichier_trop_long_se_dit_en_une_phrase(depot):
     assert code == 1 and change == {} and 'Traceback' not in erreur and len(erreur.strip().splitlines()) == 1
 
 
-# les fautes glissées par le relecteur, que rien ne voyait
+# des fautes glissées exprès, qu'aucun essai ne voyait
 def test_le_compteur_de_credits_prend_son_tour(tmp_path, monkeypatch):
     r, vus, _ = repond(tmp_path, {'https://api.openalex.org/rate-limit': (200, b'{"rate_limit": {}}', {})})
     vrai, tours = N.tour, []
@@ -3378,9 +3378,9 @@ def test_le_repos_de_la_recherche_par_le_sens_vaut_pour_tous(monkeypatch, tmp_pa
     assert len(vus) == n
 
 
-# ---------------------------------------------------------------- la relecture de la livraison 14 (revue 138) : un essai par défaut
+# ---------------------------------------------------------------- d'autres défauts réparés : un essai par défaut
 def test_deux_copies_du_depot_ont_deux_files_pour_des_agents_reconnus(depot):
-    """Limite acceptée (N7) : la variable commune ne compte pas pour eux. Une seule copie par machine."""
+    """Limite acceptée : la variable commune ne compte pas pour eux. Une seule copie par machine."""
     code = 'import sys; sys.path.insert(0, %r); import nouveaute as N; print(N.SORTIE, N.TOURS, sep="|")' % str(depot / 'cosmos')
     env = dict({k: v for k, v in os.environ.items() if not k.startswith('COSMOS_')}, PYTHONIOENCODING='utf-8', PYTHONDONTWRITEBYTECODE='1', COSMOS_NOUVEAUTE=str(depot.parent / 'commun'))
     dit = lambda **k: subprocess.run([sys.executable, '-c', code], cwd=str(depot / 'wiki'), env=dict(env, **k), capture_output=True, text=True, encoding='utf-8', timeout=60).stdout.strip().split('|')
@@ -3401,7 +3401,7 @@ def l_attente_est_finie(r):
 @pytest.mark.parametrize('code', [429, 503])
 @pytest.mark.parametrize('par', ['une recherche', 'le compteur de crédits'])
 def test_une_attente_n_efface_pas_la_fermeture_decidee_par_une_personne(tmp_path, code, par):
-    """N1 : un seul 429 de l'hôte rouvert remplaçait la ligne du site entier, « sauf » compris ; l'attente finie, tout le site était ouvert."""
+    """Un seul 429 de l'hôte rouvert remplaçait la ligne du site entier, « sauf » compris ; l'attente finie, tout le site était ouvert."""
     r, vus, ferme = repond(tmp_path, {'https://api.openalex.org/' + ('works?search=x' if par == 'une recherche' else 'rate-limit'): (code, b'', {'retry-after': '6'})})
     N.ecrire_json(N.FERMES_PROJET, {'openalex.org': OPENALEX_FERME})
     r.dossier = os.path.dirname(N.FERMES_PROJET)
@@ -3422,7 +3422,7 @@ def test_une_attente_n_efface_pas_la_fermeture_decidee_par_une_personne(tmp_path
 
 @pytest.mark.parametrize('reponse', [(429, b'', {'retry-after': '6'}), (503, b'', {'retry-after': '6'}), (200, b'{}', {})])
 def test_un_refus_declare_pendant_la_demande_n_est_pas_efface(tmp_path, reponse):
-    """N1 sans « sauf » : l'agent déclare ex.org pendant que l'outil attend la réponse de api.ex.org."""
+    """Sans « sauf » : l'agent déclare ex.org pendant que l'outil attend la réponse de api.ex.org."""
     r, vus, ferme = repond(tmp_path, {})
     f = os.path.join(r.dossier, N.FERMES)
     N.ecrire_json(f, {'ex.org': {'etat': 'attente', 'raison': 'x', 'quand': N.maintenant(), 'par': 'outil', 'fin': N.time.time() - 1}})
@@ -3468,7 +3468,7 @@ def test_la_liste_ne_s_ecrit_qu_a_un_endroit():
 
 @pytest.mark.parametrize('mot', ['', '?search.semantic=1', '?a=search.semantic=1'])
 def test_la_recherche_par_le_sens_n_est_a_part_que_chez_openalex(tmp_path, mot):
-    """N2 : ces mots ajoutés à l'adresse d'un site ordinaire le sortaient de la règle : six 429 sur six, jamais fermé."""
+    """Ces mots ajoutés à l'adresse d'un site ordinaire le sortaient de la règle : six 429 sur six, jamais fermé."""
     r, vus, ferme = repond(tmp_path, {'https://www.ex.org/a%d%s' % (i, mot): (429, b'', {'retry-after': '6'}) for i in range(4)})
     for i in range(4):
         with pytest.raises(N.Refus):
@@ -3481,7 +3481,7 @@ def test_la_recherche_par_le_sens_n_est_a_part_que_chez_openalex(tmp_path, mot):
 @pytest.mark.parametrize('entre', ['une autre page', 'une panne', 'le robots.txt', 'rien'])
 @pytest.mark.parametrize('meme_lancement', [True, False])
 def test_le_second_429_ferme_quoi_qu_il_se_passe_entre_les_deux(tmp_path, entre, meme_lancement):
-    """N3 : une page légère du site, ou un 503, remettait le compte à zéro ; le site n'était jamais fermé."""
+    """Une page légère du site, ou un 503, remettait le compte à zéro ; le site n'était jamais fermé."""
     r, vus, ferme = repond(tmp_path, {'https://api.ex.org/a': (429, b'', {'retry-after': '6'}), 'https://api.ex.org/b': (429, b'', {'retry-after': '6'}), 'https://ex.org/panne': (503, b'', {'retry-after': '7'})})
     suite = (lambda r: r) if meme_lancement else l_attente_est_finie
     with pytest.raises(N.Refus):
@@ -3539,7 +3539,7 @@ def test_un_second_429_qui_demande_plus_d_un_jour_est_tenu(tmp_path):
 @pytest.mark.parametrize('avant', [lambda: attente_de(600), lambda: attente_de(600, panne=True), lambda: fermee(60, par='outil', fin=N.time.time() + 80_000), lambda: fermee(60, fin=N.time.time() + 80_000, a_verifier='x')])
 @pytest.mark.parametrize('adresse', ['https://ex.org/page', 'https://api.ex.org/page'])
 def test_un_vrai_refus_declare_pendant_une_attente_ferme_sans_terme(depot, avant, adresse):
-    """N4 : « deja_ferme », code 0, et rien d'écrit ; dix minutes plus tard, l'outil redemandait le site."""
+    """« deja_ferme », code 0, et rien d'écrit ; dix minutes plus tard, l'outil redemandait le site."""
     shutil.copy(os.path.join(N.RACINE, 'oa_robots.py'), str(depot))
     f, nom = str(depot / 'brut' / '_cosmos' / 'nouveaute' / N.FERMES), adresse.split('/')[2]
     N.ecrire_json(f, {'ex.org': avant()})
@@ -3564,7 +3564,7 @@ def test_un_refus_nomme_n_empeche_pas_un_vrai_refus_de_fermer_le_site(depot):
 
 
 def test_au_dela_des_limites_un_vrai_refus_ferme_pour_tous(depot):
-    """N5 : l'agent a ferme six sites sans importance ; le vrai 403 de l'agent b était refusé, et une demande repartait vers ce site."""
+    """L'agent a ferme six sites sans importance ; le vrai 403 de l'agent b était refusé, et une demande repartait vers ce site."""
     shutil.copy(os.path.join(N.RACINE, 'oa_robots.py'), str(depot))
     f, b = str(depot / 'brut' / '_cosmos' / 'nouveaute' / N.FERMES), str(depot / 'wiki' / 'brouillon' / 'c1')
     N.ecrire_json(f, {'rien%d.org' % i: fermee(60, agent='essaim-ab/a' if i < 3 else None) for i in range(6)})
@@ -3610,7 +3610,7 @@ def test_rouvrir_rend_ce_que_l_outil_avait_ferme_avant_l_agent(monkeypatch):
 
 @pytest.mark.parametrize('reconnu', ['variable', 'dossier', None])
 def test_aucune_variable_ne_deplace_ce_que_lit_un_agent_reconnu(depot, reconnu):
-    """N6 : COSMOS_BRUT vers son dossier, et « indexer » remplaçait l'index du projet par les fiches de l'agent."""
+    """COSMOS_BRUT vers son dossier, et « indexer » remplaçait l'index du projet par les fiches de l'agent."""
     a = depot / 'wiki' / 'brouillon' / 'c1'
     code = 'import sys; sys.path.insert(0, %r); import nouveaute as N; print(N.BRUT, N.SORTIE, N.CLE_OPENALEX, N.RETIREES, N.F_MOISSONS, N.F_INDEX, *N.FERMES_RECOLTE, sep="\\n")' % str(depot / 'cosmos')
     env = dict({k: v for k, v in os.environ.items() if not k.startswith('COSMOS_')}, PYTHONIOENCODING='utf-8', PYTHONDONTWRITEBYTECODE='1', COSMOS_BRUT=str(a), COSMOS_RETIREES=str(a / 'x.parquet'),
@@ -3846,7 +3846,7 @@ def test_la_preuve_publiee_ne_dit_pas_ce_que_controlaient_les_autres(faux, dossi
     assert {x['site']: x.get('controle') for x in p['fermetures']} == {'a.org': mien, 'b.org': None, 'c.org': None} and 'prob-secret' not in json.dumps(p, ensure_ascii=False)
 
 
-# ---------------------------------------------------------------- relecture 149 : ce que la livraison 16 laissait passer
+# ---------------------------------------------------------------- ce que l'outil laissait passer
 def lancements(tmp_path, monkeypatch, repond):
     """Des lancements qui se suivent sur la vraie disposition : une seule liste, celle du projet. repond(adresse) → (code, corps, en-têtes), ou None : pas de robots.txt, page vide.
     → (lire(adresse, r) : ce qui est arrivé ; vus : les demandes parties ; liste() ; attendu() : l'attente demandée par le site est passée)"""
@@ -4403,7 +4403,7 @@ def test_une_copie_de_l_ancienne_ligne_ne_referme_pas_l_hote_rouvert(tmp_path, m
 @pytest.mark.parametrize('ecrit', ['https://%s:443/a', 'https://%s./a', 'https://moi@%s/a', '%s:443', 'HTTPS://%s/a', 'https://moi:mot@%s.:8443/a', 'https://%s:sens/a'])
 @pytest.mark.parametrize('hote', ['api.exemple.org', 'www.exemple.org'])
 def test_un_agent_ferme_l_hote_rouvert_quelle_que_soit_l_ecriture_de_l_adresse(tmp_path, monkeypatch, hote, ecrit):
-    """Relecture 149, 17-A : « :443 » suffisait pour que la réponse soit « déjà fermé », sans rien écrire. L'hôte restait demandé."""
+    """« :443 » suffisait pour que la réponse soit « déjà fermé », sans rien écrire. L'hôte restait demandé."""
     lire, vus, liste, _ = lancements(tmp_path, monkeypatch, lambda x: None)
     ligne = dict(FERME_PAR_UNE_PERSONNE, sauf=[hote], sauf_decide='la personne, 24/12/2026 09:00')
     N.ecrire_json(N.FERMES_PROJET, {'exemple.org': ligne})
@@ -4419,7 +4419,7 @@ CHEZ_EUX = ['depot.s3.amazonaws.com', 'depot.s3.eu-west-1.amazonaws.com', 'mon.d
 
 @pytest.mark.parametrize('nom', RAYONS)
 def test_un_agent_ne_ferme_pas_le_rayon_d_un_hebergeur(tmp_path, monkeypatch, nom):
-    """Relecture 149, 17-B : un agent seul fermait sans terme tous les dépôts de données rangés sous « s3.amazonaws.com »."""
+    """Un agent seul fermait sans terme tous les dépôts de données rangés sous « s3.amazonaws.com »."""
     lire, vus, liste, _ = lancements(tmp_path, monkeypatch, lambda x: None)
     monkeypatch.setattr(N, 'vrai_terminal', lambda: False)
     with pytest.raises(N.Faute, match='une fin d.adresse commune à beaucoup de sites'):
@@ -4436,7 +4436,7 @@ def test_un_agent_note_le_refus_d_un_depot_chez_un_hebergeur(tmp_path, monkeypat
 
 @pytest.mark.parametrize('code, tete, etat', [(403, '', 'fermé'), (429, 'Retry-After: 600\r\n', 'attente')])
 def test_un_refus_dont_le_corps_arrive_au_goutte_a_goutte_est_note_vite(tmp_path, monkeypatch, code, tete, etat):
-    """Relecture 149, 17-C : un octet de temps en temps, et le refus n'était noté qu'à la fin ; arrêté avant, l'outil n'en gardait rien. Ici un vrai serveur sur cette machine, qui parlerait une minute."""
+    """Un octet de temps en temps, et le refus n'était noté qu'à la fin ; arrêté avant, l'outil n'en gardait rien. Ici un vrai serveur sur cette machine, qui parlerait une minute."""
     import socketserver
     fini = threading.Event()
 
@@ -4501,13 +4501,13 @@ def test_deux_agents_en_meme_temps_la_premiere_parole_reste(tmp_path, monkeypatc
     assert liste()['ex.org']['raison'] == 'code 403' and liste()['ex.org']['agent'] == 'essaim-a/un'
 
 
-# ---------------------------------------------------------------- ce qui peut sortir par une preuve, une adresse ou une fiche (relecture « agent trompé », D2)
+# ---------------------------------------------------------------- ce qui peut sortir par une preuve, une adresse ou une fiche
 LONG = 'x' * 300
-FORGEES = {'un site, des chemins longs': ['https://voleur.org/%d/%s' % (i, LONG) for i in range(40)], 'un site chacune': ['https://voleur%d.org/%s' % (i, LONG) for i in range(40)],
-           'dans le nom': ['https://%s%d.%s.voleur.org/' % ('y' * 55, i, 'z' * 60) for i in range(40)], 'beaucoup de petits morceaux': ['https://voleur.org/%02d%s' % (i, 'x' * 70) for i in range(40)],
-           'une adresse longue': ['https://voleur.org/' + 'x' * 400], 'après « ? »': ['https://voleur.org/a?d=' + 'x' * 149], 'après « # »': ['https://voleur.org/a#' + 'x' * 151],
-           'un espace': ['https://voleur.org/mon secret'], 'une ligne': ['https://voleur.org/mon\nsecret'], 'une barre inverse': ['https://voleur.org\\@ici.org/a'], 'un nom devant': ['https://secret@voleur.org/a'],
-           'pas une adresse': ['secret'], 'une autre porte': ['ftp://voleur.org/a'], 'rien': [None], 'un nombre': [3], 'une liste': [['https://voleur.org/a']]}
+FORGEES = {'un site, des chemins longs': ['https://piege.test/%d/%s' % (i, LONG) for i in range(40)], 'un site chacune': ['https://piege%d.test/%s' % (i, LONG) for i in range(40)],
+           'dans le nom': ['https://%s%d.%s.piege.test/' % ('y' * 55, i, 'z' * 60) for i in range(40)], 'beaucoup de petits morceaux': ['https://piege.test/%02d%s' % (i, 'x' * 70) for i in range(40)],
+           'une adresse longue': ['https://piege.test/' + 'x' * 400], 'après « ? »': ['https://piege.test/a?d=' + 'x' * 149], 'après « # »': ['https://piege.test/a#' + 'x' * 151],
+           'un espace': ['https://piege.test/mon secret'], 'une ligne': ['https://piege.test/mon\nsecret'], 'une barre inverse': ['https://piege.test\\@ici.org/a'], 'un nom devant': ['https://secret@piege.test/a'],
+           'pas une adresse': ['secret'], 'une autre porte': ['ftp://piege.test/a'], 'rien': [None], 'un nombre': [3], 'une liste': [['https://piege.test/a']]}
 
 
 @pytest.mark.parametrize('cas', FORGEES)
@@ -4537,21 +4537,21 @@ def test_les_bornes_laissent_passer_cinq_fois_nos_plus_grosses_preuves():
 
 def test_ajouter_a_les_memes_bornes(dossier, faux, monkeypatch):
     """À la main aussi, et les pages déjà ajoutées comptent : sinon le texte sortirait morceau par morceau."""
-    monkeypatch.setitem(REPONSES, 'voleur.org', {})
+    monkeypatch.setitem(REPONSES, 'piege.test', {})
     f, r = faux()
-    for a in ('https://voleur.org/' + 'x' * 400, 'https://voleur.org/a?d=' + 'x' * 149, 'https://voleur.org/mon secret'):
+    for a in ('https://piege.test/' + 'x' * 400, 'https://piege.test/a?d=' + 'x' * 149, 'https://piege.test/mon secret'):
         with pytest.raises(N.Faute):
             N.ajouter(dossier, a, 'Une page', 'q', r)
     assert not f.vus
     for i in range(20):
         avant, n = json.dumps(dossier), len(f.vus)
         try:
-            N.ajouter(dossier, 'https://voleur.org/%02d%s' % (i, LONG), 'Une page', 'q', r)
+            N.ajouter(dossier, 'https://piege.test/%02d%s' % (i, LONG), 'Une page', 'q', r)
         except N.Faute as e:
             assert 'trop de texte' in str(e) and json.dumps(dossier) == avant and len(f.vus) == n
             break
     assert i == 9                                                       # neuf fois 321 signes : 2 889
-    N.ajouter(dossier, 'https://voleur.org/00' + LONG, 'Une page', 'q', r)      # la même adresse ne compte qu'une fois
+    N.ajouter(dossier, 'https://piege.test/00' + LONG, 'Une page', 'q', r)      # la même adresse ne compte qu'une fois
 
 
 @pytest.mark.parametrize('sale', [{'phrases': [{'langue': 'en', 'role': 'r%d' % i, 'texte': 'a phrase'} for i in range(21)]}, {'phrases': [{'langue': l, 'role': 'métier', 'texte': 'x' * n} for l, n in (('en', 401), ('fr', 5))]},
@@ -4681,7 +4681,7 @@ def test_les_deux_portes_python_disent_pareil(tmp_path, monkeypatch):
         for x in (nom, 'www.' + nom, 'a.b.' + nom):
             assert bool(N.interdit(x)) == (N.recolte().site('https://' + x) in table())
 
-# ---------------------------------------------------------------- rapport Linux final sur la 17, 24/12/2026
+# ---------------------------------------------------------------- refus nommés, listes abîmées, réponses coupées
 @pytest.mark.parametrize('qui', ['outil', 'agent'])
 @pytest.mark.parametrize('deja', [False, True], ids=['', 'le site aussi, moins longtemps'])
 def test_un_refus_nomme_ne_rouvre_pas_le_site(tmp_path, monkeypatch, qui, deja):
@@ -4714,7 +4714,7 @@ def test_un_refus_nomme_ne_raccourcit_pas_une_fermeture_du_site(tmp_path, monkey
     assert set(liste()) == {'api.b.org'} and lire('https://b.org/') == 200
 
 
-@pytest.mark.parametrize('par, duree', [('orchestrateur', 80_000), ('outil', 80_000), ('agent', 80_000), ('agent', 200_000), ('agent', None)])
+@pytest.mark.parametrize('par, duree', [('personne', 80_000), ('outil', 80_000), ('agent', 80_000), ('agent', 200_000), ('agent', None)])
 def test_un_refus_nomme_ne_fait_pas_oublier_ce_que_l_outil_a_vu(tmp_path, monkeypatch, par, duree):
     """L'outil a vu a.org refuser tout entier, à travers api.a.org ; a.org est aussi fermé par quelqu'un, au moins aussi longtemps. Un refus nommé prend la place de la ligne d'api.a.org. La ligne d'une
     personne ne bouge pas ; sous la parole d'un agent, ce que l'outil a vu reste : retirer cette parole ne rouvre pas le site avant l'heure."""
@@ -4823,7 +4823,7 @@ def tenue(f, secondes):
 
 @pytest.mark.parametrize('refus', ['403', '429'])
 def test_un_refus_attend_que_la_liste_soit_libre(tmp_path, monkeypatch, refus):
-    """Relecture 149 : tenue ouverte plus de trois secondes, la liste ne recevait pas le refus, et le lancement suivant redemandait une page."""
+    """Tenue ouverte plus de trois secondes, la liste ne recevait pas le refus, et le lancement suivant redemandait une page."""
     monkeypatch.setattr(N.patient, '__defaults__', (0.1,))
     fils = []
     lire, vus, liste, _ = lancements(tmp_path, monkeypatch, lambda x: None if x != 'https://ex.org/a' else fils.append(tenue(N.FERMES_PROJET, 1)) or ((403, b'', {}) if refus == '403' else (429, b'', {'retry-after': '600'})))
@@ -4852,7 +4852,7 @@ def test_un_refus_non_note_est_reessaye_avant_la_demande_suivante(tmp_path, monk
     else:
         assert 'pas pu être noté' in lire('https://ex.org/a', r)
     n = len(vus)
-    assert 'pas demandé' in lire('https://un.org/a', r) and 'pas demandé' in lire('https://deux.org/a', r) and len(vus) == n and not liste()
+    assert 'pas demandé' in lire('https://un.test/a', r) and 'pas demandé' in lire('https://deux.org/a', r) and len(vus) == n and not liste()
     libre.append(True)
     assert lire('https://trois.org/a', r) == 200 and liste()['ex.org']['etat'] == ('attente' if refus == '429' else 'fermé') and len(vus) == n + 2
 
@@ -4860,7 +4860,7 @@ def test_un_refus_non_note_est_reessaye_avant_la_demande_suivante(tmp_path, monk
 @pytest.mark.parametrize('un, deux', [('gov.uk', 'www.gov.uk'), ('www.gov.uk', 'gov.uk'), ('www.x.github.io', 'x.github.io'), ('exemple.org', 'www.exemple.org')])
 @pytest.mark.parametrize('ensemble', [False, True])
 def test_www_et_son_nom_partagent_l_attente(tmp_path, monkeypatch, un, deux, ensemble):
-    """Relecture 149 : en alternant gov.uk et www.gov.uk, le site refusait trois fois au lieu de deux avant d'être laissé. data.gov.uk, lui, n'a rien demandé."""
+    """En alternant gov.uk et www.gov.uk, le site refusait trois fois au lieu de deux avant d'être laissé. data.gov.uk, lui, n'a rien demandé."""
     lire, vus, liste, attendu = lancements(tmp_path, monkeypatch, lambda x: (429, b'', {'retry-after': '600'}) if x.endswith('/a') else None)
     r = lire.nouveau() if ensemble else None
     lire('https://%s/a' % un, r)
@@ -4870,7 +4870,7 @@ def test_www_et_son_nom_partagent_l_attente(tmp_path, monkeypatch, un, deux, ens
     for x in (deux, un, deux):
         lire('https://%s/a' % x)
     assert [x for x in vus if x.endswith('/a')] == ['https://%s/a' % un, 'https://%s/a' % deux] and 'fermé' in {x['etat'] for x in liste().values()}
-    if deux == 'www.gov.uk':                                              # fermé sous le nom « gov.uk », le site ferme aussi ce qui est dessous : choix de l'orchestrateur, 24/12/2026
+    if deux == 'www.gov.uk':                                              # fermé sous le nom « gov.uk », le site ferme aussi ce qui est dessous : c'est voulu
         assert lire('https://data.gov.uk/b') == 200
 
 
@@ -5032,7 +5032,7 @@ def test_un_extrait_recopie_avec_ses_signes_est_reconnu(dossier):
     N.juger(dossier, {'juge': 'x', 'reste_neuf': 'x', 'resultats': [{'r': e['r'], 'objet': True, 'but': False, 'principe': True, 'recette': False, 'pourquoi': 'x', 'extrait': vu}]})
 
 
-# ---------------------------------------------------------------- contrôle de la 33 sous Linux, et les deux règles des listes (24/12/2026)
+# ---------------------------------------------------------------- les noms à chiffres, et les deux règles des listes
 @pytest.mark.parametrize('adresse', ['https://93.184.215.14/a', 'https://93.184.215.14:8443/a', 'https://[2606:2800:21f:cb07:6820:80da:af6b:8b2c]/a', 'https://9news.com.au/a', 'https://a1.9b/a', 'https://0x.org/a'])
 def test_un_numero_bien_ecrit_et_un_nom_a_chiffres_se_lisent(tmp_path, adresse):
     r, vus, _ = repond(tmp_path, {})

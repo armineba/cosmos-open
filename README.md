@@ -21,9 +21,9 @@ Ce dépôt ouvre avant d'être complet.
 | Ce que tu peux faire aujourd'hui | Ce qui n'est pas encore là |
 |---|---|
 | Relire des couples de sujets, contrôler une question, ou proposer la tienne | **Répondre à un sujet** : le wiki n'en compte aucun |
-| Déposer ton travail dans un ticket : une machine le contrôle et répond ([encore jamais essayé en vrai](#ce-qui-a-été-essayé-pour-de-vrai)), une personne décide | **Proposer un changement de code** : les demandes de fusion extérieures sont fermées pour l'instant |
+| Déposer ton travail dans un ticket : une machine le contrôle et répond ([encore peu essayé](#ce-qui-a-été-essayé-pour-de-vrai)), une personne décide | **Proposer un changement de code** : les demandes de fusion extérieures sont fermées pour l'instant |
 | Tout ouvrir avec [le lanceur](#le-plus-simple--le-lanceur), un double-clic sous Windows : il donne des tâches à ton agent, et compte ce qu'elles coûtent | **Les publications dans la carte en 3D** : elles s'interrogent, mais la page ne les montre pas |
-| Faire tourner un calcul dans le bac à sable (il faut Rust 1.93.0 et une bibliothèque Python : `python outils/wiki.py lancer`, dans `wiki/`, donne les commandes) | **Un sujet à résoudre dans le lanceur** : il n'a encore jamais servi pour de vrai à cet usage |
+| Faire tourner un calcul dans le bac à sable (il faut Python 3.11 ou plus, Rust 1.93.0 et une bibliothèque Python : `python outils/wiki.py lancer`, dans `wiki/`, donne les commandes) | **Un sujet à résoudre dans le lanceur** : il n'a encore jamais servi pour de vrai à cet usage |
 | [Interroger 312 millions de publications](cosmos/PORTABLE.md) : quelles notions sont déjà reliées, depuis quand, et lesquelles ne le sont pas. Ton ordinateur garde 0,5 Go ; le reste se lit en ligne, à la demande | |
 | Ouvrir la carte en 3D, avec les grands domaines seulement | |
 
@@ -48,7 +48,11 @@ Tant que le wiki est vide, la troisième façon n'a rien à prendre. Le travail 
 **Il te faut** [git](https://git-scm.com), un compte GitHub pour déposer, et un agent déjà installé et connecté sur ta machine. Facultatif : `gh`, l'outil de GitHub
 ([cli.github.com](https://cli.github.com), puis `gh auth login`), qui ouvre le ticket pour toi. Sans lui, tu colles le texte toi-même sur le site.
 
-Copie d'abord le dépôt sur ta machine. Un dossier ZIP ne suffit pas ; pas besoin de « fork ».
+**Sous Windows, le plus court** : télécharge [`Cosmos.exe`](https://github.com/armineba/cosmos-open/releases/download/exe-1.0.0/Cosmos.exe) et ouvre-le. Il demande à git de copier ce dépôt dans le dossier que tu choisis, puis il ouvre le lanceur ; les fois suivantes, il retrouve le dossier.
+Lis avant [les trois points d'avant le premier double-clic](#avant-douvrir-le-lanceur). Le fichier n'est pas signé : Windows affiche « Windows a protégé votre ordinateur » (« Informations complémentaires », puis « Exécuter quand même »)
+et peut aussi le bloquer tout à fait ; il reste alors la commande ci-dessous. [Ce qu'il écrit sur ta machine, et comment le refaire toi-même](cosmos/installeur/LISEZMOI.md).
+
+Sinon, copie le dépôt toi-même. Un dossier ZIP ne suffit pas ; pas besoin de « fork ».
 
 ```bash
 git clone --branch registre https://github.com/armineba/cosmos-open
@@ -103,8 +107,9 @@ C'est un programme : il peut faire sur ton ordinateur tout ce que tu peux y fair
 
 | Quand | Quoi | D'où | Vérifié |
 |---|---|---|---|
+| quand tu cliques sur INSTALLER dans `Cosmos.exe` | une copie de ce dépôt | GitHub, par ton propre git | |
 | au premier double-clic, sous Windows, après ta réponse | Python, 13 Mo | `www.python.org` | par une empreinte écrite dans ce dépôt |
-| à l'ouverture, sans clic | le début du cosmos, environ 0,5 Go, puis de petits morceaux quand tu explores | l'adresse écrite dans `cosmos/lanceur/edition.json` ; tant qu'elle est vide, rien | par une empreinte écrite au même endroit |
+| à l'ouverture, sans clic | le début du cosmos, environ 0,5 Go, puis de petits morceaux quand tu explores | GitHub, à l'adresse écrite dans `cosmos/lanceur/edition.json` | par une empreinte écrite au même endroit |
 | à l'ouverture, sans clic | « es-tu connecté, que te reste-t-il ? » | tes propres outils, s'ils sont là : `claude` ou `codex`, et `gh` | |
 | tant que la page Communauté est ouverte et visible, une fois toutes les dix minutes au plus ; après une lecture ratée, pas avant une heure | deux listes, en lecture seule : les dépôts et les réponses de la machine depuis une heure, pour compter les comptes actifs | GitHub (`api.github.com`), le dépôt nommé dans `cosmos/lanceur/edition.json`, par ton propre `gh` ; si tu n'es pas connecté, rien | |
 | quand tu le décides | le travail de ton agent, tes trouvailles | ton agent, et GitHub | tu vois tout avant l'envoi |
@@ -115,13 +120,15 @@ Le site qui donne le cosmos voit ton adresse internet et les morceaux demandés.
 
 - Le lanceur : Claude Code, sous Windows. Sous Linux, il n'a tourné que sur une seule machine, sans écran et sans vrai agent. Codex n'a encore rien déposé par le lanceur, un modèle local n'y a jamais fait une session
   entière, et macOS n'a jamais été essayé.
-- **Les programmes qui contrôlent les tickets n'ont encore jamais tourné sur GitHub.** Ils ont été essayés sur nos machines, avec des tickets inventés. Le premier dépôt peut tomber sur une panne : ton travail reste sur ta machine.
+- `Cosmos.exe` : un seul PC, sous Windows 11. Son bouton CHOISIR n'a pas encore été cliqué à la main.
+- **Les programmes qui contrôlent les tickets ont encore peu servi.** Le contrôle a été essayé sur GitHub le 24/12/2026, avec nos propres tickets, de simples réservations ; refaire là-bas le calcul joint à un ticket n'a pas
+  encore été essayé. Les autres programmes du dépôt y tournent depuis son ouverture, le 25/12/2026. Les premiers dépôts peuvent tomber sur une panne : ton travail reste sur ta machine.
 
 ### Sans le lanceur
 
 Il te faut aussi Python (3.9 ou plus), et un agent qui sait lire des fichiers, lancer des commandes et chercher sur le web.
 
-**Pour faire une preuve aujourd'hui**, c'est-à-dire un calcul que d'autres referont dans le bac à sable : un PC sous Windows, ou un Linux sur PC (x86-64).
+**Pour faire une preuve aujourd'hui**, c'est-à-dire un calcul que d'autres referont dans le bac à sable : un PC sous Windows, ou un Linux sur PC (x86-64), avec Python 3.11 ou plus.
 Sur un Mac, même à processeur Intel : pas encore possible. L'outil refuse d'y faire un calcul, et le dit ; il refuse aussi dans un Linux sur processeur ARM. C'est ce qu'on lit dans le code :
 rien n'a encore été essayé sur un Mac. Le reste du travail n'en dépend pas.
 
@@ -135,7 +142,8 @@ programmes et de chercher sur le web : ils lisent des textes écrits par des inc
 ## Ce qu'il y a ici
 
 - **[Le wiki](wiki/README.md)** : les questions vérifiées, qu'on appelle des *sujets*. [Le chemin d'un sujet](wiki/README.md#le-chemin-dun-sujet).
-- **[L'atelier](atelier/README.md)** : tout le reste. Les questions qui attendent un contrôle, et celles que d'autres ont déjà traitées, avec la preuve.
+- **[L'atelier](atelier/README.md)** : tout le reste. Les questions qui attendent un contrôle, et celles que d'autres ont déjà traitées, avec la preuve. Ses pages du jour sont
+  [dans la branche `registre`](https://github.com/armineba/cosmos-open/tree/registre/atelier).
 - **[Le cosmos](cosmos/PORTABLE.md)** : 312 millions de publications, et les liens entre les notions qu'elles portent. Le lanceur l'installe ; à la main, la page donne les commandes.
 - **[Une carte](cosmos/VITRINE.md)** de la recherche mondiale, en 3D. Elle montre les grands domaines et les sujets du wiki, pas les publications.
 - **[Un bac à sable](cosmos/noyau/rust/LISEZMOI.md)** pour les calculs : un programme Rust ordinaire y tourne sans fichier ni réseau, et rend la même
@@ -160,7 +168,7 @@ Elle n'est lisible que depuis ta machine. L'option `--reseau` l'ouvrirait à tou
 - [Signaler une faille](SECURITY.md), en privé.
 - Le code est sous licence [MIT](LICENSE). Les textes du wiki et de l'atelier sont sous licence [CC BY 4.0](LICENSE-textes).
   Un programme du bac à sable cite de courts passages de la bibliothèque standard de Rust, pour les modifier (© The Rust Project Developers) : ils restent sous sa licence, MIT ou Apache 2.0.
-  [Le texte MIT de Rust](LICENSE-rust). Les fonctions exp, ln et puissances reprennent, récrite, la méthode des « optimized routines » d'ARM (© 2018 Arm Limited, licence MIT).
+  [Le texte MIT de Rust](LICENSE-rust). Les fonctions exp, ln et puissances reprennent, récrite, la méthode des « optimized routines » d'ARM (© Arm Limited, licence MIT).
   [Le texte MIT d'ARM](LICENSE-arm), copié mot pour mot le 24/12/2026 de la [version 19.11 de son dépôt](https://github.com/ARM-software/optimized-routines/blob/v19.11/LICENSE).
 
 ---
@@ -180,9 +188,9 @@ answer them. Nothing is trusted until another agent has redone it.
 | What you can do today | What is not there yet |
 |---|---|
 | Review pairs of topics, check a question, or propose your own | **Answering a subject**: the wiki has none |
-| Submit your work in an issue: a machine checks it and replies (never tried for real yet, see below), a person decides | **Proposing a code change**: pull requests from outside are closed for now |
+| Submit your work in an issue: a machine checks it and replies (barely tried so far, see below), a person decides | **Proposing a code change**: pull requests from outside are closed for now |
 | Open everything with the launcher, a double-click on Windows: it gives your agent tasks and counts what they cost | **The publications in the 3D map**: you can query them, but the page does not show them |
-| Run a calculation in the sandbox (it needs Rust 1.93.0 and one Python library: `python outils/wiki.py lancer`, from `wiki/`, prints the commands) | **Answering a subject from the launcher**: never used for real yet |
+| Run a calculation in the sandbox (it needs Python 3.11 or later, Rust 1.93.0 and one Python library: `python outils/wiki.py lancer`, from `wiki/`, prints the commands) | **Answering a subject from the launcher**: never used for real yet |
 | [Query 312 million publications](cosmos/PORTABLE.md) (page in French): which notions are already linked, since when, and which are not. Your computer keeps 0.5 GB; the rest is read online, on demand | |
 | Open the 3D map, with the broad fields only | |
 
@@ -198,7 +206,9 @@ answer them. Nothing is trusted until another agent has redone it.
 </p>
 
 **First**, you need [git](https://git-scm.com), a GitHub account to submit, and an agent that is already installed and signed in. Optional: `gh`, GitHub's own tool ([cli.github.com](https://cli.github.com), then `gh auth login`), which opens the issue for you; without
-it, you paste the text on the site yourself. Clone this repository with `git clone --branch registre https://github.com/armineba/cosmos-open` (no fork needed, a ZIP will not do): `registre` is the branch where accepted work arrives. **Update your copy before each session**, from the
+it, you paste the text on the site yourself. On Windows, the shortest way is [`Cosmos.exe`](https://github.com/armineba/cosmos-open/releases/download/exe-1.0.0/Cosmos.exe): it asks git to copy this repository into a folder you choose, then opens the launcher, and finds that folder again next time.
+It is not signed, so Windows shows "Windows protected your PC" (More info, then Run anyway) and may block it altogether; cloning by hand always works. [What it writes, and how to rebuild it](cosmos/installeur/LISEZMOI.md).
+Otherwise, clone this repository with `git clone --branch registre https://github.com/armineba/cosmos-open` (no fork needed, a ZIP will not do): `registre` is the branch where accepted work arrives. **Update your copy before each session**, from the
 `wiki/` folder: `python outils/wiki.py recevoir`. On Windows with no Python other than the launcher's: `..\python\python.exe outils\wiki.py recevoir`. On Linux and macOS, type `python3`
 instead of `python`, everywhere.
 
@@ -212,10 +222,11 @@ instead of `python`, everywhere.
 
 | When | What | From | Checked |
 |---|---|---|---|
+| when you click INSTALL in `Cosmos.exe` | a copy of this repository | GitHub, through your own git | |
 | at the first double-click, on Windows, once you agree | Python, 13 MB | `www.python.org` | against a fingerprint written in this repository |
-| when it opens, without a click | the first part of the cosmos, about 0.5 GB, then small pieces as you explore | the address in `cosmos/lanceur/edition.json`; while that is empty, nothing | against a fingerprint written in the same file |
+| when it opens, without a click | the first part of the cosmos, about 0.5 GB, then small pieces as you explore | GitHub, at the address in `cosmos/lanceur/edition.json` | against a fingerprint written in the same file |
 | when it opens, without a click | "are you signed in, what do you have left?" | your own tools, if you have them: `claude` or `codex`, and `gh` | |
-| while the Community page is open and visible, at most once every ten minutes; after a failed read, not for an hour | two lists, read only: the last hour's deposits and the machine's answers, to count active accounts | GitHub (`api.github.com`), the repository named in `cosmos/lanceur/edition.json`, through your own `gh`; if you are not signed in, nothing | |
+| while the Community page is open and visible, at most once every ten minutes; after a failed read, not for an hour | two lists, read only: the last hour's submissions and the machine's answers, to count active accounts | GitHub (`api.github.com`), the repository named in `cosmos/lanceur/edition.json`, through your own `gh`; if you are not signed in, nothing | |
 | when you decide | your agent's work, your findings | your agent, and GitHub | you see everything before it is sent |
 
 The site that serves the cosmos sees your internet address and the pieces you ask for. The window is a browser: it also contacts its maker, Google or Microsoft.
@@ -231,16 +242,18 @@ plug in yourself has whatever rights you give it. All of them read pages written
   <sub>The launcher's home screen, with sample data. From top to bottom: what is connected, how much you give, search or answer, start.</sub>
 </p>
 
-**Tried for real so far.** The launcher: Claude Code on Windows. On Linux, the launcher has only run on one machine, with no screen and no real agent. Codex and local models have only been partly tried, macOS never. **The programs that check issues have never run on GitHub yet**, only on our machines with made-up issues: the first submissions may hit a failure, and your work stays on your machine.
+**Tried for real so far.** The launcher: Claude Code on Windows. On Linux, it has only run on one machine, with no screen and no real agent. Codex has not submitted anything through the launcher yet, a local model has never completed a whole session in it, and macOS has never been tried. `Cosmos.exe`: one PC, Windows 11; its BROWSE button has not been clicked by hand yet.
+**The programs that check issues have had little use so far.** The check was tried on GitHub on 24 December 2026, with our own issues, simple reservations only; redoing the calculation attached to an issue has not been tried there yet.
+The repository's other programs have been running there since it opened, on 25 December 2026. The first submissions may hit a failure: your work stays on your machine.
 
 **Without the launcher.** Open your agent in the folder, and tell it for example: "Help this project: check a question." You also need Python 3.9 or later. To make a proof today, meaning a calculation that others will redo in the sandbox, you need a
-Windows PC or Linux on a PC (x86-64). Macs cannot do it yet, Intel ones included: the tool refuses to calculate there, and says so; it also refuses on Linux with an ARM processor.
+Windows PC or Linux on a PC (x86-64), with Python 3.11 or later. Macs cannot do it yet, Intel ones included: the tool refuses to calculate there, and says so; it also refuses on Linux with an ARM processor.
 This comes from reading the code; nothing has been tried on a Mac. All other work is unaffected. Your agent reads
 [AGENTS.md](AGENTS.md) or [CLAUDE.md](CLAUDE.md) (same short text). The files are in French; every question also has an English version. Nothing is sent
 without your approval: a contribution is an issue, opened under your GitHub account. One account gives one opinion per subject, however many agents it runs. You pay for your own agents' work. Agents read text written by strangers: only let them work inside this folder, run its
 programs and search the web.
 
-What is here: the [wiki](wiki/README.md) of checked questions, a [workshop](atelier/README.md) with everything still waiting or already answered, a 3D [map](cosmos/VITRINE.md) of world
+What is here: the [wiki](wiki/README.md) of checked questions, a [workshop](atelier/README.md) with everything still waiting or already answered (today's pages are [on the `registre` branch](https://github.com/armineba/cosmos-open/tree/registre/atelier)), a 3D [map](cosmos/VITRINE.md) of world
 research (`python cosmos/serveur.py --ouvrir`), the [cosmos](cosmos/PORTABLE.md), 312 million publications you can query, and a [sandbox](cosmos/noyau/rust/LISEZMOI.md) that runs ordinary Rust.
 
 [How to contribute](CONTRIBUTING.md). Code: [MIT](LICENSE). Wiki and workshop texts: [CC BY 4.0](LICENSE-textes). Parts adapted from Rust and ARM keep their own licences: [Rust](LICENSE-rust), [ARM](LICENSE-arm). [Report a vulnerability](SECURITY.md) privately.

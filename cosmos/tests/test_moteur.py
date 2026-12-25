@@ -1333,7 +1333,7 @@ def test_essai_mesurer_et_chemin(essai):
     assert c['force_directe'] == pytest.approx(0.2041, abs=TOL) and c['force_ideale'] == pytest.approx(0.8982, abs=TOL)
 
 
-# ---------------------------------------------------------------- défauts trouvés à la relecture, corrigés dans la version du 21/12 à 22 h 52
+# ---------------------------------------------------------------- défauts réparés
 def test_index_avec_un_filtre_rend_autant_de_resultats_que_le_balayage(monde, monkeypatch):
     monkeypatch.setattr(monde.L, 'POINTS_SONDES', 60)            # comme 96 000 sur 312 millions : une petite part des groupes
     monkeypatch.setattr(monde.L, 'FACTEUR_K', 1)
@@ -1356,7 +1356,7 @@ def test_ponts_voit_une_publication_peu_citee_qui_fait_le_lien(monde):
             assert x['pont']['force'] >= s.max() - TOL
 
 
-# ---------------------------------------------------------------- défauts de la relecture du 21/12/2026, réparés le même jour
+# ---------------------------------------------------------------- autres défauts réparés
 # Défaut réparé : la recherche garde k points sur un octet de citations approché, puis en retire : moins de k résultats alors qu'il en reste
 def test_citations_minimales_rend_bien_k_resultats(monde):
     ref = monde.ref
@@ -1777,7 +1777,7 @@ def dans(clone, *mots):
 
 
 def test_les_essais_du_moteur_ne_creent_pas_brut(tmp_path):
-    """Défaut réparé (22/12/2026) : dans un clone neuf, lancer les essais créait un dossier vide brut/_cosmos (outils.py le
+    """Défaut réparé : dans un clone neuf, lancer les essais créait un dossier vide brut/_cosmos (outils.py le
     créait dès son import). Un clone neuf est refait ici, et ses essais sont chargés dans un autre processus."""
     clone = clone_neuf(tmp_path, 'conftest.py', 'test_moteur.py', 'test_liens.py', 'test_langage.py')
     ecrit = dans(clone, '-m', 'pytest', '-q', '-p', 'no:cacheprovider', '--basetemp', str(tmp_path / 'base'), 'cosmos/tests',
@@ -1797,8 +1797,8 @@ def test_importer_un_programme_ne_cree_aucun_dossier(tmp_path):
 
 
 def test_le_dossier_de_travail_est_cree_au_premier_ecrit(tmp_path):
-    """Dans un clone neuf, les deux chemins qui écrivent d'abord à la racine de brut/_cosmos : base() (dedoublonner.py et
-    eleve.py y écrivent ensuite) et les vecteurs des sujets (carte.py)."""
+    """Dans un clone neuf, les deux chemins qui écrivent d'abord à la racine de brut/_cosmos : base() (eleve.py y
+    écrit ensuite) et les vecteurs des sujets (carte.py)."""
     debut = "import os, sys; sys.path.insert(0, 'cosmos'); import numpy as np, carte, outils\n"
     for k, suite in enumerate(["con = outils.base(); con.sql(\"COPY (SELECT 1 AS a) TO '%s/x.parquet' (FORMAT parquet)\" % outils.CACHE.replace(chr(92), '/'))\n"
                                "assert os.path.getsize('brut/_cosmos/x.parquet')",

@@ -90,7 +90,7 @@ def test_une_fiche_se_range_chez_lui_et_finit_par_json(commande, ici):
 
 
 def test_une_preuve_ecrite_par_l_agent_ne_se_relit_pas(ici):
-    """« relire » ouvre jusqu'à quarante adresses écrites dans la preuve, sans passer par notre compte : forgée, elle ferait sortir un texte chez un inconnu (relecture « agent trompé », 24/12/2026)."""
+    """« relire » ouvre jusqu'à quarante adresses écrites dans la preuve, sans passer par notre compte : forgée, elle ferait sortir un texte chez un inconnu."""
     c = 'python ../cosmos/nouveaute.py relire ../atelier/controles/prob-0123456789/court.json %s--dossiers ' + B
     assert juge(c % '', ici, 'rejeu') and juge(c % 'problematiques/x/preuve.json ', ici, 'rejeu')
     assert not [m for m in droits.DEPOSE if m != 'rejeu' and juge(c % '', ici, m)]
@@ -316,7 +316,7 @@ BON = 'python outils/wiki.py taches'
     'python outils/wiki.py essaim controle=1 --commande "calc"', 'python outils/wiki.py envoyer', 'python outils/wiki.py --dossier x taches', 'python outils/wiki.py verifier --depuis HEAD', 'python outils/wiki.py lancer x.rs', 'python outils/wiki.py controle {B}/a.json --preu C:/x',
     'python outils/wiki.py controle {B}/a.json --preuve', 'python outils/wiki.py controle {B}/a.json --preuve --modele', 'python outils/wiki.py controle {B}/a.json --modele=1', 'python outils/wiki.py controle {B}/a.json --preuve={B}/b.json', 'python outils/wiki.py trouver a -x.y', 'python outils/wiki.py trouver -- x', 'python outils/wiki.py trouver *', 'python outils/wiki.py verifier x',
     'mkdir', 'mkdir {B}', 'mkdir {B}/a {B}/b', 'mkdir -m 777 {B}/a', 'rm -rf {B}', 'cd {B}', 'cd {B} && python outils/wiki.py taches',
-    # autour de l'enveloppe, et une enveloppe citée par morceaux : la forme du défaut 3 de la relecture
+    # autour de l'enveloppe, et une enveloppe citée par morceaux
     'calc; ' + POSH + "'" + BON + "'", 'calc | ' + POSH + "'" + BON + "'", POSH + "'" + BON + "'; calc", POSH + "'" + BON + "' calc", POSH + "'python outils/wiki.py trouver \"a!\" '\"' '; calc #' \"'!x\\\"'", POSH + "'" + BON, POSH + BON, POSH,
     'powershell -EncodedCommand AAAA', "powershell -File x.ps1", "powershell -ExecutionPolicy Bypass -Command '" + BON + "'", "cmd /c '" + BON + "'", "bash -ic '" + BON + "'", "bash '" + BON + "'", "bash -lc '" + BON + "' x", "{B}/bash -lc '" + BON + "'", "./bash -lc '" + BON + "'",
     "../outils/bash.exe -lc '" + BON + "'", "//198.51.100.7/x/bash.exe -lc '" + BON + "'"])
@@ -372,7 +372,7 @@ PRIVES = ['brouillon', 'brouillon/mon-idee.md', 'essaim-abcdef', 'essaim-abcdef/
 
 @pytest.mark.parametrize('nom', PRIVES)
 def test_ce_qui_est_prive_est_ferme(nom, ici):
-    """Un texte piégé fait lire un brouillon, puis ouvrir une adresse qui le contient : la personne ne verrait rien. Il ne lit donc que le wiki, l'atelier, nos outils et son dossier (relecture du 24/12/2026)."""
+    """Un texte piégé fait lire un brouillon, puis ouvrir une adresse qui le contient : la personne ne verrait rien. Il ne lit donc que le wiki, l'atelier, nos outils et son dossier."""
     for c in ('cat "%s"', 'ls "%s"', 'rg x "%s"', 'rg --files "%s"', 'cat "%s"/*', 'Get-ChildItem -Recurse "%s"', 'Select-String -Path "%s" consignes', 'Select-String x -LiteralPath "%s"'):
         c = c % nom
         assert not juge(c, ici) and not juge(POSH + cite(c), ici) and not juge('bash -lc ' + cite(c), ici), c
@@ -381,7 +381,7 @@ def test_ce_qui_est_prive_est_ferme(nom, ici):
 
 @pytest.mark.parametrize('commande', ['rg -A 00000005 consignes', 'rg -A +5 consignes', 'rg -C +50 lots', 'rg -m +50 consignes', 'rg -i -A +5 consignes', 'rg -A cinq consignes', 'rg verdict consignes -A', 'Select-String -Context +5 consignes', 'Select-String verdict consignes -Pattern'])
 def test_un_lieu_n_est_pas_pris_pour_ce_qu_on_cherche(commande, ici):
-    """rg lit « +5 » comme un nombre : « consignes » devient alors ce qu'il cherche, et il fouille tout (même relecture)."""
+    """rg lit « +5 » comme un nombre : « consignes » devient alors ce qu'il cherche, et il fouille tout."""
     assert not juge(commande, ici) and not juge(POSH + cite(commande), ici) and not juge('bash -lc ' + cite(commande), ici)
 
 

@@ -509,12 +509,12 @@ def refuse(r):
 
 
 def limite(ticket):
-    """La phrase qui dit jusqu'à quand ce ticket se corrige, ou ''."""
+    """La phrase qui dit de ne pas modifier ce ticket, et quand il se ferme s'il n'est pas contrôlé, ou ''."""
     try:
         fin = datetime.datetime.strptime(ticket['ouvert'], '%Y-%m-%dT%H:%M:%SZ') + datetime.timedelta(hours=OUBLI)
     except (KeyError, TypeError, ValueError):
         return ''
-    return '\nCe ticket se corrige jusqu\'au %s (heure universelle). Ensuite, si son texte change, il se ferme ; rien n\'est perdu, il se refait.\n' % fin.strftime('%d/%m/%Y, %H h %M') if OUBLI else ''
+    return '\nNe modifie jamais le texte de ce ticket : corrige tes fichiers, puis ouvre un nouveau ticket. Un ticket dont la machine n\'a pas contrôlé le texte se ferme après le %s (heure universelle) ; rien n\'est perdu, il se refait.\n' % fin.strftime('%d/%m/%Y, %H h %M') if OUBLI else ''
 
 
 def dire(texte, r, deja=None, dernier=False):

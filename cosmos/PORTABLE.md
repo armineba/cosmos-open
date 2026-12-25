@@ -1,12 +1,12 @@
-# Le cosmos sur votre ordinateur
+# Le cosmos sur ton ordinateur
 
 Le cosmos est une carte de 312 millions de publications : quelles notions ont déjà été reliées, depuis quand, et lesquelles ne l'ont jamais été.
-L'édition portable contient toutes ces publications et tous leurs liens. Votre machine n'en garde qu'une petite partie ; le reste se lit par morceaux, au moment où une demande en a
+L'édition portable contient toutes ces publications et tous leurs liens. Ta machine n'en garde qu'une petite partie ; le reste se lit par morceaux, au moment où une demande en a
 besoin. Les commandes et les réponses sont les mêmes que sur la grande machine où la carte a été faite.
 
 ## Ce qu'il faut
 
-- Windows, Linux ou macOS, et Python 3.10 ou plus récent.
+- Windows, Linux ou macOS (rien n'a encore été essayé sur un Mac), et Python 3.10 ou plus récent.
 - Pour savoir ce qui a déjà été relié (`liens_reels.py`, et dans SONDE `link`, `lack`, `chain`, `co`, `kw`, `docs`), trois bibliothèques gratuites :
   `python -m pip install numpy pyarrow duckdb`. (SONDE est le langage court des agents ; `python cosmos/langage.py fiche` l'explique.)
 - Pour chercher par le sens ou par les mots (`moteur.py`, et le reste de SONDE), deux de plus : `python -m pip install torch transformers`.
@@ -19,7 +19,7 @@ besoin. Les commandes et les réponses sont les mêmes que sur la grande machine
   ni une demande qui devrait lire plus de 300 Mo en ligne. Elle est alors refusée, avec la raison.
 - Mémoire : 1,3 Go au plus pour les demandes sans texte à lire (`liens_reels.py`), 2,6 Go pour celles de `moteur.py` qui partent d'une publication. Une demande de `moteur.py` qui contient
   un texte garde 4 Go : il faut un ordinateur de 8 Go. S'il ne reste pas assez de mémoire, le programme le dit avant de charger le modèle, et n'en fait rien.
-  Pour le charger quand même, au risque de figer la machine : poser la variable `COSMOS_MODELE_QUAND_MEME=1`. À vous d'en décider, jamais à un agent.
+  Pour le charger quand même, au risque de figer la machine : poser la variable `COSMOS_MODELE_QUAND_MEME=1`. C'est à toi d'en décider, jamais à un agent.
   Sous macOS, installer aussi `psutil` : sans lui, le programme n'y voit pas ce qui reste de mémoire.
 - Ni carte graphique, ni compte.
 
@@ -29,15 +29,15 @@ besoin. Les commandes et les réponses sont les mêmes que sur la grande machine
 
 Pour l'édition `cosmos-2026-12`, ces deux valeurs sont écrites dans `cosmos/lanceur/edition.json` : « origine » est l'ADRESSE, « empreinte » est l'EMPREINTE.
 
-ADRESSE est celle du dépôt où l'édition est rangée, ou un dossier de votre disque. EMPREINTE désigne cette édition-là et pas une autre. Tout y est
+ADRESSE est celle du dépôt où l'édition est rangée, ou un dossier de ton disque. EMPREINTE désigne cette édition-là et pas une autre. Tout y est
 comparé avant de servir : un fichier copié, à l'installation ; un morceau lu en ligne, à la lecture. Un seul octet changé, et il est refusé. Elle fait 32 signes ; la prendre ailleurs que chez qui donne les fichiers. Pour s'en passer, il faut l'écrire : `--sans-empreinte`. Rien ne garantit
 alors cette édition : n'importe qui peut l'avoir fabriquée, et ses réponses peuvent être fausses.
 
 - Sans rien de plus, seule la base est téléchargée ; le reste sera lu à la demande, et gardé pour la fois suivante.
 - Avec `--tout`, l'édition entière est copiée sur le disque : plus aucune connexion ensuite.
 - Une installation interrompue reprend où elle s'était arrêtée : relancer la même commande. Relancée sur une édition déjà là, elle relit ses fichiers et reprend ceux qui sont abîmés.
-- Ce que le programme envoie à un site, pour l'édition comme pour le modèle de langue : le nom du fichier, la plage d'octets voulue, et son propre nom, `edition-portable/1`. Rien sur vous.
-- Avec l'empreinte, peu importe à qui est le dépôt pour la justesse des réponses. Il voit pourtant quels morceaux sont lus, donc à peu près ce que vous cherchez, et votre adresse sur le
+- Ce que le programme envoie à un site, pour l'édition comme pour le modèle de langue : le nom du fichier, la plage d'octets voulue, et son propre nom, `edition-portable/1`. Rien sur toi.
+- Avec l'empreinte, peu importe à qui est le dépôt pour la justesse des réponses. Il voit pourtant quels morceaux sont lus, donc à peu près ce que tu cherches, et ton adresse sur le
   réseau : pour qu'il n'en sache rien, installer l'édition entière (`--tout`), puis plus rien ne lui est demandé.
 - Le programme reste sobre : quatre à six demandes à la fois d'ordinaire, jamais plus de seize, et aucune pour ce qui a déjà été lu.
 - Si le dépôt refuse, le programme s'arrête, et aucun autre ne lui redemande rien avant l'heure affichée. Trop de demandes à son goût : le temps qu'il
@@ -59,7 +59,7 @@ lu au loin.
 
 - **Sans lui** marchent `liens_reels.py` en entier, et toutes les demandes qui partent d'un numéro (W…). Il ne sert qu'à lire un texte : « les publications les plus proches de mon
   idée ». La liste est dans `FORMAT.md`, partie 8. Aucune demande ne le télécharge d'elle-même.
-- C'est à vous de lancer cette commande, jamais à un agent : elle va en ligne et prend 2,3 Go. Elle refuse quand elle voit qu'un agent la lance ; elle ne le voit pas toujours.
+- C'est à toi de lancer cette commande, jamais à un agent : elle va en ligne et prend 2,3 Go. Elle refuse quand elle voit qu'un agent la lance ; elle ne le voit pas toujours.
 - Il vient de chez son auteur, sur huggingface.co : `intfloat/multilingual-e5-large`, de Liang Wang et ses coauteurs, licence déclarée MIT. Nous ne le rediffusons pas. La version est
   fixée, et chaque fichier est comparé à son empreinte avant de servir. Une coupure se reprend, et un fichier abîmé se répare : relancer la même commande.
 - Il est rangé dans `brut/_modeles/hub/models--intfloat--multilingual-e5-large`, à côté du dossier `cosmos` (ailleurs si la variable `HF_HUB_CACHE`, ou `HF_HOME`, est posée). Pour l'enlever, effacer ce dossier.
@@ -76,8 +76,8 @@ lu au loin.
 
 ## Trois exemples
 
-Réponses de l'édition `cosmos-2026-12`, copiées d'un essai fait le 24/12/2026 avec la base seule sur le disque ; le reste venait d'un dépôt d'essai, sur la même machine, qui attendait
-60 millièmes de seconde avant chaque réponse. Chaque réponse tient sur une ligne ; « […] » marque ce qui est coupé ici. Refaites plus tard, les mêmes demandes ne lisent plus rien en ligne.
+Réponses de l'édition `cosmos-2026-12`, copiées d'un essai fait le 24/12/2026 avec la base seule sur le disque. Les temps sont ceux de cet essai, fait sans passer par internet : les tiens dépendront de ta liaison.
+Chaque réponse tient sur une ligne ; « […] » marque ce qui est coupé ici. Refaites plus tard, les mêmes demandes ne lisent plus rien en ligne.
 
 **Ces deux notions ont-elles déjà été reliées ?** Oui : deux publications portent les deux, la première en 2013. (4 s, 0,1 Mo lu en ligne)
 

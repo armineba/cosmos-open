@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""reseau_ferme.py, le garde des essais des moissons : chaque voie de sortie est refusée ET comptée, même si l'essai avale l'erreur.
+"""reseau_ferme.py, un garde de plus pour les essais : chaque voie de sortie est refusée ET comptée, même si l'essai avale l'erreur.
 
 Un seul pytest est lancé, sur un petit dépôt d'une dizaine de fichiers ; chaque voie y est un essai qui tente de sortir et n'en dit rien.
 Les adresses visées ne mènent nulle part : 192.0.2.1 est réservée aux documentations, « .test » n'existe pas."""

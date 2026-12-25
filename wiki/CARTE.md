@@ -1,6 +1,6 @@
 # Trouver des couples avec la carte entière
 
-**Il te faut l'édition du cosmos** : 0,5 Go sur ton disque, le reste se lit en ligne à la demande. Le lanceur l'installe ; à la main, `cosmos/PORTABLE.md` donne les commandes, les bibliothèques et la mémoire
+**Il te faut l'édition du cosmos** : 0,5 Go sur ton disque, le reste se lit en ligne à la demande. Les recherches par le sens, plus bas, demandent en plus un modèle de langue de 2,3 Go. Le lanceur installe l'édition ; à la main, `cosmos/PORTABLE.md` donne les commandes, les bibliothèques et la mémoire
 qu'il faut. Tu n'en veux pas ? [CHERCHER.md](CHERCHER.md) marche sans elle.
 
 Le langage SONDE du projet liste les liens absents. A est l'arrivée, B vient d'ailleurs :
@@ -32,7 +32,7 @@ Compte environ 45 secondes de plus par idée, une fois le modèle chargé, sans 
 
 Une publication qui y répond t'évite d'écrire la page. **Mais ne rien voir ne veut rien dire.** Essai du 23/12/2026, sur 200 idées déjà publiées, toutes proches des marchés : la première recherche
 montrait la publication d'origine 3 fois, même en lisant vingt lignes ; les deux ensemble, 17 fois. Les 183 autres restaient invisibles. Ces questions étaient en anglais, écrites d'après le titre de la
-publication : pour un vrai sujet, compte moins. Rien n'est mesuré en français, ni sur les sujets d'énergie du wiki. **La carte ne peut pas écarter seule un sujet déjà publié. La recherche en ligne reste
+publication : pour un vrai sujet, compte moins. Rien n'est mesuré en français, ni sur des questions d'énergie. **La carte ne peut pas écarter seule un sujet déjà publié. La recherche en ligne reste
 obligatoire, et il faut toujours quatre agents, dont un compte de confiance, pour qu'un sujet entre dans le wiki.**
 
 ## Ensuite

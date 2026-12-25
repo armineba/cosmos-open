@@ -1,2 +1,3 @@
 d2c6b6953d188b5d3b7beca1e86dbf4b8c4b1c98 refondée sur main avant l'ouverture, le 24/12/2026
 b24a51fac7d2bc968ea592888d52bbc0a85f91a8 le nom cosmos-open, posé à la main avant l'ouverture, le 25/12/2026
+576452ba741e7dcc90ae96654778b65c00a74fff l'atelier relu, ses noms recalculés, posés à la main le 25/12/2026

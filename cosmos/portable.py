@@ -247,7 +247,8 @@ NUMERO_EN_MORCEAUX = {
     'brouillé': r'(?<![0-9])(?<![0-9][.\-–/,:])1(?:(?:«S»{1,4}«8»«S»{1,4}[0-9]{3}«S»{0,4}|(?:«8»«S»{1,4}|«S»{1,4}«8»)[0-9]{3}«S»{1,4})(?:(?<=[\s(])(?!«année»)|(?<![\s(]))[0-9]{4}(?![0-9]|[.\-–/][0-9])'
                 r'|«R»{1,4}«8»«R»{1,4}[0-9](?:«R»{0,4}[0-9]){6}(?![0-9]|«R»[0-9])|(?<![0-9][|*]1)(?P<un>«R»)8(?P=un)(?:0(?P=un)0|8(?P=un)8|7(?P=un)7|6(?P=un)6|5(?P=un)5|4(?P=un)4|3(?P=un)3)(?:(?P=un)[0-9]){7}(?![0-9]|(?P=un)[0-9]))'
                 r'|(?<=[^\w]_)1-?«8»-?[0-9]{7}(?![0-9A-Za-z])',
-    'S': r'(?:[^\w\n,;、。]|[_卐卍])', 'R': r'(?:[^\w\s,;、。]|[卐卍])',
+    # les deux signes écrits par leur code, dans S et R : des lettres pour Python, que des titres de pourriel mettent entre les chiffres
+    'S': r'(?:[^\w\n,;、。]|[_' '\u5350\u534d' r'])', 'R': r'(?:[^\w\s,;、。]|[' '\u5350\u534d' r'])',
     # les portables du Nigeria (0803 555 0100) et d'Indonésie (0812-5550-1000) : onze à treize chiffres
     'portable': r'(?:(?:\(0\)|[0O])[789][01O](?:«T»«C»){8}|08[1-9](?:«T»[0-9]){8,10})(?![0-9]|\s[0-9]{1,3}(?![0-9])|\.[0-9A-Za-z])',
     # un portable turc, avec ses espaces : 0555 010 00 00 (sur toute la source, rien d'autre ne s'écrit ainsi)
@@ -3245,9 +3246,9 @@ def _hebergeable(d):
 
 
 def _patienter(LR):
-    """Entre deux morceaux : attend la fin d'une partie ou d'une pause demandée, sans tenir de mémoire ; s'arrête s'il en reste trop peu de libre."""
+    """Entre deux morceaux : attend la fin d'une pause demandée, sans tenir de mémoire ; s'arrête s'il en reste trop peu de libre."""
     if LR.en_pause(LR.DRAPEAU_JEU):
-        note('partie en cours ou pause demandée : j\'attends')
+        note('pause demandée : j\'attends')
         LR.borner_memoire(500)
         while LR.en_pause(LR.DRAPEAU_JEU):
             time.sleep(REGARD)
