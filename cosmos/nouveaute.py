@@ -137,6 +137,7 @@ N_DEUX = 150                               # au-delà, gardés aussi : ceux dont
 RESUME_MAX = 1800
 PARTIE = 24_000                            # signes affichés d'un coup : au-delà de 30 000, le terminal d'un agent coupe sans prévenir
 PEREMPTION = {'rien trouvé': 180, 'voisin': 365, 'en cours ailleurs': 180}
+SEVERE = 'L\'outil est sévère : sur 5 idées vraiment neuves, il en a refusé 4 à tort (25/12/2026, très peu de cas) ; un refus n\'est pas une preuve que tout est fait.'
 RECENTE = 365                              # une prépublication plus jeune que cela est « en cours », pas « déjà fait »
 CLASSES = ('même idée', 'idée large', 'voisin', 'hors sujet')
 CRITERES = ('objet', 'but', 'principe', 'recette')
@@ -485,7 +486,8 @@ def ecarts(depuis=0.0):
 
 def propre(t):
     """Texte d'une source : sans balises ni entités, espaces réduits."""
-    t = html.unescape(re.sub(r'<[^<>]{1,200}>', ' ', str(t or '')))
+    t = re.sub(r'<[^<>]{1,200}>', ' ', str(t or ''))
+    t = html.unescape(re.sub(r'(?i)&#x?[0-9a-f]{8,}', ' ', t))  # aucun signe n'a un numéro si long ; au-delà de 4 300 chiffres, Python s'arrête, et le refus que portait cette page se perdrait
     return re.sub(r'\s+', ' ', t).strip().encode('utf-8', 'replace').decode('utf-8')     # un demi-caractère (« \ud800 » dans un JSON) ne s'écrit dans aucun fichier : le refus qui le porte se perdrait
 
 
@@ -517,7 +519,7 @@ def dit_par_le_site(corps, tete):
     try:
         d = json.loads(t)
         t = d.get('message') or d.get('error') or '' if isinstance(d, dict) else ''
-    except ValueError:
+    except (ValueError, RecursionError):                        # « [[[[… » : le refus se note quand même
         t = '' if '<html' in t[:500].lower() else t
     t, d = propre(t)[:300], str(tete.get('retry-after', '')).strip()[:40]
     return (' ; le site dit : « %s »' % t if t else '') + (' ; délai demandé : %s%s' % (d, ' s' if d.isdigit() else '') if d else '')
@@ -528,8 +530,9 @@ PAS_ROBOTS = 1_000_000                     # signes à comparer dans un robots.t
 
 
 def groupes_robots(texte):
-    """robots.txt → {nom de robot : {'regles': [(permis, motif)], 'delai'}}, lu une seule fois pour tous les noms."""
-    groupes, agents, ouvert, pas = {}, [], False, 0
+    """robots.txt → {nom écrit, en minuscules : {'regles': [(permis, motif)], 'delai'}}, lu une seule fois pour tous les noms. « ClaudeBot/1.0 » et « ClaudeBot/2.0 » font deux groupes : l'un n'ouvre pas ce
+    que l'autre ferme. Une autre ligne (« Sitemap ») entre deux noms : les interdictions qui suivent valent pour tous, les permissions pour ceux d'après seulement."""
+    groupes, agents, entiers, ouvert, autre, pas = {}, [], 0, False, False, 0
     for l in texte.splitlines():
         l = l.split('#', 1)[0].strip()
         if ':' not in l:
@@ -538,33 +541,49 @@ def groupes_robots(texte):
         k = k.lower()
         if k == 'user-agent':
             if ouvert:
-                agents, ouvert = [], False
-            agents.append(v.split('/')[0].strip().lower())     # « ClaudeBot/1.0 » nomme ClaudeBot
+                agents, entiers = [], 0
+            elif autre:
+                entiers = len(agents)                           # les noms d'avant cette autre ligne
+            ouvert = autre = False
+            agents.append(v.lower())
             groupes.setdefault(agents[-1], {'regles': [], 'delai': 0.0})
         elif k in ('allow', 'disallow', 'crawl-delay'):
             ouvert, regle = True, (k == 'allow', v)
             pas += len(agents) * (1 + len(v))
             if pas > PAS_ROBOTS:
                 return {'*': {'regles': [(False, '/')], 'delai': 0.0}}
-            for a in agents:
+            for a in agents[entiers:] if k == 'allow' else agents:
                 if k == 'crawl-delay':
                     with contextlib.suppress(ValueError):
                         groupes[a]['delai'] = max(0.0, float(v)) if float(v) == float(v) else 0.0       # « nan » n'est pas un délai : la seconde ordinaire
                 elif v:
                     groupes[a]['regles'].append(regle)
+        else:
+            autre = True
     return groupes
 
 
+def groupes_a_tenir(texte, client=CLIENT):
+    """→ (les groupes qui peuvent nous viser, le principal d'abord ; ceux des robots de l'assistant). Une adresse n'est permise que si tous la permettent. Le principal : notre nom, sinon « * ». Un nom contenu
+    dans le nôtre (« mapper »), vide, ou le nôtre suivi d'un blanc : le site nous vise peut-être ; il ferme, mais ne remplace pas « * ». L'assistant nommé où que ce soit dans la ligne compte."""
+    nous, G = client.split('/')[0].lower(), groupes_robots(texte)
+    nom, debut = {v: v.split('/')[0].strip() for v in G}, {v: re.match(r'[^/\s]*', v)[0] for v in G}      # « ClaudeBot/1.0 » nomme ClaudeBot
+    L = dict.fromkeys([v for v in G if nom[v] == nous] or [v for v in G if nom[v] == '*'] + [v for v in G if debut[v] == '*'])
+    L.update(dict.fromkeys(v for v in G if debut[v] in nous))
+    return [G[v] for v in L], [G[v] for v in G if v not in L and re.search('claude|anthropic', v)]
+
+
 def regles_robots(texte, client=CLIENT):
-    """→ (règles, délai) du groupe le plus précis qui nous vise."""
-    nom, groupes = client.split('/')[0].lower(), groupes_robots(texte)
-    g = next((groupes[a] for a in sorted(groupes, key=len, reverse=True) if a != '*' and a and a in nom), groupes.get('*'))
-    return (g['regles'], g['delai']) if g else ([], 0.0)
+    """→ (règles, délai) : les règles du groupe principal, et le plus long délai demandé à l'un de ceux que l'on tient."""
+    L, nommes = groupes_a_tenir(texte, client)
+    return L[0]['regles'] if L else [], max((g['delai'] for g in L + nommes), default=0.0)
 
 
 def regles_nommees(texte):
-    """Ce que le robots.txt dit aux robots de l'assistant, nommément. Un site qui les refuse ne veut pas de nous, même sous un nom de client générique."""
-    return [g['regles'] for a, g in groupes_robots(texte).items() if a.startswith(('claude', 'anthropic'))]
+    """Les règles des autres groupes à tenir : ce que le robots.txt dit aux robots de l'assistant, nommément, ou sous un nom qui peut être le nôtre. Un site qui les refuse ne veut pas de nous, même sous un
+    nom de client générique."""
+    L, nommes = groupes_a_tenir(texte)
+    return [g['regles'] for g in L[1:] + nommes]
 
 
 def vrai_robots(texte):
@@ -608,7 +627,8 @@ def resolu(c):
 
 def permis(regles, chemin):
     """La règle la plus longue l'emporte ; à longueur égale, « allow ». Jokers * et $ compris. L'adresse est comparée sous toutes ses écritures : sous la même écriture des « % » que le motif, puis
-    tous les « % » lus (« /a%2Fb » comme « /a/b ») ; chaque fois telle qu'elle est écrite, puis résolue (« /a/../b » comme « /b ») ; et sans son saut de ligne final. Si une seule est interdite, c'est interdit.
+    tous les « % » lus (« /a%2Fb » comme « /a/b ») ; chaque fois telle qu'elle est écrite, puis résolue (« /a/../b » comme « /b »), puis sans « / » doublé (« //b » comme « /b ») ; et sans son saut de
+    ligne final. Si une seule est interdite, c'est interdit.
     Un accent que l'on n'a pas su lire (« \\ufffd » : fichier écrit en Latin-1) : dans « disallow », il vaut n'importe quoi ; une règle « allow » qui en a un ne permet rien."""
     p, q, suite = chemin.partition('?')
     for lire in (ecriture, urllib.parse.unquote_to_bytes):
@@ -617,7 +637,8 @@ def permis(regles, chemin):
             m, entier = motif.rstrip('$'), motif.endswith('$')
             if not (ok and '\ufffd' in m):
                 R.append(([lire(x) for x in re.split('[*\ufffd]', m)], entier, (len(lire(m)) + entier, ok)))        # les jokers sont mis à part avant de lire les « % » : « %2A » est une étoile, pas un joker
-        formes = {c + lire(q + suite) for c in (lire(p), resolu(lire(p)))}
+        c, seul = lire(p), lambda c: re.sub(b'/+', b'/', c)
+        formes = {c + lire(q + suite) for c in (c, resolu(c), seul(c), seul(resolu(c)), resolu(seul(c)))}
         for c in formes | {c[:-1] for c in formes if c.endswith(b'\n')}:
             if not max((rang for m, entier, rang in R if convient(m, entier, c)), default=(-1, True))[1]:
                 return False
@@ -670,7 +691,8 @@ MARGE = 5.0                                # secondes ajoutées à toute attente
 ECHECS = 5                                 # refus ou pannes de suite sur une voie avant de la laisser
 SILENCE = 180                              # secondes pendant lesquelles une voie laissée n'est plus demandée
 RENVOIS_ROBOTS = 5                         # renvois suivis pour trouver un robots.txt
-ECHECS_SENS, REPOS_SENS = 2, 2700          # recherche par le sens d'OpenAlex : arrêt au deuxième refus de suite, puis une relance par 45 minutes, tous lancements compris
+FERME_CHARGE = 3600                        # secondes : un site qui dit encore « surchargé » (5xx avec un délai) après l'attente qu'il a demandée
+ECHECS_SENS, REPOS_SENS = 2, FERME_CHARGE  # recherche par le sens d'OpenAlex : arrêt au deuxième refus de suite, puis une relance par heure, tous lancements compris
 SANS_SENS = 'recherche par le sens d\'OpenAlex : rationnée pour les comptes gratuits quand le site est chargé ; un dossier sans elle est incomplet, jamais jugé'
 NOMS_LOCAUX = ('.localhost', '.local', '.internal', '.lan', '.home', '.home.arpa', '.intranet', '.corp')
 PAR_HEURE = {'api.openaire.eu': 55}        # sans compte : 60 par heure
@@ -1129,18 +1151,35 @@ def declarer(adresse_, raison, dossier=None):
             'à dire': 'dans « limites » de ton avis : ce site a été fermé pendant le contrôle ; dans le doute, c\'est non'}
 
 
-def sans_blocs(t, noms):
+def sans_blocs(t, noms, commentaires=False):
     """Le texte sans ses blocs « <script … </script> » : comme « <(noms)\\b.*?</\\1\\s*> », mais sans jamais relire. Une balise jamais fermée est cherchée une fois, pas à chaque ouverture."""
-    ouvre, fins, L, i = re.compile(r'<(%s)\b' % noms, re.I), {}, [], 0
+    ouvre, fins, L, i = re.compile(r'<(%s(?:%s)\b)' % ('!--|' if commentaires else '', noms), re.I), {}, [], 0
     for m in ouvre.finditer(t):
         nom = m.group(1).lower()
         if m.start() < i or fins.get(nom, 0) is None:           # dans un bloc déjà ôté, ou d'un nom qui n'est plus fermé après ici
             continue
-        fins[nom] = re.compile(r'</%s\s*>' % nom, re.I).search(t, m.end())
+        fins[nom] = re.compile('-->' if nom == '!--' else r'</%s\s*>' % nom, re.I).search(t, m.end())
         if fins[nom]:
             L.append(t[i:m.start()])
             i = fins[nom].end()
     return ' '.join(L + [t[i:]])
+
+
+def blocs_de(t, noms):
+    """Ce qui est dans chaque bloc « <article …> … </article> » : comme « <(noms)\\b[^>]*>(.*?)</\\1\\s*> », sans jamais relire."""
+    L, i, perdus = [], 0, set()
+    for m in re.finditer(r'<(%s)\b' % noms, t, flags=re.I):
+        nom = m.group(1).lower()
+        if m.start() < i or nom in perdus:
+            continue
+        j = t.find('>', m.end())
+        fin = re.compile(r'</%s\s*>' % nom, re.I).search(t, j + 1) if j >= 0 else None
+        if fin:
+            L.append(t[j + 1:fin.start()])
+            i = fin.end()
+        else:
+            perdus.add(nom)
+    return L
 
 
 def titre_de(t):
@@ -1392,14 +1431,16 @@ class Reseau:
     def _trop(self, voie, raison, duree, adresse='', panne=False):
         """Le site demande d'attendre : c'est écrit pour le site entier, et tous les lancements s'y tiennent. 429 : une seule attente ; s'il refuse encore après elle, il est fermé 24 heures.
         Le premier 429 reste écrit (« premier ») jusqu'à ce que la page qui l'a donné réponde, ou 24 heures : ni une panne, ni une autre page lue entre-temps ne remettent le compte à zéro.
-        panne : un 5xx qui dit quand revenir ; l'attente seulement. → True si fermé."""
-        t, a, encore = time.time(), self._attente(voie), [False]
+        panne : un 5xx qui dit quand revenir ; l'attente seulement, d'une heure au moins s'il revient après la première. → True si fermé."""
+        t, a, encore, dure = time.time(), self._attente(voie), [False], [duree]
         ligne = lambda etat, fin, **k: dict({'etat': etat, 'raison': raison, 'quand': maintenant(), 'par': 'outil', 'fin': fin}, **k)
 
         def geste(L):
             C, cle = self._attentes(L, voie), self._ligne(L, voie)
             sous = {c: y['remplace'] for c, y in L.items() if y.get('remplace')}       # fermé entre-temps sur la parole d'un agent : le premier 429 est gardé dessous, et compte encore
             x = max((p for p in (premier_429(y) for y in [*(L[c] for c in C), *(sous[c] for c in self._attentes(sous, voie))]) if p and t < p['fin'] + FERME_429), key=lambda p: p['fin'], default=None)
+            if panne and not voie.endswith(':sens') and any(L[c].get('panne') and L[c]['fin'] <= t < L[c]['fin'] + FERME_429 for c in C):     # le sens a son repos à lui (REPOS_SENS)
+                dure[0] = max(FERME_CHARGE, duree)
             encore[0] = encore[0] or not panne and bool(x) and (x['fin'] <= t or a in self.attendu)
             if encore[0]:
                 for c in C:
@@ -1415,14 +1456,14 @@ class Reseau:
             ou = ou or next((c for c in (a, cle) if L[c]['par'] == 'agent'), None)         # fermé pendant la demande, sur la parole d'un agent : gardé dessous (garder), et l'attente revient si cette parole est retirée
             if ou:
                 y = L.get(ou)
-                if not y or y['etat'] != 'attente' or y['fin'] < t + duree:                # sinon une attente plus longue court déjà
-                    y = ligne('attente', t + duree, **({'panne': True} if panne else {}))
+                if not y or y['etat'] != 'attente' or y['fin'] < t + dure[0]:              # sinon une attente plus longue court déjà
+                    y = ligne('attente', t + dure[0], **({'panne': True} if panne else {}))
                 if not panne and not x:
                     x = {'raison': raison, 'quand': maintenant(), 'page': adresse and page_de(adresse)}
                 L[ou] = dict(y, premier={k: v for k, v in x.items() if k != 'fin'}) if x else y
             return bool(ou)
         self.changer(FERMES, geste)
-        self.pause[a] = max(self.pause.get(a, 0), t + duree)
+        self.pause[a] = max(self.pause.get(a, 0), t + dure[0])
         if not panne:
             self.attendu.setdefault(a, adresse and page_de(adresse))
         return encore[0]
@@ -1434,7 +1475,8 @@ class Reseau:
             del self.attendu[a]
 
         def geste(L):
-            C = [c for c in self._attentes(L, voie) for x in [premier_429(L[c])] if not x or x.get('page') == p or not x.get('page') and not adresse.endswith('/robots.txt') or x['fin'] + FERME_429 <= t]
+            legere = adresse.endswith('/robots.txt')            # sa réponse ne dit pas que le site n'est plus surchargé
+            C = [c for c in self._attentes(L, voie) for x in [premier_429(L[c])] if (not legere if not x else x.get('page') == p or not x.get('page') and not legere or x['fin'] + FERME_429 <= t)]
             for c in C:
                 del L[c]
             return bool(C)
@@ -1530,7 +1572,7 @@ class Reseau:
             j[hote] = j.get(hote, 0) + 1
             ecrire_json(f, {k: q[k] for k in sorted(q)[-40:]})
 
-    def porte(self, u, voie):
+    def porte(self, u, voie, adresse=''):
         """Peut-on lire cette adresse ? Ni locale, ni muette, ni dans la liste commune des sites fermés, ni interdite par le robots.txt de l'hôte (lu une fois)."""
         hote = u.netloc.lower()
         adresse_sure(u)
@@ -1541,11 +1583,13 @@ class Reseau:
         regles, _ = self._regles('%s://%s' % (u.scheme, u.netloc), hote)
         self._parle(hote)
         self._ferme(voie)                                       # son robots.txt vient peut-être de refuser
-        chemin = (u.path or '/') + ('?' + u.query if u.query else '')
-        if not permis(regles, chemin):
+        chemins = [(u.path or '/') + ('?' + u.query if u.query else '')]
+        if not u.query and '?' in adresse.split('#')[0]:        # « /b? » : urlsplit perd ce « ? », le site le reçoit
+            chemins.append(chemins[0] + '?')
+        if not all(permis(regles, x) for x in chemins):
             raise Refus('interdit aux robots par son robots.txt')
-        if not all(permis(x, chemin) for x in self.nommes.get(hote, ())):
-            raise Refus('interdit nommément aux robots de l\'assistant par son robots.txt')
+        if not all(permis(g, x) for g in self.nommes.get(hote, ()) for x in chemins):
+            raise Refus('interdit nommément aux robots de l\'assistant, ou sous un nom qui peut être le nôtre, par son robots.txt')
 
     def lire(self, adresse, entetes=None, credits=0, renvois=4, de=None):
         """→ {'code', 'corps' (texte), 'octets', 'quand', 'cache', 'adresse'} ; Refus si la source ne doit pas ou ne peut pas être lue.
@@ -1559,7 +1603,7 @@ class Reseau:
         if self.cache and os.path.exists(fc):
             return dict(lire_json(fc), cache=True)
         hote, voie = u.netloc.lower(), canal(adresse)
-        self.porte(u, voie)
+        self.porte(u, voie, adresse)
         if credits and self.restants is None:
             self._credits_restants(entetes)
         try:
@@ -1591,15 +1635,16 @@ class Reseau:
             self.pause[self._attente(voie)] = time.time() + max(min(60.0, 8.0 * self.echecs[voie]), d)
             if (code == 429 or d) and self._trop(voie, raison, max(8.0, d), adresse, panne=code != 429):
                 self._ferme(voie)                               # deuxième refus, après l'attente demandée : 24 heures
+            d = max(d, self.pause[self._attente(voie)] - time.time())
             if self.echecs[voie] >= (ECHECS_SENS if sens else ECHECS) or d > 60 + MARGE:      # un long délai demandé est tenu : on n'attend pas, on laisse
                 repos = max(REPOS_SENS if sens else SILENCE, d)
-                self._repos(voie, '%s : laissée jusqu\'à %s%s' % (raison, jour_de(time.time() + repos, '%d/%m à %H:%M' if repos > 43_200 else '%H:%M'), ' (une relance par 45 minutes au plus)' if sens else ''), repos)
+                self._repos(voie, '%s : laissée jusqu\'à %s%s' % (raison, jour_de(time.time() + repos, '%d/%m à %H:%M' if repos > 43_200 else '%H:%M'), ' (une relance par heure au plus)' if sens else ''), repos)
                 self._parle(voie)
             raise Occupee(raison)
         self.echecs[voie] = 0
         self._repond(voie, adresse)
-        r = {'code': code, 'quand': maintenant(), 'adresse': adresse, 'type': tete.get('content-type', ''),
-             'corps': corps.decode('utf-8', 'replace') if b'%PDF' != corps[:4] else texte_pdf(corps)}
+        texte, remarque = (corps.decode('utf-8', 'replace'), None) if b'%PDF' != corps[:4] else texte_pdf(corps)
+        r = {'code': code, 'quand': maintenant(), 'adresse': adresse, 'type': tete.get('content-type', ''), 'corps': texte, **({'remarque': remarque} if remarque else {})}
         if code == 200 and self.cache:
             ecrire_json(fc, r)
         return dict(r, cache=False)
@@ -1625,14 +1670,44 @@ class Reseau:
             pass
 
 
+PDF_SECONDES = 60                          # le plus lent de 59 vrais PDF de moins de 8 Mo prend 43 s avec cette garde, 18 s sans
+PDF_FLUX = 20_000_000                      # octets d'un morceau de PDF une fois décompressé : 1 Ko peut en donner 1 Mo ; trois de ces 59 en ont un de plus de 10 Mo
+
+
+class PdfTropLong(BaseException):
+    """Pas une « Exception » : le lecteur de PDF les avale."""
+
+
 def texte_pdf(octets, pages=80):
-    """Texte d'un PDF, ou '' si le lecteur manque."""
+    """(texte, remarque) d'un PDF ; pas de texte si le lecteur manque ou si le fichier est abîmé. Refus au-delà des bornes : le fichier est laissé, pas lu à moitié."""
+    if len(octets) >= TAILLE_MAX:
+        raise Refus('PDF : plus de %d Mo, laissé' % (TAILLE_MAX // 1_000_000))
+    fin, avant = time.monotonic() + PDF_SECONDES, sys.gettrace()
+
+    def garde(*_):                                              # à chaque fonction appelée : le temps est tenu même au milieu d'une page
+        if time.monotonic() > fin:
+            raise PdfTropLong
     try:
         import io
         import pypdf
-        return ' '.join((p.extract_text() or '') for p in pypdf.PdfReader(io.BytesIO(octets)).pages[:pages])
-    except Exception:                                           # lecteur absent, fichier abîmé : non relu, dit plus loin
-        return ''
+        from pypdf import errors, filters
+        filters.ZLIB_MAX_OUTPUT_LENGTH                          # un lecteur trop ancien pour borner ce qu'il décompresse ne sert pas
+        for k in dir(filters):
+            if re.fullmatch(r'[A-Z0-9_]*MAX_[A-Z_]*OUTPUT_LENGTH', k):
+                setattr(filters, k, min(getattr(filters, k), PDF_FLUX))
+    except (ImportError, AttributeError):
+        return '', 'PDF non lu : le lecteur (pypdf) manque ou est trop ancien'
+    try:
+        sys.settrace(garde)
+        P = pypdf.PdfReader(io.BytesIO(octets)).pages
+        n = len(P)
+        return ' '.join((p.extract_text() or '') for p in P[:pages]), 'PDF : les %d premières pages lues, sur %d' % (pages, n) if n > pages else None
+    except (PdfTropLong, errors.LimitReachedError) as e:
+        raise Refus('PDF : %s, laissé' % ('plus de %d s de lecture' % PDF_SECONDES if isinstance(e, PdfTropLong) else 'un morceau de plus de %d Mo' % (PDF_FLUX // 1_000_000))) from None
+    except Exception:
+        return '', 'PDF non lu : fichier abîmé ou protégé'
+    finally:
+        sys.settrace(avant)
 
 
 # ---------------------------------------------------------------- mots
@@ -1927,12 +2002,12 @@ def indexer(lot=20_000):
     """Index des mots (SQLite FTS5) des fiches déjà moissonnées par le projet : 2,2 M thèses, projets financés, prépublications, notices de
     dépôts du monde entier. Un fil, peu de mémoire ; à refaire quand moissons.parquet change (« etat » et « controler » le disent)."""
     import sqlite3
+    if not os.path.exists(F_MOISSONS):                          # avant pyarrow : qui n'a pas les fiches n'a rien à installer
+        raise ValueError('rien à indexer : les fiches moissonnées ne sont pas sur cette machine (%s). Le contrôle marche sans elles, avec les bases en ligne.' % F_MOISSONS.replace(os.sep, '/'))
     try:
         import pyarrow.parquet as pq
     except ImportError as e:
         raise ValueError('module Python absent : %s. Il ne sert qu\'à ranger les fiches moissonnées ; le contrôle marche sans elles, avec les bases en ligne.' % e.name)
-    if not os.path.exists(F_MOISSONS):
-        raise ValueError('rien à indexer : les fiches moissonnées ne sont pas sur cette machine (%s). Le contrôle marche sans elles, avec les bases en ligne.' % F_MOISSONS.replace(os.sep, '/'))
     os.makedirs(SORTIE, exist_ok=True)
     tmp, t0 = F_INDEX + '.tmp', time.time()
     if os.path.exists(tmp):
@@ -2498,18 +2573,24 @@ def verdict(dossier, web=None):
     return v
 
 
+PAGE_MAX = 4_000_000                       # octets : au-delà, une page donnée à « ajouter » est laissée, et c'est dit. Les 73 pages web déjà lues font 1,1 Mo au plus. En dessous de TAILLE_MAX : une page coupée là n'est pas lue à moitié
+METAS_MAX = 50                             # résumés différents déclarés par une page
+
+
 def texte_page(corps):
     """Le texte utile d'une page web : le résumé déclaré par la page (balises meta), puis son article, sans menus ni code."""
     metas = []
-    for m in re.findall(r'(?is)<meta\b[^>]*>', corps):
+    for m in re.findall(r'(?is)<meta\b[^>]*>', corps[:corps.rfind('>') + 1]):       # après le dernier « > », aucune balise ne se ferme
         nom = re.search(r'(?i)\b(?:name|property)\s*=\s*["\']?([\w:.]+)', m)
         val = re.search(r'(?is)\bcontent\s*=\s*"([^"]*)"|\bcontent\s*=\s*\'([^\']*)\'', m)
         if nom and val and nom.group(1).lower() in ('citation_abstract', 'dc.description', 'dcterms.abstract', 'description', 'og:description'):
             t = propre(val.group(1) or val.group(2) or '')
             if len(t) > 60 and not any(t[:60] in x or x[:60] in t for x in metas):
                 metas.append(t)
-    c = re.sub(r'(?is)<!--.*?-->|<(script|style|nav|footer|header|aside|form|svg|noscript|template|button|select)\b.*?</\1\s*>', ' ', corps)
-    blocs = [m.group(2) for m in re.finditer(r'(?is)<(article|main)\b[^>]*>(.*?)</\1\s*>', c)]
+                if len(metas) > METAS_MAX:
+                    raise Refus('page : plus de %d résumés déclarés, laissée' % METAS_MAX)
+    c = sans_blocs(corps, 'script|style|nav|footer|header|aside|form|svg|noscript|template|button|select', commentaires=True)
+    blocs = blocs_de(c, 'article|main')
     long_ = max(blocs, key=len) if blocs else ''
     return propre(' '.join(metas)), propre(long_ if len(propre(long_)) > 400 else c)
 
@@ -2522,15 +2603,16 @@ def passage(texte, fiche, voulu=None, n=RESUME_MAX):
     i = texte.lower().find(re.sub(r'\s+', ' ', voulu.strip().lower())) if voulu and voulu.strip() else -1
     if i < 0:
         T = {t: racines(t) for b in ('bout_a', 'bout_b') for L in fiche[b].values() for t in L}
-        note = lambda j: sum(bool(d) and d <= racines(texte[j:j + reste]) for d in T.values())
+        ici = lambda R: sum(bool(d) and d <= R for d in T.values())
+        note = lambda j: ici(racines(texte[j:j + reste]))
         i = max(range(0, max(1, len(texte) - reste + 1), reste // 2), key=lambda j: (note(j), -j)) + reste // 8
     return tete + ' … ' + texte[max(0, i - reste // 8):][:reste]
 
 
 def annee_page(corps, adresse_, annoncee=None):
     """(année, date) lues dans la page. L'année annoncée par l'agent ne sert que si la page ou son adresse la porte : il ne peut pas l'inventer."""
-    for motif in (r'(?:citation_(?:publication_|online_)?date|article:published_time|datePublished|dc(?:terms)?\.(?:date|issued)[\w.]*)["\'\s:=]+(?:content=)?["\']?((?:19|20)\d\d(?:-\d\d(?:-\d\d)?)?)',
-                  r'<time\b[^>]*\bdatetime\s*=\s*["\']?((?:19|20)\d\d(?:-\d\d(?:-\d\d)?)?)',
+    for motif in (r'(?:citation_(?:publication_|online_)?date|article:published_time|datePublished|dc(?:terms)?\.(?:date|issued)[\w.]{0,40})["\'\s:=]+(?:content=)?["\']?((?:19|20)\d\d(?:-\d\d(?:-\d\d)?)?)',
+                  r'<time\b[^<>]*\bdatetime\s*=\s*["\']?((?:19|20)\d\d(?:-\d\d(?:-\d\d)?)?)',
                   r'(?i)\b(?:published|publication date|publié|veröffentlicht|issued)\b[^<>\d]{0,20}(?:\d{1,2}[^<>\d]{1,12})?((?:19|20)\d\d)\b'):
         m = re.search(motif, corps)
         if m:
@@ -2572,14 +2654,18 @@ def ajouter(dossier, adresse_, titre, requete, reseau=None, voulu=None, annee=No
             r = reseau.lire(adresse_, de=de)
             if r['code'] != 200:
                 raise Refus('page : code %d' % r['code'])
+            if r.get('remarque'):
+                notes.append(r['remarque'])
             corps = r['corps']
-            t = re.search(r'<title[^>]*>(.*?)</title>', corps, re.S | re.I)
+            if len(corps.encode('utf-8', 'replace')) > PAGE_MAX:
+                raise Refus('page : plus de %d Mo, laissée' % (PAGE_MAX // 1_000_000))
+            t = titre_de(corps)
             resume_page, texte = texte_page(corps)
             an, date = annee_page(corps, adresse_, annee)
             if annee and an != annee:
                 notes.append('année annoncée (%d) %s' % (annee, 'absente de la page' if an is None else 'écartée : la page dit %d' % an))
             n = {'id': None, 'doi': None, 'titre': titre, 'annee': an, 'date': date, 'type': 'page web',
-                 'langue': None, 'adresse': adresse_, 'resume': texte, 'titre_page': propre(t.group(1)) if t else None, 'resume_page': resume_page}
+                 'langue': None, 'adresse': adresse_, 'resume': texte, 'titre_page': propre(t) if t is not None else None, 'resume_page': resume_page}
             if fiche_:                                          # la notice donne le titre, la date et le type ; la page donne le texte
                 bon = racines(fiche_['titre']) <= racines('%s %s' % (n['titre_page'] or '', texte[:3000]))
                 n = dict(fiche_, resume=((fiche_['resume'] or '')[:RESUME_MAX // 3] + ' ' + passage(texte, dossier['fiche'], voulu, RESUME_MAX - 1 - min(len(fiche_['resume'] or ''), RESUME_MAX // 3))).strip()) if bon else fiche_
@@ -2610,6 +2696,9 @@ def ajouter(dossier, adresse_, titre, requete, reseau=None, voulu=None, annee=No
         elif relue and len(n['resume']) > len(deja['resume']):  # une notice sans résumé se complète avec la page de l'éditeur
             deja.update(resume=n['resume'], resume_de=n['adresse'], relue=True, relue_quand=maintenant())
         deja['passage_trouve'] = trouve
+        tus = [x for x in notes if x.startswith(('page : plus de ', 'PDF')) and x not in deja.get('notes', ())]
+        if tus:                                                 # une page laissée, ou lue en partie, se dit aussi quand la notice était déjà là
+            deja['notes'] = [*deja.get('notes', ()), *tus]
         if trouve:
             deja.setdefault('passages', []).append(voulu.strip()[:300])
         return deja
@@ -2851,7 +2940,7 @@ def envoi(dossier):
     if v['mot'] in ('déjà fait', 'en cours ailleurs'):
         R = [e for e in retenues(dossier) if e['r'] in v['references']][:3]
         return ['la question est %s : %s' % ('déjà traitée' if v['mot'] == 'déjà fait' else 'en train d\'être traitée ailleurs', ' ; '.join('%s (%s) %s' % (e['titre'], e['annee'] or 'sans date', e['adresse']) for e in R)),
-                *(['reste peut-être : « %s ». Écrire cette question-là, puis refaire tout le contrôle pour elle' % v['variante_etroite']] if v.get('variante_etroite') else [])]
+                *(['reste peut-être : « %s ». Écrire cette question-là, puis refaire tout le contrôle pour elle' % v['variante_etroite']] if v.get('variante_etroite') else []), SEVERE]
     m = list(v['insuffisances']) if v['mot'] == 'non contrôlable' else []
     return m + ['pas de recherche web « %s »' % f for f in familles(dossier)[1] if f in FAMILLES_WEB]
 
@@ -2990,7 +3079,7 @@ def executer():
             try:
                 u = urllib.parse.urlsplit(x if '://' in x else 'https://' + x)
                 donnee(u)
-                r.porte(u, canal(urllib.parse.urlunsplit(u)))
+                r.porte(u, canal(urllib.parse.urlunsplit(u)), x)
                 L[x] = 'ouvert'
             except Refus as e:
                 L[x] = 'fermé : %s' % e
