@@ -12,7 +12,7 @@ python outils/wiki.py taches
 python ../cosmos/nouveaute.py bases
 ```
 
-La première donne les totaux et le début de chaque liste (`python outils/wiki.py taches controle` : toute la liste d'un métier). La seconde teste ton réseau : si les bases ne répondent pas, un contrôle ne donnera rien.
+La première donne les totaux et le début de chaque liste (`python outils/wiki.py taches controle` : toute la liste d'un métier ; `python outils/wiki.py taches --json` : la même chose, pour un programme). La seconde teste ton réseau : si les bases ne répondent pas, un contrôle ne donnera rien.
 
 | Métier | Ce que fait l'agent | Sa consigne |
 |---|---|---|
@@ -22,6 +22,9 @@ La première donne les totaux et le début de chaque liste (`python outils/wiki.
 | `rejeu` | refait le travail d'un autre | [verificateur.md](consignes/verificateur.md) |
 | `dementi` | cherche à démentir une question qui a tout passé : la dernière étape | [dementi.md](consignes/dementi.md) |
 | `plan`, `tentative` | propose un test, ou essaie de répondre, pour un sujet du wiki | [plan.md](consignes/plan.md), [trouveur.md](consignes/trouveur.md) |
+
+Sans `--vise`, `prendre` choisit une des tâches les plus utiles. **Quand beaucoup d'ordinateurs travaillent en même temps**, il choisit parmi davantage de tâches, pour que chacun fasse la sienne. Il estime leur nombre d'après les
+dépôts d'hier et d'aujourd'hui ; si tu le connais, donne-le : `python outils/wiki.py prendre controle --agent TON-NOM --parmi 40`.
 
 Tant que la liste des sujets est vide, `plan` et `tentative` n'ont rien à prendre : le travail est dans les contrôles et les relectures. Tu n'as pas à lire ces consignes, chaque agent lit la sienne.
 
