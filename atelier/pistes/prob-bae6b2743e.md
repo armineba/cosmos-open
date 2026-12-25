@@ -31,9 +31,9 @@ La paraffine se dépose quand le brut refroidit et que le débit baisse, jusqu'�
 
 ## Déjà connu
 
-La physique est un champ très établi, nommé « flow assurance » et « wax deposition », avec ses revues et ses congrès annuels (par exemple AIChE Annual Meeting 2019, « Modelling Ice and Wax Deposition in a Pipeline in the Arctic Environment »). Référence la plus proche : « (383a) Modelling Ice and Wax Deposition in a Pipeline in the Arctic Environment », AIChE Annual Meeting, 2019 — https://aiche.org/conferences/aiche-annual-meeting/2019/proceeding/paper/383a-modelling-ice-and-wax-deposition-pipeline-arctic-environment
+La physique est un champ très établi, nommé « flow assurance » et « wax deposition », avec ses revues et ses congrès annuels. Référence la plus proche : « Modelling Ice and Wax Deposition in a Pipeline in the Arctic Environment », AIChE Annual Meeting, 2019 — https://aiche.org/conferences/aiche-annual-meeting/2019/proceeding/paper/383a-modelling-ice-and-wax-deposition-pipeline-arctic-environment
 
-Ce qui n'est pas apparu dans ces recherches : aucun travail lu ne relie ces conditions au prix d'une région, ni n'en fait un signal daté.
+Ce qui n'est pas apparu dans ces recherches : un travail qui relie ces conditions au prix d'une région, ou qui en fait un signal daté.
 
 ## Preuves de l'absence
 
@@ -55,13 +55,11 @@ Il faut des débits et des températures publics. Le reste est inconnu.
 
 ## À lire
 
-- W2010775197 (1990) « Mineral Depletion, with Special Reference to Petroleum »
-- W1498548936 (2012) « Crude reality: petroleum in world history »
+- « Modelling Ice and Wax Deposition in a Pipeline in the Arctic Environment » (2019), https://aiche.org/conferences/aiche-annual-meeting/2019/proceeding/paper/383a-modelling-ice-and-wax-deposition-pipeline-arctic-environment
 - W2029952570 (1991) « Wax precipitation from North Sea crude oils. 4. Thermodynamic modeling »
 - W1997701304 (2010) « A fundamental model of wax deposition in subsea oil pipelines »
 
 ## Sources
 
 - prob-618e8c167b
-- controle-7d46562b02
-- Projet COSMOS, questions resserrées du 2026-12-22, piste ef-155 (hors dépôt)
+- controle-16281c81bbcb5a90fe9890ab5a5818d8

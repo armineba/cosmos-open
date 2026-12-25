@@ -28,7 +28,7 @@ A robot combines sensors that are slightly wrong and do not measure at the same 
 
 Même problème d'estimation : une valeur cachée, vue par plusieurs mesures bruitées et décalées. La robotique sait corriger une mesure arrivée en retard.
 
-Hypothèse du lecteur, écrite avant tout essai : pour l'électricité intrajour de deux pays voisins, la fusion donnerait un prix de référence plus stable que le dernier échange.
+Hypothèse : pour l'électricité intrajour de deux pays voisins, la fusion donnerait un prix de référence plus stable que le dernier échange.
 
 ## Déjà connu
 
@@ -51,6 +51,7 @@ inconnu
 
 ## À lire
 
+- « Modelling Round-the-Clock Price Discovery for Cross-Listed Stocks Using State Space Methods » (2007), https://research.vu.nl/en/publications/modelling-round-the-clock-price-discovery-for-cross-listed-stocks/ (trouvé par le contrôle)
 - W3121547986 (2011) « Volatility and covariation of financial assets: A high-frequency analysis »
 - W1598822445 (2005) « Noise reduced realized volatility: a kalman filter approach »
 - W1596596805 (1992) « Data fusion in robotics and machine intelligence »
@@ -58,4 +59,4 @@ inconnu
 
 ## Sources
 
-- Projet COSMOS, `brut/_cosmos/predicteur/pistes_coeur_2_relues_2026-12-22.json`, rang 169 (hors dépôt)
+- Lecture de la carte COSMOS du 2026-12-21

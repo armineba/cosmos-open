@@ -28,7 +28,7 @@ When many people search for heating online, is it need or news coverage? Does th
 
 Même donnée (les recherches internet), deux littératures séparées. Celle de la santé a dû apprendre à séparer la recherche due au besoin de la recherche due aux journaux.
 
-Hypothèse du lecteur, écrite avant tout essai : appliquer cette séparation aux recherches sur le chauffage ou les coupures donnerait un signal de demande débarrassé de l'effet des journaux.
+Hypothèse : appliquer cette séparation aux recherches sur le chauffage ou les coupures donnerait un signal de demande débarrassé de l'effet des journaux.
 
 ## Déjà connu
 
@@ -38,7 +38,7 @@ Les recherches internet servent déjà à prévoir la consommation et le prix du
 
 - Mots exacts de la carte : 0 publication commune, recompté le 2026-12-22 ; 0,011 attendue au hasard (3 385 publications pour A, 1 049 pour B).
 - Citations entre les deux bouts : 4.
-- Variantes de mots contrôlées : demande et prix de l'énergie, pétrole, attention des investisseurs, prévision boursière × infodémiologie, surveillance par les recherches internet : 0 publication commune, pour 283 928 et 5 033 (5 attendues au hasard) ; vaut aussi pour le rang 124.
+- Variantes de mots contrôlées : demande et prix de l'énergie, pétrole, attention des investisseurs, prévision boursière × infodémiologie, surveillance par les recherches internet : 0 publication commune, pour 283 928 et 5 033 (5 attendues au hasard).
 - Ponts : google trends (140 publications avec A, 351 avec B) ; baidu index (59 publications avec A, 21 avec B) ; internet search volume (25 publications avec A, 14 avec B).
 
 ## Réserve
@@ -51,12 +51,11 @@ inconnu
 
 ## À lire
 
+- « Assessment of the Impact of Media Coverage on COVID-19-Related Google Trends Data: Infodemiology Study » (2020), https://www.jmir.org/2020/8/e19611/ (trouvé par le contrôle)
 - W4402828440 (2024) « Investor attention and corporate financialization: Evidence from internet search volume »
-- W2001738056 (2013) « Investor attention and abnormal performance of timberland investments in the United States »
 - W3111853578 (2020) « Telehealth Demand Trends During the COVID-19 Pandemic in the Top 50 Most Affected Countries: Infodemiological Evaluation »
 - W2910155579 (2019) « Association Between Cancer Incidence and Mortality in Web-Based Data in China: Infodemiology Study »
 
 ## Sources
 
-- Projet COSMOS, `brut/_cosmos/predicteur/pistes_coeur_relues_2026-12-22.json`, rang 18 (hors dépôt)
-- Projet COSMOS, rapport `liens-reels.md` du 2026-12-22, partie « Pistes pour les chasseurs »
+- Lecture de la carte COSMOS du 2026-12-21

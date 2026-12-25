@@ -31,7 +31,9 @@ Par temps sec et venteux, l'opérateur coupe des lignes à l'avance, après une 
 
 ## Déjà connu
 
-Les conséquences économiques des coupures préventives sont étudiées (Horing & Sue Wing, modèle d'équilibre général ; « Balancing Wildfire Risk and Power Outages through Optimized Power Shut-Offs », arXiv:2004.07156, 2020), mais du côté du coût pour les ménages et l'économie, pas des prix de gros. Référence la plus proche : « Economic Consequences of Wildfire Adaptation: Public Safety Power Shutoffs in California », Horing & Sue Wing — https://www.pches.psu.edu/stories/jill-horing-best-paper-award/Horing_Sue_Wing_PSPS.pdf
+La forme large de cette question est déjà traitée : voir [la page large](../deja-faits/prob-c05f988794.md). Cette piste garde un seul point : l'écart de prix bouge-t-il dès l'alerte météo, avant l'annonce de la coupure ? Ce point reste à contrôler.
+
+Les conséquences économiques des coupures préventives sont étudiées, mais du côté du coût pour les ménages et l'économie, pas des prix de gros. D'autres travaux cherchent quelles lignes couper (« Balancing Wildfire Risk and Power Outages through Optimized Power Shut-Offs », arXiv:2004.07156, 2020). Référence la plus proche : « Economic Consequences of Wildfire Adaptation: Public Safety Power Shutoffs in California », Horing & Sue Wing, modèle d'équilibre général — https://www.pches.psu.edu/stories/jill-horing-best-paper-award/Horing_Sue_Wing_PSPS.pdf
 
 Ce qui n'est pas apparu dans ces recherches : l'alerte comme signal daté sur l'écart de prix entre zones, avant l'annonce de coupure.
 
@@ -53,13 +55,11 @@ inconnu
 
 ## À lire
 
-- W2808814826 (2018) « The Cost of Saving Electricity Through Energy Efficiency Programs Funded by Utility Customers: 2009–2015 »
-- W2186283822 (2008) « Market Segmentation and Energy Efficiency Program Design »
+- « Economic Consequences of Wildfire Adaptation: Public Safety Power Shutoffs in California », https://www.pches.psu.edu/stories/jill-horing-best-paper-award/Horing_Sue_Wing_PSPS.pdf
 - W3106571499 (2020) « Toward a political economy of public safety power shutoff: Politics, ideology, and the limits of regulatory choice in California »
 - W6991778788 (2022) « Infrastructure, Finance & the Law in an Era of Catastrophic Fire »
 
 ## Sources
 
 - prob-c05f988794
-- controle-3b9e1a44a7
-- Projet COSMOS, questions resserrées du 2026-12-22, piste coeur1-176 (hors dépôt)
+- controle-261f0b21f061b54ea381625a8098acf6

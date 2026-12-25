@@ -15,12 +15,12 @@ Personne n'a encore bien cherché en ligne. Ce travail est à prendre : [consign
 - [Bactéries du fond d'une rivière : la trace d'un rejet d'égout passé](prob-5d180d7073.md)  
   coliphages × crispr-cas
   - la page dit comment tester
-- [Bulletin d'aéroport corrigé : la prévision du parc voisin est-elle fausse ?](prob-b79fe8aab6.md)  
+- [Bulletin météo d'aéroport corrigé : la prévision du parc éolien voisin est-elle fausse ?](prob-b79fe8aab6.md)  
   wind energy potential × airport meteorology
   - plus étroite que : [Bulletins d'aéroport et erreurs de prévision du vent](../deja-faits/prob-06f4dfe0c9.md)
-- [Capteurs sur les lignes : ce qu'une usine à gaz électrique y perd](prob-df4d9f2e2d.md)  
+- [Capteurs sur les lignes électriques : ce qu'y perd une usine qui change l'électricité en gaz](prob-df4d9f2e2d.md)  
   power-to-gas × dynamic line rating
-  - plus étroite que : [Vent fort, lignes refroidies et usines à gaz électrique](../deja-faits/prob-46330b7c80.md)
+  - plus étroite que : [Vent fort et lignes refroidies : reste-t-il assez d'électricité en trop pour en faire du gaz ?](../deja-faits/prob-46330b7c80.md)
 - [Éoliennes arrêtées pour les chauves-souris](prob-58f17ba26b.md)  
   wind energy development × carcass persistence
   - la page dit comment tester

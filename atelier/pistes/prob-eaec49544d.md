@@ -31,7 +31,9 @@ Même problème inverse mal posé des deux côtés : plusieurs jeux de paramètr
 
 ## Déjà connu
 
-La finance appelle cela « calibration risk » / « model risk » (arXiv:1810.09112, 2018) et l'hydrologie « equifinality », avec sa méthode GLUE : les deux vocabulaires existent et ne se rencontrent pas dans ce qui a été lu. Référence la plus proche : arXiv:1810.09112, 2018 — https://arxiv.org/abs/1810.09112
+La forme large de cette question est déjà traitée : voir [la page large](../deja-faits/prob-b8f1742b75.md). Cette piste laisse de côté le prix d'une option ou d'un stockage. Elle garde un critère précis : la fourchette est-elle assez serrée pour décider de la taille d'une position ? Ce point reste à contrôler.
+
+La finance appelle cela « calibration risk » / « model risk » et l'hydrologie « equifinality », avec sa méthode GLUE : les deux vocabulaires existent et ne se rencontrent pas dans ce qui a été lu. Référence la plus proche : « Quantifying the Model Risk Inherent in the Calibration and Recalibration of Option Pricing Models », 2018 — https://arxiv.org/abs/1810.09112
 
 Ce qui n'est pas apparu dans ces recherches : la façon de faire des hydrologues, appliquée à un modèle de prix de l'électricité, et la fourchette qui en sort.
 
@@ -53,13 +55,12 @@ inconnu
 
 ## À lire
 
+- « Quantifying the Model Risk Inherent in the Calibration and Recalibration of Option Pricing Models » (2018), https://arxiv.org/abs/1810.09112
 - W2062036385 (1995) « Toward the Theory of Pricing of Options of Both European and American Types. I. Discrete time »
 - W3123371492 (2010) « Option pricing with quadratic volatility: a revisit »
-- W1494982173 (2010) « Partial Differential Equations »
 - W297795963 (2006) « The Volatility Surface: A Practitioner's Guide »
 
 ## Sources
 
 - prob-b8f1742b75
-- controle-94a2ea99e2
-- Projet COSMOS, questions resserrées du 2026-12-22, piste coeur1-73 (hors dépôt)
+- controle-5cfa9da9be3ad5d963adc317865c8946

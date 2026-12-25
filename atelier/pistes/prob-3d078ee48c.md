@@ -31,7 +31,7 @@ Le même mécanisme des deux côtés : quand la couverture suit mal la perte ré
 
 ## Déjà connu
 
-Le mot du métier est « basis risk », et son effet sur le refus d'assurance est mesuré (« Do farmers care about basis risk? Evidence from a field experiment in India », 2019, DOI 10.1016/j.crm.2019.100201) ; côté marché à terme, qui se couvre et comment cela fixe la prime porte le nom de « hedging pressure » — https://doi.org/10.1016/j.crm.2019.100201
+Le mot du métier est « basis risk », et son effet sur le refus d'assurance est mesuré. Côté marché à terme, qui se couvre et comment cela fixe la prime porte le nom de « hedging pressure ». Référence la plus proche : « Do farmers care about basis risk? Evidence from a field experiment in India », 2019 — https://doi.org/10.1016/j.crm.2019.100201
 
 Ce qui n'est pas apparu dans ces recherches : transposer la courbe de refus mesurée chez les agriculteurs aux petits producteurs renouvelables, et en tirer la prime à terme.
 
@@ -55,6 +55,7 @@ Il faut des données de position par type d'acteur. Le reste est inconnu.
 
 ## À lire
 
+- « Do farmers care about basis risk? Evidence from a field experiment in India » (2019), https://doi.org/10.1016/j.crm.2019.100201
 - W1982259326 (1983) « Optimal hedging in the futures market under price uncertainty »
 - W1967491397 (1993) « Optimal hedging in a futures market with background noise and basis risk »
 - W2490971495 (2016) « Adoption and impact of index-insurance and credit for smallholder farmers in developing countries »
@@ -63,5 +64,4 @@ Il faut des données de position par type d'acteur. Le reste est inconnu.
 ## Sources
 
 - prob-50f422a4d6
-- controle-5ac5867cba
-- Projet COSMOS, questions resserrées du 2026-12-22, piste ef-101 (hors dépôt)
+- controle-496a33622c4b1ff020b1d5998a266874

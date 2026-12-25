@@ -28,7 +28,7 @@ Liquefied gas arrives by ship at about -160 °C, and that cold is often wasted w
 
 Le froid est une énergie déjà payée. Sa valeur dépend du rythme d'arrivée des bateaux et du prix de l'électricité, deux choses que la littérature du froid tient pour fixes.
 
-Hypothèse du lecteur, écrite avant tout essai : un terminal qui valorise le froid aurait intérêt à regazéifier aux heures où l'électricité est chère, donc à livrer le gaz autrement.
+Hypothèse : un terminal qui valorise le froid aurait intérêt à regazéifier aux heures où l'électricité est chère, donc à livrer le gaz autrement.
 
 ## Déjà connu
 
@@ -52,6 +52,7 @@ inconnu
 
 ## À lire
 
+- « Economic Feasibility of Power Generation by Recovering Cold Energy during LNG (Liquefied Natural Gas) Regasification » (2018), https://agris.fao.org/search/en/records/65dff24c63b8185d9cb034cf (trouvé par le contrôle)
 - W3125469148 (2009) « Perspectives of the European Natural Gas Markets Until 2025 »
 - W3124884675 (2008) « LNG development across Europe: Infrastructural and regulatory analysis »
 - W3198160098 (2021) « Novel integrated system of LNG regasification / electricity generation based on a cascaded two-stage Rankine cycle, with ternary mixtures as working fluids and seawater as hot utility »
@@ -59,4 +60,4 @@ inconnu
 
 ## Sources
 
-- Projet COSMOS, `brut/_cosmos/predicteur/pistes_coeur_2_relues_2026-12-22.json`, rang 124 (hors dépôt)
+- Lecture de la carte COSMOS du 2026-12-21

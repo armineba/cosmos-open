@@ -28,7 +28,7 @@ Companies often choose when to release bad news. Does the date on which a power 
 
 Même question des deux côtés : quand une entreprise choisit de publier une mauvaise nouvelle. La date de publication des émissions n'est presque pas étudiée.
 
-Hypothèse du lecteur, écrite avant tout essai : la date choisie par un électricien pour publier ses émissions annoncerait un besoin de quotas de CO2.
+Hypothèse : la date choisie par un électricien pour publier ses émissions annoncerait un besoin de quotas de CO2.
 
 ## Déjà connu
 
@@ -45,7 +45,7 @@ Hypothèse du lecteur, écrite avant tout essai : la date choisie par un électr
 
 ## Réserve
 
-Les deux bouts sont en finance d'entreprise : loin du négoce quotidien.
+Les deux bouts sont en finance d'entreprise.
 
 ## Comment tester
 
@@ -53,6 +53,7 @@ inconnu
 
 ## À lire
 
+- « Trading of emission allowances and reporting incentives » (2025), https://doi.org/10.1016/j.jacceco.2025.101804 (trouvé par le contrôle)
 - W2094863662 (1994) « Why Firms Voluntarily Disclose Bad News »
 - W2169400219 (2005) « Does disclosure deter or trigger litigation? »
 - W2083107340 (2013) « An analysis of Australian company carbon emission disclosures »
@@ -60,5 +61,4 @@ inconnu
 
 ## Sources
 
-- Projet COSMOS, `brut/_cosmos/predicteur/pistes_ef_relues.json`, rang 41 (hors dépôt)
-- Projet COSMOS, rapport `liens-reels.md` du 2026-12-22, partie « Pistes pour les chasseurs »
+- Lecture de la carte COSMOS du 2026-12-21

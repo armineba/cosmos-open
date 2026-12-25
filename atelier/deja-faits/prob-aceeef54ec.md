@@ -26,9 +26,9 @@ Coal kept in piles oxidises, heats up and can ignite by itself. Do published sto
 
 ## Pourquoi
 
-Contrainte physique de stockage : le charbon en tas s'oxyde et s'échauffe, on ne peut pas le garder sans limite. Le côté marché n'est jamais relié.
+Contrainte physique de stockage : le charbon en tas s'oxyde et s'échauffe, on ne peut pas le garder sans limite. Dans la carte, le côté marché n'est jamais relié.
 
-Hypothèse du lecteur, écrite avant tout essai : le stock réellement utilisable d'une centrale vieillit plus vite par temps chaud et avec un charbon peu évolué : le stock publié surestimerait la réserve, et la prime de disponibilité monterait plus tôt.
+Hypothèse : le stock réellement utilisable d'une centrale vieillit plus vite par temps chaud et avec un charbon peu évolué. Le stock publié surestimerait la réserve, et la prime de disponibilité monterait plus tôt.
 
 ## Déjà connu
 
@@ -53,12 +53,11 @@ inconnu
 
 ## À lire
 
-- W1574187585 (2014) « Coal, Smoke, and Death: Bituminous Coal and American Home Heating »
+- « Who Moved My Btus? The Pitfalls of Extended Coal Storage », https://www.powermag.com/who-moved-my-btus-the-pitfalls-of-extended-coal-storage/ (trouvé par le contrôle)
 - W3037491149 (2020) « Strategy on coal consumption and GHGs emission analysis based on the LEAP model: a case study »
 - W2946080362 (2019) « Correlation analysis of the functional groups and exothermic characteristics of bituminous coal molecules during high-temperature oxidation »
 - W2938572754 (2019) « A method for evaluating the spontaneous combustion of coal by monitoring various gases »
 
 ## Sources
 
-- Projet COSMOS, `brut/_cosmos/predicteur/pistes_ef_relues.json`, rang 46 (hors dépôt)
-- Projet COSMOS, rapport `liens-reels.md` du 2026-12-22, partie « Pistes pour les chasseurs »
+- Lecture de la carte COSMOS du 2026-12-21

@@ -28,7 +28,7 @@ Where few spinning machines support the grid, operators limit solar and wind. If
 
 Contrainte réelle : une zone faible en machines tournantes oblige l'opérateur à limiter les onduleurs, et cela a un prix.
 
-Hypothèse du lecteur, écrite avant tout essai : le passage d'un parc en mode formeur de réseau lèverait une limite locale de production, donc changerait la fréquence des prix négatifs dans la zone.
+Hypothèse : le passage d'un parc en mode formeur de réseau lèverait une limite locale de production, donc changerait la fréquence des prix négatifs dans la zone.
 
 ## Déjà connu
 
@@ -38,10 +38,10 @@ Les marchés d'inertie sont un sujet connu des praticiens. L'auteur de cette pag
 
 - Mots exacts de la carte : 0 publication commune, recompté le 2026-12-22 ; 0,13 attendue au hasard (7 339 publications pour A, 5 413 pour B).
 - Citations entre les deux bouts : 22.
-- Variantes de mots contrôlées : négoce, régulation, marché et prix de l'électricité × onduleurs formeurs de réseau, inertie virtuelle : 10 publications communes, pour 65 348 et 15 351 (vaut aussi pour le rang 20).
+- Variantes de mots contrôlées : négoce, régulation, marché et prix de l'électricité × onduleurs formeurs de réseau, inertie virtuelle : 10 publications communes, pour 65 348 et 15 351.
 - Attendues au hasard pour ces variantes : 3 (calcul : produit des deux nombres divisé par 312 280 206 publications).
 - Lecture : 3 attendues au hasard, l'absence ne prouve que peu de chose.
-- Ponts : renewable energy integration (99 publications avec A, 1006 avec B) ; distributed generation (181 publications avec A, 733 avec B).
+- Ponts : renewable energy integration (99 publications avec A, 1 006 avec B) ; distributed generation (181 publications avec A, 733 avec B).
 
 ## Réserve
 
@@ -53,6 +53,7 @@ inconnu
 
 ## À lire
 
+- « 2024 System Strength Report » (2024), https://aemo.com.au/-/media/files/electricity/nem/security_and_reliability/system_security_planning/2024-system-strength-report.pdf (trouvé par le contrôle)
 - W2071825905 (2003) « Distributed generation: Semantic hype or the dawn of a new era? »
 - W616105625 (2013) « Evolution of Global Electricity Markets: New paradigms, new challenges, new approaches »
 - W2148071400 (2014) « Oscillation Damping of a Distributed Generator Using a Virtual Synchronous Generator »
@@ -60,5 +61,4 @@ inconnu
 
 ## Sources
 
-- Projet COSMOS, `brut/_cosmos/predicteur/pistes_ef_relues.json`, rang 96 (hors dépôt)
-- Projet COSMOS, rapport `liens-reels.md` du 2026-12-22, partie « Pistes pour les chasseurs »
+- Lecture de la carte COSMOS du 2026-12-21

@@ -1,4 +1,4 @@
-# Une réserve électrique calculée avec une promesse
+# Réserve du réseau électrique : la prédiction conforme face à la règle de l'opérateur
 
 - format : 1
 - identifiant : prob-1c7e1deb2d
@@ -28,7 +28,7 @@ Grids hold reserves to cover forecast errors. Does conformal prediction, which g
 
 Les deux répondent à la même question : quelle marge prendre pour couvrir l'erreur de prévision avec une fréquence promise ? La prédiction conforme tient cette promesse sans supposer de loi de probabilité.
 
-Hypothèse du lecteur, écrite avant tout essai : une réserve calée par prédiction conforme, réajustée chaque jour sur les erreurs récentes, donnerait un besoin de réserve plus juste que la règle de l'opérateur ; l'écart entre les deux annoncerait la tension sur le prix de la réserve.
+Hypothèse : une réserve calée par prédiction conforme, réajustée chaque jour sur les erreurs récentes, donnerait un besoin de réserve plus juste que la règle de l'opérateur ; l'écart entre les deux annoncerait la tension sur le prix de la réserve.
 
 ## Déjà connu
 
@@ -53,6 +53,7 @@ inconnu
 
 ## À lire
 
+- « Adaptive Calibration of Day-Ahead Flexibility Reserve Requirements Under Distribution Shift » (2026), https://arxiv.org/abs/2610.16075 (trouvé par le contrôle)
 - W2157578968 (2009) « Potential benefits of a dedicated probabilistic rapid ramp event forecast tool »
 - W2113975156 (2011) « Quantile-copula density forecast for wind power uncertainty modeling »
 - W4392506792 (2024) « Probabilistic day-ahead prediction of PV generation. A comparative analysis of forecasting methodologies and of the factors influencing accuracy »
@@ -60,5 +61,4 @@ inconnu
 
 ## Sources
 
-- Projet COSMOS, `brut/_cosmos/predicteur/pistes_coeur_relues_2026-12-22.json`, rang 181 (hors dépôt)
-- Projet COSMOS, rapport `liens-reels.md` du 2026-12-22, partie « Pistes pour les chasseurs »
+- Lecture de la carte COSMOS du 2026-12-21

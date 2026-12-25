@@ -28,7 +28,7 @@ After several dry weeks, soils have no water left to evaporate and the air heats
 
 Mécanisme physique, pas vocabulaire : le même ciel clair donne le rayonnement et assèche l'air et le sol. Un sol sec n'évapore plus, donc l'énergie reçue chauffe l'air. Les agronomes le mesurent, les prévisionnistes de charge non.
 
-Hypothèse du lecteur, écrite avant tout essai : après plusieurs semaines sèches, la température de l'après-midi dépasserait la prévision, donc la climatisation aussi, un jour où le solaire produit déjà beaucoup : l'erreur porterait sur la pointe du soir, quand le soleil baisse.
+Hypothèse : après plusieurs semaines sèches, la température de l'après-midi dépasserait la prévision, donc la climatisation aussi, un jour où le solaire produit déjà beaucoup. L'erreur porterait sur la pointe du soir, quand le soleil baisse.
 
 ## Déjà connu
 
@@ -38,12 +38,12 @@ Le lien entre sol sec et canicule est bien connu des météorologues. Aucune des
 
 - Mots exacts de la carte : 0 publication commune, recompté le 2026-12-22 ; 0,065 attendue au hasard (1 691 publications pour A, 11 918 pour B).
 - Citations entre les deux bouts : 71.
-- Variantes de mots contrôlées : demande, prévision de charge, marché et prix de l'électricité, pointe × déficit de vapeur, humidité du sol, couplage sol-atmosphère, sécheresse éclair, demande évaporative : 14 publications communes au lieu de 69 attendues au hasard ; les 14 titres lus parlent de serres, d'irrigation, de nivellement, de câbles enterrés ou de climat, aucun de l'effet du sol sec sur la charge du réseau ou sur le prix (vaut aussi pour le rang 79).
+- Variantes de mots contrôlées : demande, prévision de charge, marché et prix de l'électricité, pointe × déficit de vapeur, humidité du sol, couplage sol-atmosphère, sécheresse éclair, demande évaporative : 14 publications communes au lieu de 69 attendues au hasard ; les 14 titres lus parlent de serres, d'irrigation, de nivellement, de câbles enterrés ou de climat, aucun de l'effet du sol sec sur la charge du réseau ou sur le prix.
 - Ponts : solar radiation (113 publications avec A, 688 avec B) ; global radiation (178 publications avec A, 110 avec B) ; diffuse radiation (126 publications avec A, 60 avec B).
 
 ## Réserve
 
-Mécanisme proposé par le lecteur du tri à partir des intermédiaires. La nouveauté serait seulement l'usage sur la charge et le prix. Les deux bouts se citent (71 citations).
+Mécanisme proposé à partir des intermédiaires. La nouveauté serait seulement l'usage sur la charge et le prix. Les deux bouts se citent (71 citations).
 
 ## Comment tester
 
@@ -51,12 +51,10 @@ inconnu
 
 ## À lire
 
+- « The critical role of humidity in modeling summer electricity demand across the United States » (2020), https://doi.org/10.1038/s41467-020-15393-8 (trouvé par le contrôle)
 - W4241279432 (2008) « Modeling Solar Radiation at the Earth’s Surface »
-- W1582450370 (2011) « Solar Radiation in the Mcmurdo Dry Valleys, Antarctica »
-- W2133178875 (2002) « Seasonality in CO2 and H2O flux at an eastern Amazonian rain forest »
 - W2098488809 (2000) « A generic model of forest canopy conductance dependent on climate, soil water availability and leaf area index »
 
 ## Sources
 
-- Projet COSMOS, `brut/_cosmos/predicteur/pistes_coeur_relues_2026-12-22.json`, rang 43 (hors dépôt)
-- Projet COSMOS, rapport `liens-reels.md` du 2026-12-22, partie « Pistes pour les chasseurs »
+- Lecture de la carte COSMOS du 2026-12-21

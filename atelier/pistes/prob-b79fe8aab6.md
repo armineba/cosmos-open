@@ -1,4 +1,4 @@
-# Bulletin d'aéroport corrigé : la prévision du parc voisin est-elle fausse ?
+# Bulletin météo d'aéroport corrigé : la prévision du parc éolien voisin est-elle fausse ?
 
 - format : 1
 - identifiant : prob-b79fe8aab6
@@ -31,7 +31,9 @@ Même phénomène mesuré par deux métiers : le vent près du sol. Un bulletin 
 
 ## Déjà connu
 
-Corriger une prévision éolienne de court terme avec des observations locales est un champ installé, le post-traitement (« The smoother the better? A comparison of six post-processing methods… », 2021, DOI 10.5194/wes-6-1205-2021), mais calé sur des mesures de lidar, pas sur des bulletins d'aéroport — https://doi.org/10.5194/wes-6-1205-2021
+La forme large de cette question est déjà traitée : voir [la page large](../deja-faits/prob-06f4dfe0c9.md). Cette piste laisse de côté le solaire. Elle garde un cas plus étroit : la prévision de production du parc éolien voisin de l'aéroport. Ce cas reste à contrôler.
+
+Corriger une prévision éolienne de court terme avec des observations locales est un champ installé, le post-traitement, mais calé sur des mesures de lidar, pas sur des bulletins d'aéroport. Référence la plus proche : « The smoother the better? A comparison of six post-processing methods to improve short-term offshore wind power forecasts in the Baltic Sea », 2021 — https://doi.org/10.5194/wes-6-1205-2021
 
 Ce qui n'est pas apparu dans ces recherches : la correction de bulletin elle-même — un geste humain, horodaté et public — prise comme signal d'erreur de la prévision de production.
 
@@ -47,7 +49,7 @@ Ce qui n'est pas apparu dans ces recherches : la correction de bulletin elle-mê
 
 ## Réserve
 
-Le second intermédiaire est mince (6 publications avec la cible) ; il faut l'historique des corrections, qui n'est pas toujours archivé.
+Le second intermédiaire est mince (6 publications avec B) ; il faut l'historique des corrections, qui n'est pas toujours archivé.
 
 ## Comment tester
 
@@ -55,13 +57,12 @@ inconnu
 
 ## À lire
 
+- « The smoother the better? A comparison of six post-processing methods to improve short-term offshore wind power forecasts in the Baltic Sea » (2021), https://doi.org/10.5194/wes-6-1205-2021
 - W2481675536 (2018) « Wind Energy: Renewable Energy and the Environment »
-- W2066552072 (2014) « Wind power potential assessment of 12 locations in western Himalayan region of India »
 - W2073708598 (1982) « The Joint Airport Weather Studies Project »
 - W2806295755 (2018) « Wind Hazard and Turbulence Monitoring at Airports with Lidar, Radar, and Mode-S Downlinks: The UFO Project »
 
 ## Sources
 
 - prob-06f4dfe0c9
-- controle-b66c028f0e
-- Projet COSMOS, questions resserrées du 2026-12-22, piste ef-186 (hors dépôt)
+- controle-66793ec5dca9d437831f4bebd3537b94

@@ -30,9 +30,9 @@ C'est la même machine : un piston tiré par une tige au fond d'un puits. Le pé
 
 ## Déjà connu
 
-Prévoir la panne d'une pompe à main est déjà un champ, « smart handpumps » : capteurs de vibration sur le bras, trois jeux de données en accès libre, cinq classifieurs embarqués jugés bons prédicteurs (thèse, University of Oxford, 2020, DOI 10.5287/ora-zvanxo7a0). Référence la plus proche : thèse University of Oxford, 2020 — https://ora.ox.ac.uk/objects/uuid:ecf515a7-92d6-4511-ad4f-26868ed5a9e4
+Prévoir la panne d'une pompe à main est déjà un champ, « smart handpumps » : capteurs de vibration sur le bras, trois jeux de données en accès libre, cinq classifieurs embarqués jugés bons prédicteurs. Référence la plus proche : thèse de l'université d'Oxford, 2020, DOI 10.5287/ora-zvanxo7a0 — https://ora.ox.ac.uk/objects/uuid:ecf515a7-92d6-4511-ad4f-26868ed5a9e4
 
-Ce qui n'est pas apparu dans ces recherches : les courbes de force étiquetées par panne du pétrole ne sont pas employées : il faut désormais faire mieux que les capteurs posés, pas combler un vide.
+Ce qui n'est pas apparu dans ces recherches : l'emploi, sur une pompe à main, des courbes de force que le pétrole a classées par panne. Il faut désormais faire mieux que les capteurs posés, pas combler un vide.
 
 ## Preuves de l'absence
 
@@ -47,7 +47,7 @@ Le geste d'une personne est irrégulier, un moteur ne l'est pas : la courbe peut
 
 ## Comment tester
 
-Des mesures publiques d'usage et de vibration de pompes à main existent (jeux de données de 2018, 2020 et 2021 dans la base). Renoncer si la force ne se déduit pas de ces mesures.
+Des mesures publiques d'usage et de vibration de pompes à main existent (jeux de données de 2018, 2020 et 2021 dans la carte). Renoncer si la force ne se déduit pas de ces mesures.
 
 ## À lire
 
@@ -58,4 +58,4 @@ Des mesures publiques d'usage et de vibration de pompes à main existent (jeux d
 
 ## Sources
 
-- Projet COSMOS, questions resserrées du 2026-12-22, piste eau-152 (hors dépôt)
+- lecture de la carte COSMOS du 2026-12-21
