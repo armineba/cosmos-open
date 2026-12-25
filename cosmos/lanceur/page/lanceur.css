@@ -142,6 +142,13 @@ select { font: inherit; color: inherit; background: var(--fond); border: var(--p
 .panneau ul.voix li { display: grid; grid-template-columns: max-content 1fr; gap: 0 14px; padding: 0; margin: 0 0 4px; text-indent: 0; overflow-wrap: anywhere; } .panneau ul.voix li::before { content: none; }
 .panneau ul:not(.voix) li { margin: 4px 0 0; }
 .cases { color: var(--soleil); letter-spacing: 2px; white-space: nowrap; }
+.periodes { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 10px 0 6px; } button.petit[aria-pressed="false"] { color: var(--encre2); font-weight: 400; } .barres { white-space: nowrap; color: var(--soleil); }
+.tableau { width: 100%; border-collapse: collapse; } .tableau th, .tableau td { padding: 2px 0 2px 2ch; text-align: right; vertical-align: top; overflow-wrap: normal; } .tableau th { font-weight: 400; color: var(--encre2); vertical-align: bottom; }
+.tableau .rang { padding-left: 0; } .tableau .nom { width: 100%; text-align: left; } .tableau td.nom { overflow-wrap: anywhere; } .tableau .quand { white-space: nowrap; color: var(--encre2); } .tableau .zero { color: var(--encre2); } .tableau th.n { max-width: 14ch; } .tableau + * { margin-top: 10px; }
+.tableau th button { display: inline; text-align: inherit; } .tableau th button:hover, .tableau th[aria-sort$="cending"] button { color: var(--encre); text-decoration: underline; text-underline-offset: 4px; }
+.tableau tbody + tbody td { border-top: var(--p) dotted var(--creux); } .tableau tbody + tbody tr + tr td { border-top: 0; } .tableau .toi { color: var(--soleil); font-weight: 700; }
+.panneau ul.relais li { padding: 0; margin: 0 0 8px; text-indent: 0; overflow-wrap: anywhere; } .panneau ul.relais li::before { content: none; } .relais span, .relais b { display: block; } .relais .passe { color: var(--encre2); } .relais b { color: var(--soleil); }
+#reglages .dit { margin: 0; color: var(--encre2); }
 
 dialog > .boutons { position: sticky; bottom: -22px; margin: 8px -24px -22px; padding: 10px 27px 25px; background: var(--panneau); }      /* toujours visible, même quand la boîte défile */
 #coupe { position: fixed; z-index: 2; inset: auto 0 0; padding: 14px 20px; background: var(--faux); color: var(--fond); font-weight: 700; text-align: center; } #coupe.bien { background: var(--bon); }
@@ -151,6 +158,9 @@ dialog > .boutons { position: sticky; bottom: -22px; margin: 8px -24px -22px; pa
   .ligne { flex-direction: column; } #puces { gap: 4px 20px; }
   #choix { grid-template-columns: 1fr; } #depart { flex-direction: column; align-items: stretch; } #depart button { justify-content: center; }
   #bandeau { height: 136px; } #ciel { opacity: .6; }
+  .tableau, .tableau tbody { display: block; } .tableau tr { display: flex; flex-wrap: wrap; gap: 0 2ch; padding: 4px 0 4px 4ch; } .tableau thead tr { padding-left: 0; } .tableau th, .tableau td { padding: 0; }      /* deux lignes par compte : qui, puis ses nombres avec leur mot */
+  .tableau th.n { max-width: none; } .tableau td.rang { width: 4ch; margin: 0 -2ch 0 -4ch; text-align: left; } .tableau td.nom { flex: 1; } .tableau tr::after { content: ""; flex-basis: 100%; } .tableau td.n { order: 1; } .tableau td.n::after { content: " " attr(data-mot); }
+  .tableau td.zero, .tableau thead .nom, .tableau thead .quand { display: none; } .tableau tbody + tbody { border-top: var(--p) dotted var(--creux); } .tableau tbody + tbody td { border-top: 0; }
   #portes { left: 17px; right: 17px; gap: 16px; } #portes button { padding: 8px 10px; } #portes svg { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { button.fort:active:not(:disabled) { transform: none; } .vit #s-fait::before { animation: none; } }

@@ -15,6 +15,7 @@ from test_lanceur_session import GIT, clone, depot, pret  # noqa: F401
 from test_lanceur_relecture_2 import attendre_que
 import maj
 
+NODE = shutil.which('node')                                    # avant qu'un essai change le chemin
 VERS = 'une-personne/cosmos'
 SUJET = {'id': 'prob-00000000aa', 'titre': 'Une question venue de là-bas', 'etat': 'admise'}
 
@@ -215,6 +216,7 @@ def test_git_ne_melange_pas_tout_seul(tmp_path, copie, reglages):
 def test_un_dossier_d_un_autre_compte(tmp_path, copie, reglages, monkeypatch):
     """Une clé USB, un dossier recopié : git refuse de le lire. L'écran le dit, avec la commande que git donne ; elle marche."""
     L = ouvert(tmp_path)
+    g(copie, 'config', '--global', '--add', 'safe.directory', (copie.parent / 'monde' / 'une-personne' / 'cosmos.git').as_posix())      # GitHub répond de ses propres dossiers ; ce faux-là est ici, et git douterait aussi de lui
     monkeypatch.setenv('GIT_TEST_ASSUME_DIFFERENT_OWNER', '1')
     L.mettre_a_jour()
     m = L.etat['maj']
@@ -257,11 +259,137 @@ def test_les_deux_facons_de_dire_la_panne(tmp_path, copie, monkeypatch, dit):
     assert L.etat['maj']['code'] == 'reseau'
     dit = dit.replace('mise à jour impossible', 'rien n\'est prêt') + ('' if 'répond' in dit else ' ; il faut un clone git du wiki, avec un dépôt « origin »')
 
-    def refuse(depot):  # noqa: F811
+    def refuse(depot, nom=None):  # noqa: F811
         raise la.envoi.Envoi(dit)
     monkeypatch.setattr(la.envoi, 'preparer', refuse)
     L.preparer_envoi()
     assert (L.etat['envoi']['phase'], L.etat['envoi']['code']) == ('refus', 'reseau')
+
+
+@pytest.mark.parametrize('cas', ['protégé', 'un autre git', 'pendant la fusion'])
+def test_git_ne_peut_pas_ecrire_ici(tmp_path, copie, cas):
+    """Une commande lancée ici avec « sudo », un git resté ouvert : l'écran accusait la connexion. Il dit la vraie cause, à la mise à jour comme à l'envoi ; une fois réparé, tout repart."""
+    L, ici = ouvert(tmp_path), copie / '.git'
+    la_bas(copie, **{'README.md': 'neuf\n'})
+    g(copie, 'fetch', '-q', 'origin')
+    la_bas(copie, **{'README.md': 'encore neuf\n'})
+    f = {'protégé': ici / 'FETCH_HEAD', 'un autre git': ici / 'refs' / 'remotes' / 'origin' / 'main.lock', 'pendant la fusion': ici / 'index.lock'}[cas]
+    if cas == 'protégé':
+        f.chmod(0o400)
+        if os.access(f, os.W_OK):
+            pytest.skip('ce compte écrit partout (root) : rien ne lui est protégé')
+    else:
+        f.touch()
+    avant = etat(copie)
+    L.mettre_a_jour()
+    m = L.etat['maj']
+    assert m['code'] == 'ecrire' and 'git ' in m['detail'] and str(copie.parent) not in m['detail'] and etat(copie) == avant, m
+    if cas != 'pendant la fusion':                             # un envoi va chercher ce qui est là-bas, et ne fusionne rien
+        L.preparer_envoi()
+        assert (L.etat['envoi']['phase'], L.etat['envoi']['code']) == ('refus', 'ecrire'), L.etat['envoi']
+    f.chmod(0o600)
+    f.unlink()
+    L.mettre_a_jour()
+    assert L.etat['maj']['phase'] == 'faite', L.etat['maj']
+
+
+@pytest.mark.parametrize('dit, code', [
+    ("git fetch : error: cannot open '.git/FETCH_HEAD': Permission denied", 'ecrire'),
+    ('git fetch : error: insufficient permission for adding an object to repository database .git/objects', 'ecrire'),
+    ('git fetch : fatal: write error: No space left on device', 'ecrire'),
+    ("git fetch : fatal: unable to create temporary file: Read-only file system", 'ecrire'),
+    ('git fetch : remove the file manually to continue.', 'ecrire'),
+    ("[Errno 13] Permission denied: 'README.md'", 'ecrire'),
+    ("git fetch : fatal: unable to access 'https://github.com/a/b.git/': Failed to connect to github.com port 443: Permission denied", 'reseau'),
+    ("git fetch : fatal: unable to access 'https://github.com/a/b.git/': Could not resolve host: github.com", 'reseau'),
+    ('git fetch : Permission denied (publickey).', 'reseau'),
+    ('git fetch : fatal: Could not read from remote repository.', 'reseau'),
+    ("git fetch : fatal: could not read Username for 'https://github.com': terminal prompts disabled", 'reseau'),
+    ("git fetch : fatal: unable to access 'https://github.com/a/b.git/': SSL certificate problem: self-signed certificate", 'certificat')])
+def test_la_panne_se_lit_dans_la_phrase_de_git(dit, code):
+    """Le site ou ce dossier : l'un ne se répare pas comme l'autre."""
+    assert maj.panne('mise à jour impossible : le dépôt « origin » ne répond pas (%s). Vérifier la connexion' % dit) == code
+
+
+@pytest.mark.skipif(not NODE, reason='node absent')
+def test_l_ecran_n_accuse_pas_la_connexion():
+    """Les deux phrases disent ce qui s'est passé et où regarder ; celle de l'envoi, que le travail est gardé."""
+    f = os.path.join(os.path.dirname(os.path.abspath(la.__file__)), 'page', 'mots.js')
+    r = subprocess.run([NODE, '-e', "const w = {}; new Function('window', require('fs').readFileSync(process.argv[1], 'utf8'))(w); console.log(JSON.stringify([w.Lanceur.mots.maj.refus.ecrire, w.Lanceur.mots.envoi.ecrire]))", '--', f], capture_output=True, encoding='utf-8', timeout=30)
+    ici, envoi = json.loads(r.stdout)
+    assert all('écrire dans ce dossier' in x and 'connexion' not in x and 'GitHub' not in x for x in (ici, envoi)) and ici.startswith('Rien n\'est changé') and envoi.endswith('Ton travail est gardé.')
+
+
+REGLAGES = r"""const lire = require('fs').readFileSync, [mots, page, maj] = process.argv.slice(1), w = {}, t = lire(page, 'utf8'), i = t.indexOf('  function version(groupe) {');
+new Function('window', lire(mots, 'utf8'))(w);
+const el = (nom, classe, ...d) => { const e = { nom, d, setAttribute() {}, append(...x) { d.push(...x); } }; Object.defineProperty(e, 'textContent', { get: () => d.map((x) => (typeof x === 'string' ? x : x.textContent)).join('') }); return e; };
+const version = new Function('M', 'E', 'el', 'bouton', 'enCours', 'agir', t.slice(i, t.indexOf('  const mettreAJour', i)) + 'return version;')(w.Lanceur.mots, { maj: JSON.parse(maj) }, el, (x) => el('button', '', x), () => false, () => {});
+console.log(JSON.stringify(version((...x) => x).filter((x) => typeof x !== 'string').map((x) => x.textContent)));"""
+
+
+@pytest.mark.skipif(not NODE, reason='node absent')
+def test_la_phrase_de_git_reste_a_portee():
+    """L'écran dit la cause en gros ; ce que git a répondu, qui nomme le fichier, est juste dessous, replié."""
+    d = os.path.join(os.path.dirname(os.path.abspath(la.__file__)), 'page')
+    m = {'phase': 'refus', 'code': 'ecrire', 'detail': "git fetch : error: cannot open '.git/FETCH_HEAD': Permission denied"}
+    r = subprocess.run([NODE, '-e', REGLAGES, '--', os.path.join(d, 'mots.js'), os.path.join(d, 'lanceur.js'), json.dumps(m)], capture_output=True, encoding='utf-8', timeout=30)
+    assert r.returncode == 0, r.stderr
+    l = json.loads(r.stdout)
+    assert 'écrire dans ce dossier' in l[1] and l[2].endswith(m['detail'])
+
+
+def test_git_parle_anglais(copie, monkeypatch):
+    """« panne » lit sa phrase, et git la traduit dans la langue de la personne."""
+    vus = []
+    monkeypatch.setenv('LC_ALL', 'fr_FR.UTF-8')
+    monkeypatch.setattr(la.envoi.subprocess, 'run', lambda c, **k: vus.append(k['env']['LC_ALL']) or subprocess.CompletedProcess(c, 0, 'rien à envoyer\n'.encode('utf-8')))
+    la.envoi.preparer(str(copie))
+    assert vus == ['C'] and maj._env()['LC_ALL'] == 'C'
+
+
+@pytest.mark.parametrize('ou', ['.', 'wiki'])
+def test_un_git_pose_dans_la_copie_ne_part_pas(tmp_path, copie, monkeypatch, ou):
+    """« wiki.py » appelle git par son seul nom, et la personne a « . » dans son chemin : un « git » arrivé avec la copie partait à la place du vrai, à la mise à jour et à l'envoi. Lancé par cosmos.sh, rien ne
+    partait déjà ; par « python3 cosmos/lanceur/lanceur.py », si. Le faux échoue toujours : la mise à jour ne peut réussir qu'avec le vrai."""
+    trace = tmp_path / 'joue'
+    if sys.platform == 'win32':                                # un vrai programme de Windows, sous ce nom : il refuse ces mots, et sort
+        shutil.copy(os.path.join(os.environ['SystemRoot'], 'System32', 'whoami.exe'), copie / ou / 'git.exe')
+    else:
+        (copie / ou / 'git').write_text('#!/bin/sh\necho "$*" >> "%s"\nexit 1\n' % trace)
+        (copie / ou / 'git').chmod(0o755)
+    (tmp_path / 'ignores').write_text('git\ngit.exe\n')
+    g(copie, 'config', 'core.excludesFile', (tmp_path / 'ignores').as_posix())
+    la_bas(copie, **{'README.md': 'neuf\n'})
+    monkeypatch.chdir(copie / ou)
+    monkeypatch.setenv('PATH', os.pathsep.join(['.', '', 'wiki', os.environ['PATH'], '..']))
+    L = ouvert(tmp_path)
+    L.mettre_a_jour()
+    assert L.etat['maj']['phase'] == 'faite' and (copie / 'README.md').read_text(encoding='utf-8') == 'neuf\n', L.etat['maj']
+    L.preparer_envoi()
+    assert L.etat['envoi']['phase'] == 'pret' and not trace.exists(), L.etat['envoi']
+
+
+@pytest.mark.parametrize('avant, apres', [([], []), (['', '.', '..', 'bin', './bin', '~/bin'], []), (['ENTIER', '', 'bin', 'AUTRE'], ['ENTIER', 'AUTRE'])], ids=['absent', 'rien-d-entier', 'melange'])
+def test_le_chemin_donne_a_nos_outils(tmp_path, avant, apres):
+    """Comme cosmos.sh : des dossiers écrits en entier, dans leur ordre. S'il n'en reste aucun, pas de chemin du tout : un chemin vide veut dire « là où l'on est »."""
+    vrais = {x: str(tmp_path / x) for x in ('ENTIER', 'AUTRE')}
+    e = maj.conduite.sans_python({'X': '1', **({'PATH': os.pathsep.join(vrais.get(x, x) for x in avant)} if avant else {})})
+    assert e == {'X': '1', **({'PATH': os.pathsep.join(vrais[x] for x in apres)} if apres else {})}
+
+
+@pytest.mark.skipif(sys.platform != 'win32', reason='les lettres de disque')
+def test_un_chemin_sans_disque_n_est_pas_entier():
+    r"""« \\outils » et « D:outils » dépendent du disque et du dossier où l'on est."""
+    assert [maj.agents.entier(x) for x in ('\\outils', 'D:outils', 'D:\\outils', '"D:\\mes outils"')] == [False, False, True, True]
+
+
+def test_rien_ne_part_pendant_une_mise_a_jour(tmp_path, copie):
+    """« Préparer » était refusé, « envoyer » accepté : les outils changent, on attend."""
+    L = ouvert(tmp_path)
+    L.poser('maj', phase='cours')
+    for action in ('preparer_envoi', 'envoyer'):
+        with pytest.raises(ValueError):
+            L.agir(action, {})
 
 
 def test_ce_que_git_n_a_pas_le_droit_de_faire(monkeypatch):

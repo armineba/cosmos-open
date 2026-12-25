@@ -238,6 +238,26 @@
   function allerA(u) {                                          // prépare l'accueil, et s'arrête là : LANCER reste à la personne
     $('communaute').close(); choisis.clear(); choisir(u.travail, u.metier); $(u.travail).focus();
   }
+  const T = C.tableau, vueT = { quand: 'mois', tri: null, tous: false }, DIX = 10;      // ce que la personne regarde : la période, la colonne du tri, et tout le monde ou les dix premiers
+  const lui = (x) => (!x ? T.avantTickets : x.toi ? T.toi : x.nom || T.sansNom), voirT = (k, v) => () => { vueT[k] = v; peindreCommunaute(); };
+  function peindreTableau(t, panneau, vers) {                   // écrit par la machine du dépôt : il se montre, et rien ici ne s'en sert pour choisir une tâche. vers : J'Y VAIS est-il à l'écran ?
+    const i = vueT.quand === 'mois' ? 1 : 0, n = (x) => x[vueT.quand], place = (x) => x.rang[i] || 1e10, noms = t.colonnes, haut = Math.max(...t.barres);
+    const vus = t.comptes.filter((x) => n(x).some(Boolean)).sort((a, b) => (vueT.tri === null ? 0 : n(b)[vueT.tri] - n(a)[vueT.tri]) || place(a) - place(b)), rangs = vus.filter((x) => !x.part), la = vueT.tous ? rangs : rangs.slice(0, DIX), moi = t.comptes.find((x) => x.toi);
+    const ligne = (x) => el('tr', x.toi ? 'toi' : '', el('td', 'rang', x.part ? '' : x.rang[i] ? M.nb.format(x.rang[i]) : '–'), el('td', 'nom', lui(x), x.part ? el('small', '', ' · ' + T.tient) : ''),
+      ...n(x).map((v, k) => { const d = el('td', v ? 'n' : 'n zero', M.nb.format(v)); d.setAttribute('data-mot', T.nombres[noms[k]] ? T.nombres[noms[k]](v) : noms[k]); return d; }), el('td', 'quand', T.quand(x.entre)));
+    const tete = (dit, k, classe) => { const b = bouton(dit, voirT('tri', k), ''), e = el('th', classe, b); b.title = T.trier(dit); e.setAttribute('scope', 'col'); e.setAttribute('aria-sort', vueT.tri !== k ? 'none' : k === null ? 'ascending' : 'descending'); return e; };
+    const simple = (dit, classe) => { const e = el('th', classe, dit); e.setAttribute('scope', 'col'); return e; };
+    const periode = (quand, dit) => { const b = bouton(dit, voirT('quand', quand)); b.setAttribute('aria-pressed', String(vueT.quand === quand)); return b; };
+    const barres = haut ? el('span', 'barres', t.barres.map((x) => (x ? '▁▂▃▄▅▆▇█'[Math.ceil(8 * x / haut) - 1] : '·')).join('')) : ''; if (barres) { barres.setAttribute('role', 'img'); barres.setAttribute('aria-label', T.barres(t.barres)); }
+    const corps = [la, moi && !moi.part && !la.includes(moi) ? [moi] : [], vus.filter((x) => x.part)].filter((l) => l.length).map((l) => el('tbody', '', ...l.map(ligne)));      // les rangs, la personne si elle est plus bas, et à part qui tient le dépôt
+    const suite = (x) => el('li', '', el('span', '', x.titre || x.id, x.admis ? '' : el('small', '', ' · ' + T.personne)), el('span', 'passe', (x.avant ? '… ▸ ' : '') + x.suite.map((s) => lui(s.qui) + ' : ' + s.mots.map((m) => T.pas[m] || m).join(', ')).join(' ▸ ') + ' · ' + T.entreLe(x.entre)), x.controlee ? el('b', '', T.controlee) : '');
+    const nom = E.reglages && !E.reglages.nom_au_tableau;        // elle n'a encore rien dit : le chemin de la case, une fois
+    return [panneau(T.titre, el('p', '', T.comptes(t.collaborent, t.jusqu_au)), el('p', 'activite', T.activite(t.barres[t.barres.length - 1], t.semaine), barres ? ' ' : '', barres), el('div', 'periodes', periode('mois', T.mois(t.jusqu_au)), periode('tout', T.tout)),
+      corps.length ? el('table', 'tableau', el('thead', '', el('tr', '', tete(T.rang, null, 'rang'), simple(T.compte, 'nom'), ...noms.map((x, k) => tete(T.colonnes[x] || x, k, 'n')), simple(T.entre, 'quand'))), ...corps) : el('p', '', T.rien),
+      rangs.length > DIX && !vueT.tous ? bouton(T.voirTous(rangs.length), voirT('tous', true)) : '', t.autres ? el('p', 'autres', T.autres(t.autres)) : '',
+      t.une_voix ? el('div', 'faire', el('p', '', T.uneVoix(t.une_voix)), vers ? bouton(T.yAller, () => $('j-y-vais').focus()) : '') : '', nom ? bouton(T.nom, () => { $('communaute').close(); reglages(); $('nom-au-tableau').focus(); }) : ''),
+    t.relais.length ? panneau(T.relais, el('ul', 'relais', ...t.relais.map(suite))) : ''];
+  }
   function peindreCommunaute() {
     const c = E.communaute, a = E.actifs, d = $('communaute'), titre = el('h2', '', C.titre), u = c.utile, l = c.voix || []; titre.id = 'communaute-titre';
     const panneau = (nom, ...dedans) => el('div', 'panneau', el('h3', '', nom), ...dedans), tenu = d.contains(document.activeElement) && document.activeElement.textContent;
@@ -245,9 +265,11 @@
     const etapes = (c.chemin || []).flatMap((n, i) => [i ? ' ▸ ' : '', el('b', '', M.nb.format(n)), ' ' + C.etapes[i](n)]);
     const cases = (x) => { const n = x.cases.filter(Boolean).length, s = el('span', 'cases', x.cases.map((oui) => (oui ? '■' : '□')).join('')); s.setAttribute('role', 'img'); s.setAttribute('aria-label', C.cases(n)); return s; };
     const liste = el('ul', 'voix', ...l.map((x) => el('li', '', cases(x), el('span', '', x.titre || x.id, el('small', '', ' · ' + C.attend[x.attend])))));
+    const vais = u && E.session.phase === 'aucune' ? bouton(C.allerA, () => allerA(u)) : ''; if (vais) vais.id = 'j-y-vais';
     const p = [a.nombre ? compte : '',
-      u || c.chemin ? panneau(C.utile, u ? el('div', 'faire', el('p', '', C.quoi[u.quoi](u.combien)), E.session.phase === 'aucune' ? bouton(C.allerA, () => allerA(u)) : '') : '', c.chemin ? el('p', 'etapes', ...etapes) : '',
+      u || c.chemin ? panneau(C.utile, u ? el('div', 'faire', el('p', '', C.quoi[u.quoi](u.combien)), vais) : '', c.chemin ? el('p', 'etapes', ...etapes) : '',
         c.porte && c.chemin && !c.chemin[2] ? el('details', '', el('summary', '', C.pourquoi), el('p', '', C.porte(c.porte))) : '') : '',
+      ...(c.tableau ? peindreTableau(c.tableau, panneau, !!vais) : []),
       l.length ? panneau(C.voix, liste, c.autres ? el('small', '', C.autres(c.autres)) : '') : '',
       c.visite ? panneau(C.visite, c.depuis ? el('small', '', M.quand(c.depuis)) : '', el('ul', '', ...Object.keys(C.recu).filter((k) => c.visite[k]).map((k) => el('li', '', C.recu[k](c.visite[k]))))) : ''].filter(Boolean);
     if (d.querySelector('details[open]')) p.forEach((x) => { const y = x.querySelector('details'); if (y) y.open = true; });
@@ -272,6 +294,8 @@
       for (const m of a.modeles) { const o = el('option', '', m.nom + ' · ' + m.serveur); o.value = m.cle; o.selected = la('local').modele === m.cle; modeles.append(o); }
       modeles.onchange = () => { agir('regler', { cle: 'modele', valeur: modeles.value }); agir('regler', { cle: 'agent', valeur: 'local' }); };
     }
+    const nom = el('input'), nomDit = el('p', 'dit', R.nomDit[E.reglages.nom_au_tableau || 'avant']); nom.type = 'checkbox'; nom.id = 'nom-au-tableau'; nom.checked = E.reglages.nom_au_tableau === 'oui'; nomDit.id = 'nom-dit'; nom.setAttribute('aria-describedby', 'nom-dit');
+    nom.onchange = async () => { const r = await agir('regler', { cle: 'nom_au_tableau', valeur: nom.checked ? 'oui' : 'non' }); if (!r || !r.ok) nom.checked = E.reglages.nom_au_tableau === 'oui'; };      // pas gardé : la case dit ce qui vaut
     const autres = choix.filter((x) => x.famille === 'autre');
     const groupe = (nom, ...l) => el('fieldset', '', el('legend', '', nom), ...l);
     const depot = el('input'), faute = el('span', 'attention');
@@ -286,13 +310,13 @@
     d.replaceChildren(titre,
       groupe(R.agent, ...['claude', 'codex'].map((c) => ligne(la(c), M.outils[c], c === a.cle && a.mode === 'cle' ? R.genres.cle : R.genres.officiel)), ligne(la('local'), R.local, R.genres.local, modeles), ...autres.map((x) => ligne(x, x.nom, R.genres.autre)), aide),
       a.famille === 'officiel' ? groupe(R.payer, ...Object.entries(R.payeurs).map(([v, dit]) => radio('payer', (['cle', 'abonnement'].includes(a.mode) ? a.mode : E.reglages.payer) === v, regler('payer', v), el('span', '', dit)))) : '',
-      groupe(R.depot, depot, faute), fermes.length || sites.faute ? groupe(R.sites, ...fermes, sites.faute && !sites.liste.some((s) => s.site === sites.site) ? el('p', 'attention', sites.site ? sites.faute : R.sitesPanne) : '', sites.faute && !sites.site ? el('details', '', el('summary', '', M.detail), el('code', '', sites.faute)) : '') : '', version(groupe), couleurs,
+      groupe(R.depot, depot, faute), fermes.length || sites.faute ? groupe(R.sites, ...fermes, sites.faute && !sites.liste.some((s) => s.site === sites.site) ? el('p', 'attention', sites.site ? sites.faute : R.sitesPanne) : '', sites.faute && !sites.site ? el('details', '', el('summary', '', M.detail), el('code', '', sites.faute)) : '') : '', groupe(R.tableau, el('label', '', nom, el('span', '', R.nom)), nomDit), version(groupe), couleurs,
       el('div', 'boutons', fin));
     if (rang >= 0) (touches()[rang] || d.querySelector('.boutons button')).focus();
   }
 
   function version(groupe) {                                    // d'où vient cette copie, et le seul bouton qui va chercher du neuf
-    const V = M.maj, m = E.maj, cours = m.phase === 'cours', technique = m.phase === 'refus' && ['reseau', 'certificat', 'inconnue'].includes(m.code) && m.detail;
+    const V = M.maj, m = E.maj, cours = m.phase === 'cours', technique = m.phase === 'refus' && ['reseau', 'certificat', 'ecrire', 'inconnue'].includes(m.code) && m.detail;
     if (m.phase === 'sans') return '';
     if (m.phase === 'zip') return groupe(V.titre, el('p', '', M.zip.join(' ')));
     const b = bouton(V.bouton, () => { if (E.maj.phase !== 'cours') agir('maj'); }), dit = el('p', m.phase === 'refus' ? 'attention' : '', cours ? V.cours : m.phase === 'faite' ? V.faite(m) : m.phase === 'refus' ? V.refus[m.code] || V.refus.inconnue : '');

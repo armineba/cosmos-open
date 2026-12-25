@@ -113,7 +113,7 @@ def test_une_adresse_courte_et_du_web(t, bon, ici):
 
 def reponse(ici, nom, entree, metier='controle'):
     dits = []
-    c = types.SimpleNamespace(dire=dits.append, metier=metier, bac=B, dossier=ici, demandes=set(), fermees=set(), vues={})
+    c = types.SimpleNamespace(dire=dits.append, metier=metier, bac=B, dossier=ici, demandes=set(), fermees=set(), vues={}, calcul=True)
     conduite.Claude.repondre(c, {'request_id': 'r', 'request': {'subtype': 'can_use_tool', 'tool_name': nom, 'input': entree, 'tool_use_id': 't1'}})
     assert c.demandes == {'t1'}
     r = dits[0]['response']['response']
@@ -647,7 +647,7 @@ def test_l_outil_sait_ou_l_agent_ecrit(tmp_path, depot, monkeypatch):
 def test_la_patience_n_est_pas_a_l_agent(ici):
     """Un délai trop court choisi par l'agent couperait l'outil pendant qu'il attend son tour."""
     dits = []
-    c = types.SimpleNamespace(dire=dits.append, metier='controle', bac=B, dossier=ici, demandes=set(), fermees=set(), vues={})
+    c = types.SimpleNamespace(dire=dits.append, metier='controle', bac=B, dossier=ici, demandes=set(), fermees=set(), vues={}, calcul=True)
     conduite.Claude.repondre(c, {'request_id': 'r', 'request': {'subtype': 'can_use_tool', 'tool_name': 'Bash', 'input': {'command': 'python ../cosmos/nouveaute.py bases', 'timeout': 1000, 'run_in_background': True, 'description': 'd'}}})
     r = dits[0]['response']['response']
     assert r['behavior'] == 'allow' and set(r['updatedInput']) == {'command', 'description'}

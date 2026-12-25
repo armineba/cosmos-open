@@ -367,6 +367,8 @@ def jouer(dossier, nom, a):
             f.write('%d %s\n' % (os.getpid(), any(k.endswith('_API_KEY') for k in os.environ)))
         with open(os.path.join(dossier, 'bacs.txt'), 'a', encoding='utf-8') as f:
             f.write('%s\n' % os.environ.get('COSMOS_BAC'))
+        with open(os.path.join(dossier, 'noms.txt'), 'a', encoding='utf-8') as f:
+            f.write(json.dumps(os.environ.get('WIKI_NOM_AU_TABLEAU')) + '\n')
     if r.get('muet'):
         time.sleep(r['muet'])
     if r.get('casse'):
