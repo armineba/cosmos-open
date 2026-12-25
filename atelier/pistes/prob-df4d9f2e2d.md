@@ -1,4 +1,4 @@
-# Capteurs sur les lignes : ce qu'une usine à gaz électrique y perd
+# Capteurs sur les lignes électriques : ce qu'y perd une usine qui change l'électricité en gaz
 
 - format : 1
 - identifiant : prob-df4d9f2e2d
@@ -31,9 +31,9 @@ Les deux répondent au même surplus : l'électricité éolienne que le réseau 
 
 ## Déjà connu
 
-La capacité dynamique des lignes est un champ installé sous le nom « dynamic line rating », et la baisse d'écrêtement qu'elle apporte est chiffrée depuis dix ans (Dynamic Line Rating: Report to Congress, 2019, U.S. Department of Energy). Référence la plus proche : Dynamic Line Rating: Report to Congress, 2019 — https://www.energy.gov/sites/prod/files/2019/08/f66/Congressional_DLR_Report_June2019_final_508_0.pdf
+La capacité dynamique des lignes est un champ installé sous le nom « dynamic line rating », et la baisse d'écrêtement qu'elle apporte est chiffrée depuis dix ans. Référence la plus proche : « Dynamic Line Rating: Report to Congress », U.S. Department of Energy, 2019 — https://www.energy.gov/sites/prod/files/2019/08/f66/Congressional_DLR_Report_June2019_final_508_0.pdf
 
-Ce qui n'est pas apparu dans ces recherches : personne ne chiffre l'effet de ces capteurs sur le gisement d'heures bon marché dont dépend un électrolyseur.
+Ce qui n'est pas apparu dans ces recherches : un chiffrage de l'effet de ces capteurs sur le nombre d'heures bon marché dont dépend un électrolyseur.
 
 ## Preuves de l'absence
 
@@ -55,6 +55,7 @@ inconnu
 
 ## À lire
 
+- « Dynamic Line Rating: Report to Congress » (2019), https://www.energy.gov/sites/prod/files/2019/08/f66/Congressional_DLR_Report_June2019_final_508_0.pdf
 - W2012023122 (2015) « Power-to-gas plants and gas turbines for improved wind energy dispatchability: Energy and economic assessment »
 - W2079198597 (2015) « Role of power-to-gas in an integrated gas and electricity system in Great Britain »
 - W3083560215 (2020) « Coordinated operation of reconfigurable networks with dynamic line rating for optimal utilization of renewable generation »
@@ -63,5 +64,4 @@ inconnu
 ## Sources
 
 - prob-46330b7c80
-- controle-afe93163d0
-- Projet COSMOS, questions resserrées du 2026-12-22, piste ef-125 (hors dépôt)
+- controle-78ac17a1cf3c022e41a3d0ba813624b1

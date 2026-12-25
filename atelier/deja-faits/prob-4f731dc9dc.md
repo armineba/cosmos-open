@@ -28,7 +28,7 @@ Oceanographers group extreme waves by storm and by direction. Does grouping elec
 
 Même loi des dépassements, mais les océanographes regroupent les dépassements par tempête et les font dépendre de la direction : ces deux étapes sont à transposer.
 
-Hypothèse du lecteur, écrite avant tout essai : regrouper les pics de prix par épisode météo, et les faire dépendre du régime de vent, donnerait un risque de queue plus stable.
+Hypothèse : regrouper les pics de prix par épisode météo, et les faire dépendre du régime de vent, donnerait un risque de queue plus stable.
 
 ## Déjà connu
 
@@ -53,6 +53,7 @@ inconnu
 
 ## À lire
 
+- « Using extreme value theory to measure value-at-risk for daily electricity spot prices » (2006), https://doi.org/10.1016/j.ijforecast.2005.10.002 (trouvé par le contrôle)
 - W1926137788 (2004) « The Modelling of Operational Risk: Experience with the Analysis of the Data Collected by the Basel Committee »
 - W2158573803 (2010) « Extreme value analysis of daily Canadian crude oil prices »
 - W1984053448 (1998) « An Application of the Peaks Over Threshold Method to Predict Extremes of Significant Wave Height »
@@ -60,5 +61,4 @@ inconnu
 
 ## Sources
 
-- Projet COSMOS, `brut/_cosmos/predicteur/pistes_ef_relues.json`, rang 199 (hors dépôt)
-- Projet COSMOS, rapport `liens-reels.md` du 2026-12-22, partie « Pistes pour les chasseurs »
+- Lecture de la carte COSMOS du 2026-12-21

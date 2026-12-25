@@ -53,13 +53,12 @@ inconnu
 
 ## À lire
 
+- « Modelling Round-the-Clock Price Discovery for Cross-Listed Stocks Using State Space Methods » (2007), https://research.vu.nl/en/publications/modelling-round-the-clock-price-discovery-for-cross-listed-stocks/
+- W7216597524 (2025) « State Space Filtering, Sensor Fusion, and Algorithmic Trading: An Integrated Statistical and Machine Learning Framework for Financial Time Series Forecasting »
 - W3121547986 (2011) « Volatility and covariation of financial assets: A high-frequency analysis »
 - W1598822445 (2005) « Noise reduced realized volatility: a kalman filter approach »
-- W1596596805 (1992) « Data fusion in robotics and machine intelligence »
-- W2574700614 (2017) « Multi-sensor fusion approach with fault detection and exclusion based on the Kullback–Leibler Divergence: Application on collaborative multi-robot system »
 
 ## Sources
 
 - prob-962cc918ab
-- controle-2a0e706a57
-- Projet COSMOS, questions resserrées du 2026-12-22, piste coeur2-169 (hors dépôt)
+- controle-04062eb8acd2b3902707edecf0205fed

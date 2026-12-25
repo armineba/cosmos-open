@@ -28,7 +28,7 @@ The same weather drives wind power and crops. Does one seasonal forecast error h
 
 Même cause en amont : la même météo fait la production éolienne et la récolte. Mais une partie du lien vient seulement des mêmes méthodes d'apprentissage.
 
-Hypothèse du lecteur, écrite avant tout essai : une même erreur de prévision saisonnière toucherait à la fois l'électricité et les cultures énergétiques (biogaz, éthanol) : risque commun non compté.
+Hypothèse : une même erreur de prévision saisonnière toucherait à la fois l'électricité et les cultures énergétiques (biogaz, éthanol), un risque commun non compté.
 
 ## Déjà connu
 
@@ -53,12 +53,11 @@ inconnu
 
 ## À lire
 
+- « Assessing the resilience of global grain supplies to compound climatic and non-climatic shocks », https://pure.iiasa.ac.at/id/eprint/21583/1/journal.pclm.0000825.pdf (trouvé par le contrôle)
 - W2287279778 (2016) « Wind Speed Prediction Using a Univariate ARIMA Model and a Multivariate NARX Model »
 - W4367693671 (2023) « A transformer-based deep neural network with wavelet transform for forecasting wind speed and wind energy »
 - W1975226273 (2014) « Machine learning approach for forecasting crop yield based on climatic parameters »
-- W3092453021 (2020) « Estimation of daily maize transpiration using support vector machines, extreme gradient boosting, artificial and deep neural networks models »
 
 ## Sources
 
-- Projet COSMOS, `brut/_cosmos/predicteur/pistes_ef_relues.json`, rang 93 (hors dépôt)
-- Projet COSMOS, rapport `liens-reels.md` du 2026-12-22, partie « Pistes pour les chasseurs »
+- Lecture de la carte COSMOS du 2026-12-21

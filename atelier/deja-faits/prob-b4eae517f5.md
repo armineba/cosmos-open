@@ -28,7 +28,7 @@ Why do people skip actions that save both energy and money? If the cause is effo
 
 Les économistes de l'énergie comptent le prix et le temps. Les psychologues savent mesurer un troisième coût, l'effort, avec le même type de courbe.
 
-Hypothèse du lecteur, écrite avant tout essai : un tarif qui demande un effort chaque jour échouerait là où un réglage unique réussit, à gain égal.
+Hypothèse : un tarif qui demande un effort chaque jour échouerait là où un réglage unique réussit, à gain égal.
 
 ## Déjà connu
 
@@ -51,11 +51,11 @@ Demande des expériences avec des personnes. Le reste est inconnu.
 
 ## À lire
 
+- « Effort and time costs influence motivational asymmetries in self-benefitting vs pro-environmental decisions » (2025), https://doi.org/10.1038/s44271-025-00347-x (trouvé par le contrôle)
 - W2160115118 (2011) « Justifying social discounting: The rank-discounted utilitarian approach »
-- W2132632620 (2009) « Individual and social discounting in a viscous population »
 - W2938069970 (2019) « On Four Types of Devaluation of Outcomes Due to Their Costs: Delay, Probability, Effort, and Social Discounting »
 - W2775505846 (2017) « Assessing individual differences in discounting: Construction and initial validation of the Discounting Inventory »
 
 ## Sources
 
-- Projet COSMOS, `brut/_cosmos/predicteur/pistes_coeur_2_relues_2026-12-22.json`, rang 139 (hors dépôt)
+- Lecture de la carte COSMOS du 2026-12-21

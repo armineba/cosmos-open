@@ -28,7 +28,7 @@ Airports publish wind and fog bulletins written and corrected by forecasters. Do
 
 Même phénomène mesuré par deux métiers : le cisaillement du vent près du sol. Les bulletins d'aéroport sont publics, horodatés et écrits par des prévisionnistes.
 
-Hypothèse du lecteur, écrite avant tout essai : une alerte ou une correction de bulletin d'aéroport (vent, brouillard) annoncerait une erreur de la prévision éolienne ou solaire avant la mise à jour des modèles.
+Hypothèse : une alerte ou une correction de bulletin d'aéroport (vent, brouillard) annoncerait une erreur de la prévision éolienne ou solaire avant la mise à jour des modèles.
 
 ## Déjà connu
 
@@ -53,6 +53,7 @@ inconnu
 
 ## À lire
 
+- « The smoother the better? A comparison of six post-processing methods to improve short-term offshore wind power forecasts in the Baltic Sea » (2021), https://doi.org/10.5194/wes-6-1205-2021 (trouvé par le contrôle)
 - W2481675536 (2018) « Wind Energy: Renewable Energy and the Environment »
 - W2066552072 (2014) « Wind power potential assessment of 12 locations in western Himalayan region of India »
 - W2073708598 (1982) « The Joint Airport Weather Studies Project »
@@ -60,5 +61,4 @@ inconnu
 
 ## Sources
 
-- Projet COSMOS, `brut/_cosmos/predicteur/pistes_ef_relues.json`, rang 186 (hors dépôt)
-- Projet COSMOS, rapport `liens-reels.md` du 2026-12-22, partie « Pistes pour les chasseurs »
+- Lecture de la carte COSMOS du 2026-12-21
