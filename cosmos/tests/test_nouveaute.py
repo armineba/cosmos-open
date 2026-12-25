@@ -1252,6 +1252,102 @@ def test_sources_muettes_non_controlable(faux):
     assert v['mot'] == 'non contrôlable' and any('sens' in x for x in v['insuffisances'])
 
 
+# ---------------------------------------------------------------- une recherche par le sens lue en partie
+def sens_refuse(reseau, *numeros, code=400):
+    """Les demandes par le sens de ces numéros (la première est 1) reçoivent ce code ; tout le reste répond. Un 429 ferme la voie : les suivantes ne partent plus."""
+    vrai, n = reseau.ouvrir, []
+
+    def ouvrir(adresse, entetes):
+        if 'search.semantic' in adresse:
+            n.append(adresse)
+            if len(n) in numeros:
+                return code, b'{"error": "Semantic search is under heavy load"}', {}
+        return vrai(adresse, entetes)
+    reseau.ouvrir = ouvrir
+    return reseau
+
+
+def rien_ne_sort(monkeypatch):
+    for h in REPONSES:
+        monkeypatch.setitem(REPONSES, h, {'results': [], 'message': {'items': []}, 'resultList': {'result': []}, 'data': [], 'theses': [], 'response': {'award': []}} if h != 'www.osti.gov' else [])
+
+
+RELANCE = [{'tour': 2, 'mots': ['essai'], 'choisis_par': 'agent', 'quand': '', 'nouveaux': 0}]
+
+
+@pytest.mark.parametrize('code,numeros,manquent', [(400, (1,), 1), (400, (2,), 1), (400, (3,), 1), (400, (1, 3), 2), (429, tuple(range(2, 9)), 2), (503, tuple(range(3, 30)), 1), (400, (), 0)])
+def test_une_seule_demande_par_le_sens_sans_reponse_rend_le_dossier_incomplet(faux, monkeypatch, code, numeros, manquent):
+    """Trois demandes par le sens dans cette fiche. Une seule sans réponse, et ni « rien trouvé » ni « voisin » ne sort, premier juge ou second."""
+    rien_ne_sort(monkeypatch)
+    d = N.controler(copy.deepcopy(FICHE), sens_refuse(faux()[1], *numeros, code=code))
+    d['relances'] = copy.deepcopy(RELANCE)
+    assert 'openalex_sens' in N.lues(d) and not N.bases_manquantes(N.lues(d))                 # l'ancienne règle disait : assez de bases
+    dit = ['recherche par le sens incomplète : sans réponse pour %d demande(s) sur 3' % manquent] if manquent else []
+    assert N.sens_non_lu(d) == dit and [x for x in N.insuffisances(d, web=False)] == dit
+    assert d['automatique']['avis'] == ('non contrôlable' if manquent else 'rien trouvé')
+    assert not manquent or dit[0] in d['automatique']['pourquoi'] and N.SANS_SENS in d['automatique']['pourquoi'] and d['automatique']['quoi_faire']
+    v = N.juger(d, VIDE)['verdict']
+    assert v['mot'] == ('non contrôlable' if manquent else 'rien trouvé') and v['insuffisances'] == dit
+    s = N.second(d)
+    s['web'] = copy.deepcopy(WEB)
+    v = N.juger(s, VIDE)['verdict']
+    assert v['admissible'] is (not manquent) and v['insuffisances'] == dit and s['premier']['mot'] == ('non contrôlable' if manquent else 'rien trouvé')
+
+
+def test_un_dossier_incomplet_ne_dit_pas_voisin_mais_dit_encore_deja_fait(faux):
+    d = N.controler(copy.deepcopy(FICHE), sens_refuse(faux()[1], 2))
+    d['relances'] = copy.deepcopy(RELANCE)
+    assert N.juger(d, jugement(d, classe='voisin'))['verdict']['mot'] == 'non contrôlable'
+    assert any('par le sens' in x for x in N.envoi(d))                                         # la raison de ne rien envoyer est dite
+    v = N.juger(d, jugement(d))['verdict']                                                     # une « même idée » lue l'emporte, comme avant
+    assert v['mot'] == 'déjà fait' and any('par le sens' in x for x in v['insuffisances'])
+
+
+def test_une_relance_refusee_rend_le_dossier_incomplet_puis_se_refait(faux, monkeypatch):
+    rien_ne_sort(monkeypatch)
+    d = N.controler(copy.deepcopy(FICHE), faux()[1])
+    assert d['automatique']['avis'] == 'rien trouvé' and not N.sens_non_lu(d)
+    N.relancer(d, sens_refuse(faux()[1], 1), mots=['shutdown on demand'])
+    assert d['sources']['openalex_sens']['etat'] == 'lue' and 'raison' not in d['sources']['openalex_sens']      # la ligne des sources n'en disait rien
+    assert N.sens_non_lu(d) == ['recherche par le sens incomplète : sans réponse pour 1 demande(s) sur 4']
+    assert d['automatique']['avis'] == 'non contrôlable' and N.verdict(dict(d, jugement=VIDE))['mot'] == 'non contrôlable'
+    N.relancer(d, faux()[1], mots=['temporary shutdown'])                                      # une autre relance lue ne remplace pas celle qui manque
+    assert N.sens_non_lu(d) == ['recherche par le sens incomplète : sans réponse pour 1 demande(s) sur 5']
+    N.relancer(d, faux()[1], mots=['shutdown on demand'])                                      # la même, lue : plus rien ne manque
+    assert not N.sens_non_lu(d) and N.verdict(dict(d, jugement=VIDE))['mot'] == 'rien trouvé'
+
+
+def test_celui_qui_lit_le_dossier_voit_qu_il_est_incomplet(faux):
+    d = N.controler(copy.deepcopy(FICHE), sens_refuse(faux()[1], 3))
+    for k in ({}, {'tout': True}, {'voir': {'R1'}}, {'relance': 1}):
+        t = N.texte_a_lire(d, **k)
+        assert 'ATTENTION. Dossier incomplet, recherche par le sens incomplète : sans réponse pour 1 demande(s) sur 3.' in t and 'refaire la même commande' in t
+    d = N.controler(copy.deepcopy(FICHE), faux()[1])                                           # la même commande, quand la recherche répond : le dossier est complet
+    assert 'incomplet' not in N.texte_a_lire(d) and d['cout']['dont_cache'] == len(d['requetes']) - 1
+    p = json.loads(json.dumps(N.court(d)))                                                     # une preuve complète ; celui qui la refait sur une autre machine ne l'a lue qu'en partie
+    p['fiche']['phrases'][0]['texte'] += ', autre machine'                                     # aucune réponse gardée pour cette phrase-là
+    assert 'ATTENTION. Dossier incomplet' in N.texte_a_lire(N.relire(p, sens_refuse(faux()[1], 1)))
+    assert 'incomplet' not in N.texte_a_lire(N.relire(p, faux()[1]))
+
+
+def test_les_commandes_disent_ce_qui_manque(faux, monkeypatch, capsys, tmp_path):
+    rien_ne_sort(monkeypatch)
+    vrai, r = N.Reseau, sens_refuse(faux()[1], 2, 5)
+    monkeypatch.setattr(N, 'Reseau', lambda *a, **k: r)
+    (tmp_path / 'fiche.json').write_text(json.dumps(FICHE), encoding='utf-8')
+    code, sortie = commande(monkeypatch, capsys, 'controler', 'fiche.json', '--dossiers', 'd', '--sans-relance')
+    x = json.loads(sortie)
+    assert code == 0 and x['automatique'] == 'non contrôlable' and 'sans réponse pour 1 demande(s) sur 3' in x['pourquoi'] and 'openalex_sens' in x['muettes']
+    f = 'd/essai_1.json'
+    assert 'ATTENTION. Dossier incomplet' in commande(monkeypatch, capsys, 'lire', f)[1]
+    assert 'incomplet' not in json.loads(commande(monkeypatch, capsys, 'relancer', f, '--mots', 'load hiding', '--phrase', FICHE['phrases'][1]['texte'])[1])      # la phrase qui manquait, lue
+    assert json.loads(commande(monkeypatch, capsys, 'relancer', f, '--mots', 'low wind duration')[1])['incomplet'] == 'recherche par le sens incomplète : sans réponse pour 1 demande(s) sur 4'
+    (tmp_path / 'j.json').write_text(json.dumps(dict(VIDE, lus=400)), encoding='utf-8')
+    v = json.loads(commande(monkeypatch, capsys, 'juger', f, 'j.json')[1])
+    assert v['mot'] == 'non contrôlable' and v['insuffisances'] == ['recherche par le sens incomplète : sans réponse pour 1 demande(s) sur 4']
+    assert any('par le sens incomplète' in l for l in N.champs(N.lire_json(f), f)['Limites'])
+
+
 # ---------------------------------------------------------------- référence du web
 PAGE = '<html><head><title>Radar shutdown pilot</title></head><body><script>x</script><p>Final report: radar shutdown pilot at two sites. It works well.</p></body></html>'
 

@@ -65,7 +65,7 @@ la réponse d'avant, ou le délai que le site demande (429, ou panne qui dit qua
 Chaque réponse est gardée (cache/, avec son heure) : refaire un contrôle ne redemande rien et rend le même dossier.
 
 ASSEZ DE BASES. Il faut une recherche par le sens et trois bases de publications qui répondent (fonction bases_manquantes). En dessous, l'outil dit « non
-contrôlable », avec la raison, jamais « rien trouvé » : on n'a pas pu chercher.
+contrôlable », avec la raison, jamais « rien trouvé » : on n'a pas pu chercher. Une seule demande par le sens restée sans réponse suffit (fonction sens_non_lu).
 
 SITES FERMÉS. Un site qui refuse est fermé pour tous ; seule une personne le rouvre, à la main, dans la liste. Un agent peut dire qu'un site ordinaire l'a refusé : c'est écrit
 « par : agent », dit dans le dossier et dans la preuve du contrôle, même si c'était la veille, et sans terme trois fois au plus par agent et par jour, six par heure et douze par jour pour toute la machine : fermer un site cache aussi ce qu'il contient.
@@ -2229,6 +2229,8 @@ def relancer(dossier, reseau=None, phrases_=(), mots=(), sources=SOURCES_RELANCE
     for k in ('requetes', 'dont_cache', 'credits_openalex', 'secondes'):
         dossier['cout'][k] = round(dossier['cout'][k] + d['cout'][k], 1)
     dossier.setdefault('relances', []).append({'tour': tour, 'mots': mots, 'choisis_par': 'outil' if auto else 'agent', 'quand': d['debut'], 'nouveaux': neufs})
+    if sens_non_lu(dossier):                                    # la relance a été refusée : l'avis d'avant ne tient plus
+        dossier['automatique'] = automatique(dossier)
     return dossier
 
 
@@ -2343,13 +2345,20 @@ def lues(dossier):
     return [s for s, v in dossier['sources'].items() if v['etat'] == 'lue']
 
 
+def sens_non_lu(dossier):
+    """La recherche par le sens lue en partie seulement : [la phrase qui le dit], sinon []. La même demande lue ensuite, dans une relance, compte comme lue."""
+    Q = [q for q in dossier['requetes'] if q['source'] in SOURCES and SOURCES[q['source']][2] == 'sens']
+    toutes, lu = {q['requete'] for q in Q}, {q['requete'] for q in Q if 'refus' not in q}
+    return ['recherche par le sens incomplète : sans réponse pour %d demande(s) sur %d' % (len(toutes - lu), len(toutes))] if toutes - lu else []
+
+
 QUOI_FAIRE = '« nouveaute.py bases » dit ce qui bloque ; relancer « controler » quand elles répondent, ou depuis une machine qui y a accès : ce qui est lu est gardé'
 
 
 def automatique(dossier):
     """Avis sans lecture, pour mesurer ce que vaut le juge : les deux bouts dans un même titre, ou dans un même résumé. Ce n'est pas un verdict.
     Sans assez de bases, jamais « voisin » ni « rien trouvé » : on n'a pas pu chercher."""
-    R, manque = dossier['resultats'][:N_LUS], bases_manquantes(lues(dossier))
+    R, manque = dossier['resultats'][:N_LUS], bases_manquantes(lues(dossier)) + sens_non_lu(dossier)
     L = [e['r'] for e in R if e['bouts']['titre']]
     if L:
         return {'avis': 'déjà fait', 'resultats': L}
@@ -2358,7 +2367,7 @@ def automatique(dossier):
         S = [s for s in dossier['sources'] if s != 'moissons']  # les moissons sont lues sur place : elles ne disent rien du réseau
         return {'avis': 'non contrôlable', 'resultats': L, 'quoi_faire': QUOI_FAIRE,
                 'pourquoi': 'on n\'a pas pu chercher : %d base(s) en ligne sur %d ont répondu ; %s' % (len(set(S) & set(lues(dossier))), len(S), ' ; '.join(manque)) +
-                (' ; ' + SANS_SENS if 'openalex_sens' in S and 'openalex_sens' not in lues(dossier) else '')}
+                (' ; ' + SANS_SENS if 'openalex_sens' in S and ('openalex_sens' not in lues(dossier) or sens_non_lu(dossier)) else '')}
     return {'avis': 'voisin' if L else 'rien trouvé', 'resultats': L}
 
 
@@ -2427,6 +2436,7 @@ def texte_a_lire(dossier, n=N_LUS, voir=None, coupe=320, tout=False, relance=Non
          'Mécanisme : %s' % d_inconnu(f.get('mecanisme'), 1500), *(cherche(f) if dossier.get('refaite') else []),
          *(['ATTENTION. Cette recherche ne regarde que depuis %s : elle complète un contrôle plus ancien, elle ne le remplace pas.' % dossier['depuis']] if dossier.get('refaite') and dossier.get('depuis') else []), 'Sources : ' + ' ; '.join('%s %s%s' % (k, v['etat'], ' (%s)' % v['raison'] if v.get('raison') else '') for k, v in dossier['sources'].items()),
          *(['ATTENTION. ' + phrase_fermetures(L) for L in [fermetures(dossier)] if L]),
+         *('ATTENTION. Dossier incomplet, %s. Il ne peut conclure ni « rien trouvé » ni « voisin ». Avant de le juger, refaire la même commande quand cette recherche répond : ce qui est lu est gardé.' % x for x in sens_non_lu(dossier)),
          '']
     lus, tour = set(a_lire(dossier, n)), 1
     for e in dossier['resultats']:
@@ -2521,7 +2531,7 @@ def juger(dossier, jugements):
 
 def insuffisances(dossier, web=True):
     """Pourquoi « rien trouvé » ne pourrait pas être dit."""
-    m = bases_manquantes(lues(dossier))
+    m = bases_manquantes(lues(dossier)) + sens_non_lu(dossier)
     if len({l for q in dossier['requetes'] if 'refus' not in q and q['langue'] != 'toutes' for l in q['langue'].split('+')}) < 2:
         m.append('une seule langue')
     if not dossier.get('relances'):
@@ -3190,7 +3200,7 @@ def executer():
             poser(a.dossier, d, 'dossier')
             t = d['relances'][-1]['tour']
             n = sum(e.get('tour') == t for e in d['resultats'] if e['r'] in set(a_lire(d)))
-            return dit(dict(d['relances'][-1], a_lire=n, lire='lire %s --relance %d' % (a.dossier.replace(os.sep, '/'), t - 1) if n else 'rien de nouveau à lire'))
+            return dit(dict(d['relances'][-1], a_lire=n, lire='lire %s --relance %d' % (a.dossier.replace(os.sep, '/'), t - 1) if n else 'rien de nouveau à lire', **{'incomplet': x for x in sens_non_lu(d)}))
         if a.c == 'retirer':
             retirer(d, a.r)
             poser(a.dossier, d, 'dossier')
