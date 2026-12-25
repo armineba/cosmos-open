@@ -63,6 +63,12 @@ def court(t, n=120):
     return t if len(t) <= n else t[:n - 1] + '…'
 
 
+def code_de(phrase, table):
+    """Une phrase d'un autre de nos outils -> {code, mots}, pour qu'une page dans une autre langue sache la dire ; {} si on ne la reconnaît pas : la page la montre telle quelle. table : (code, son début) ;
+    mots : ce que la phrase a de propre, un nom, un nombre, une commande."""
+    return next(({'code': code, 'mots': list(m.groups())} for code, debut in table for m in [re.match(debut, phrase)] if m), {})
+
+
 PATIENCE = '1200000'                                           # millisecondes, vingt minutes : nouveaute.py peut attendre son tour dix minutes sans rien dire, puis chercher ; Claude Code coupe à deux
 
 

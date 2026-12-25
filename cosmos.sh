@@ -14,4 +14,5 @@ for p in python3 python3.14 python3.13 python3.12 python3.11 python3.10 python3.
   "$c" -E -s -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null && exec "$c" -E -s -B "$ici/cosmos/lanceur/lanceur.py" "$@"
 done
 echo 'Il manque Python 3.9 ou plus récent : installe « python3 » avec les logiciels de ton système, ou prends-le sur python.org, puis recommence.' >&2
+echo 'Python 3.9 or later is missing: install "python3" with the software of your system, or get it from python.org, then start again.' >&2
 exit 1

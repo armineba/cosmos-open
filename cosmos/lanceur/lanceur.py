@@ -41,6 +41,11 @@ DEPOT = os.path.dirname(COSMOS)
 sys.path.insert(0, ICI)
 
 
+def deux(fr, en):
+    """Avant que la page s'ouvre, on ne connaît pas la langue de la personne : les deux, l'une sous l'autre. Ensuite, les mots sont dans page/mots.js."""
+    return fr + '\n\n' + en
+
+
 def crier(texte):
     """Ouvert par le raccourci, le programme n'a pas de console : sans cette boîte, une panne au départ ne se verrait nulle part."""
     if (sys.stderr is None or os.path.basename(sys.executable).lower() == 'pythonw.exe') and '--sans-fenetre' not in sys.argv:
@@ -63,19 +68,24 @@ try:
     import session  # noqa: E402
 except (ImportError, FileNotFoundError, SyntaxError) as e:     # un antivirus, une copie coupée, un fichier retouché
     if __name__ == '__main__':
-        crier('%s : %s. Reprends le dossier entier.' % ('Un fichier du cosmos est abîmé' if isinstance(e, SyntaxError) else 'Il manque un fichier du cosmos', getattr(e, 'name', None) or os.path.basename(getattr(e, 'filename', None) or '?')))
+        lequel, abime = getattr(e, 'name', None) or os.path.basename(getattr(e, 'filename', None) or '?'), isinstance(e, SyntaxError)
+        crier(deux('%s : %s. Reprends le dossier entier.' % ('Un fichier du cosmos est abîmé' if abime else 'Il manque un fichier du cosmos', lequel),
+                   '%s: %s. Get the whole folder again.' % ('A cosmos file is damaged' if abime else 'A cosmos file is missing', lequel)))
     raise
 
 UNE_EMPREINTE = re.compile('[0-9a-fA-F]{32}')
 EPINGLE = os.path.join(ICI, 'edition.json')                      # l'édition publiée et le wiki où envoyer : rempli à la publication
-REGLAGES = {'depot': None, 'agent': None, 'modele': None, 'payer': 'abonnement', 'theme': 'auto', 'averti': [], 'nom_au_tableau': None}      # et rien d'autre n'est gardé. nom_au_tableau : None tant que la personne n'a pas touché la case
-PERMIS = {'depot': re.compile(r'[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\.\.?$)[A-Za-z0-9._-]{1,100}'), 'agent': re.compile(r'claude|codex|local|autre:[\w-]{1,40}', re.ASCII), 'modele': re.compile(r'\d{1,5}/' + locaux.MODELE.pattern, re.ASCII), 'payer': re.compile('abonnement|cle'), 'theme': re.compile('auto|clair|sombre'), 'nom_au_tableau': re.compile('oui|non')}
+REGLAGES = {'depot': None, 'agent': None, 'modele': None, 'payer': 'abonnement', 'theme': 'auto', 'averti': [], 'nom_au_tableau': None, 'langue': 'auto'}      # et rien d'autre n'est gardé. nom_au_tableau : None tant que la personne n'a pas touché la case
+PERMIS = {'depot': re.compile(r'[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\.\.?$)[A-Za-z0-9._-]{1,100}'), 'agent': re.compile(r'claude|codex|local|autre:[\w-]{1,40}', re.ASCII), 'modele': re.compile(r'\d{1,5}/' + locaux.MODELE.pattern, re.ASCII), 'payer': re.compile('abonnement|cle'), 'theme': re.compile('auto|clair|sombre'), 'nom_au_tableau': re.compile('oui|non'), 'langue': re.compile('auto|fr|en')}
 TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
          '.bin': 'application/octet-stream', '.md': 'text/plain; charset=utf-8'}
 PAGE = {'': 'index.html', **{x: x for x in ('lanceur.css', 'lanceur.js', 'mots.js', 'pixels.js')}}
 CARTE = {'': 'index.html', **{x: x for x in ('index.html', 'style.css', 'espace.js', 'rendu.js', 'couches.js', 'calque.js', 'problematiques.js', 'interface.js', 'lieux.json')}}
 WIKI = re.compile(r'index\.json|(?:problematiques|suivi)/(?:[a-z0-9-]{1,100}/){0,3}[A-Za-z0-9-]{1,120}\.md', re.ASCII)      # ce que la carte lit du wiki (PAGE, dans problematiques.js) ; pas les brouillons de la personne
 EXEMPLE = {'nom': 'Mon agent', 'lancer': ['mon-agent', '--fichier', '{ordre}'], 'ecoute': False, 'payant': False}      # à copier sous un autre nom ; tout est dans BRANCHER.md
+FAUTES_SITES = (('pas_ferme', r'(\S+) n\'est pas fermé sur la parole d\'un agent'),      # ce que répond nouveaute.py quand un site ne se rouvre pas -> un code (conduite.code_de)
+                ('occupe', r'compte des requêtes occupé|pas demandé : .+ ne peut pas être verrouillé'),
+                ('abimee', r'.*illisible.*réparer : (.+)'))
 EMPREINTE = re.compile('[0-9a-f]{64}')                          # d'un modèle local, donnée par son serveur
 RETOURNE = re.compile('[\u202a-\u202e\u2066-\u2069]')           # des signes qui se lisent à l'envers : un texte venu d'ailleurs montrerait autre chose que ce qu'il dit
 RANG = {'non': 0, 'peut_etre': 1, 'oui': 2}                      # est-ce que ça peut coûter de l'argent ?
@@ -316,7 +326,7 @@ class Lanceur:
         try:
             r = lui and local.epreuve(int(port), nom, dire, self.stop_essai)
             if locaux.empreinte(modele) != lui or not lui:
-                raise local.Panne('Ce modèle a changé pendant son examen.')
+                raise local.Panne('Ce modèle a changé pendant son examen.', 'change')
             if r:
                 self.essais[lui] = r
                 f = os.path.join(self.a_moi, 'essais.json')
@@ -324,7 +334,7 @@ class Lanceur:
                     json.dump({k: e for k, e in self.essais.items() if EMPREINTE.fullmatch(k)}, x, ensure_ascii=False, indent=1)
                 os.replace(f + '.neuf', f)
         except local.Panne as e:
-            faute = {'phase': 'panne', 'detail': str(e)}
+            faute = {'phase': 'panne', 'detail': str(e), 'code': e.code, 'mots': list(e.mots)}
         finally:
             self.essaye = None
         with self.cond:
@@ -355,17 +365,18 @@ class Lanceur:
             N = None
         if not hasattr(N, 'declarees') or not hasattr(N, 'rouvrir'):
             return
-        faute = reste = None
+        faute, reste, code = None, None, {}
         try:
             if geste:
                 reste = geste(N)
         except (N.Faute, N.Refus, OSError) as e:
             faute = edition.sans_chemin(str(e))[:300]
+            code = {'code': 'ecrire', 'mots': []} if isinstance(e, OSError) else conduite.code_de(faute, FAUTES_SITES)
         try:
             liste = [{'site': str(x['site'])[:200], 'raison': str(x['raison'])[:120], 'quand': self._heure(x.get('quand')), 'fin': self._fin(x.get('fin'))} for x in N.declarees()][:200]
         except (N.Faute, N.Refus, OSError) as e:
             liste, faute, site = [], edition.sans_chemin(str(e))[:300], None
-        self.poser('sites', liste=liste, faute=faute, site=faute and site, reste=reste)
+        self.poser('sites', True, liste=liste, faute=faute, site=faute and site, reste=reste, **code)
 
     @staticmethod
     def _heure(t):
@@ -698,7 +709,7 @@ class Lanceur:
         if not self.etat['preuves']:                           # même un calcul fait à côté du lanceur : personne ne pourrait savoir s'il se rejoue
             calculs = [c for c in colis if envoi.calcule(session.wiki(DEPOT), c)]
             colis = [c for c in colis if c not in calculs]
-            restent = restent + [{'id': c['titre'].rsplit(', ', 1)[-1], 'pourquoi': 'un calcul fait ici ne se rejoue peut-être pas ailleurs. Il faut un processeur Intel ou AMD, sous Windows ou Linux.'} for c in calculs]
+            restent = restent + [{'id': c['titre'].rsplit(', ', 1)[-1], 'pourquoi': 'un calcul fait ici ne se rejoue peut-être pas ailleurs. Il faut un processeur Intel ou AMD, sous Windows ou Linux.', 'code': 'calcul', 'mots': []} for c in calculs]
         self.colis = {c['nom']: c for c in colis}
         self.poser('envoi', True, phase='pret', colis=[dict(c, adresse=None) for c in colis], restent=restent)
 
@@ -1008,7 +1019,7 @@ class Serveur(ThreadingHTTPServer):
         """Le navigateur ordinaire de la personne ; s'il n'y en a pas, l'adresse, dans le terminal."""
         a = self.adresse()
         if not webbrowser.open(a):
-            print('Aucun navigateur ne s\'est ouvert. Ouvre cette adresse dans le tien : ' + a, flush=True)
+            print(deux('Aucun navigateur ne s\'est ouvert. Ouvre cette adresse dans le tien : ' + a, 'No browser opened. Open the address above in yours.'), flush=True)
 
     def veiller(self):
         """Rend la main quand il n'y a plus de fenêtre : le navigateur s'est fermé, ou plus rien n'a été demandé depuis longtemps."""
@@ -1078,8 +1089,11 @@ def principal(argv):
         L = Lanceur(a.donnees, a.edition, a.empreinte)
     except OSError as e:
         if isinstance(e, FileNotFoundError) and str(e.filename).startswith(COSMOS):
-            sys.exit('Il manque un fichier du cosmos : %s. Reprendre le dossier entier.' % os.path.relpath(e.filename, DEPOT))
-        sys.exit('Impossible d\'écrire dans %s (%s). %s, puis recommence.' % (a.donnees, e.strerror, 'Déplace le dossier du cosmos dans tes Documents' if a.donnees == p.get_default('donnees') else 'Donne un autre dossier avec --donnees'))
+            lequel = os.path.relpath(e.filename, DEPOT)
+            sys.exit(deux('Il manque un fichier du cosmos : %s. Reprendre le dossier entier.' % lequel, 'A cosmos file is missing: %s. Get the whole folder again.' % lequel))
+        ici = a.donnees == p.get_default('donnees')
+        sys.exit(deux('Impossible d\'écrire dans %s (%s). %s, puis recommence.' % (a.donnees, e.strerror, 'Déplace le dossier du cosmos dans tes Documents' if ici else 'Donne un autre dossier avec --donnees'),
+                      '%s, then start again. Cannot write to %s (%s).' % ('Move the cosmos folder to your Documents' if ici else 'Give another folder with --donnees', a.donnees, e.strerror)))      # le chemin à la fin : la boîte le cache, et ce qui le suit avec
     edition.P.note = lambda *a: None                           # portable.py raconte chaque fichier en console ; ici, c'est l'écran qui parle
     f = os.path.join(L.a_moi, 'ouvert.json')
     if deja_ouvert(f):
@@ -1116,7 +1130,7 @@ def principal(argv):
         L.demarrer()
         s.ouvrir()
         if s.fenetre and os.name == 'posix' and sys.stdout and sys.stdout.isatty():
-            print('Pour arrêter : ferme la fenêtre du lanceur, ou Ctrl-C ici. Fermer ce terminal ne l\'arrête pas.', flush=True)
+            print(deux('Pour arrêter : ferme la fenêtre du lanceur, ou Ctrl-C ici. Fermer ce terminal ne l\'arrête pas.', 'To stop: close the launcher window, or press Ctrl-C here. Closing this terminal does not stop it.'), flush=True)
         s.veiller()
     finally:                                                   # même après une panne d'ici : l'agent ne reste pas seul
         arreter()

@@ -16,6 +16,9 @@ echo.
 echo   Il manque le reste du cosmos. Tu l'as ouvert depuis un ZIP ?
 echo   Clic droit sur le ZIP, "Extraire tout", puis recommence dans le dossier extrait.
 echo.
+echo   The rest of the cosmos is missing. Did you open this from inside a ZIP?
+echo   Right-click the ZIP, choose "Extract All", then start again in the new folder.
+echo.
 if not defined COSMOS_SANS_QUESTION pause
 exit /b 1
 :python
@@ -31,6 +34,9 @@ if "%CODE%"=="3" exit /b 1
 echo.
 echo   Windows n'a pas permis ce premier lancement. Un autre chemin : installe Python
 echo   (python.org), puis lance dans ce dossier :  python cosmos\lanceur\lanceur.py
+echo.
+echo   Windows did not allow this first start. Another way: install Python
+echo   (python.org), then run this in this folder:  python cosmos\lanceur\lanceur.py
 echo.
 if not defined COSMOS_SANS_QUESTION pause
 exit /b 1

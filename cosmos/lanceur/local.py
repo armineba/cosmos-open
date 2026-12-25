@@ -65,7 +65,11 @@ FORMES = {'lire': {'constat': T, 'manque': T, 'note': N, 'extrait': T}, 'recette
 
 
 class Panne(Exception):
-    """Le modèle ne répond plus, ou pas comme il faut : une phrase pour l'écran."""
+    """Le modèle ne répond plus, ou pas comme il faut : une phrase pour l'écran, et son code, pour la dire dans une autre langue (page/mots.js). mots : ce que la phrase a de propre."""
+
+    def __init__(self, phrase, code=None, *mots):
+        super().__init__(phrase)
+        self.code, self.mots = code, mots
 
 
 def schema(forme):
@@ -112,11 +116,11 @@ class Modele:
             r = c.getresponse()
             return r.status, json.loads(r.read(REPONSE_MAX) or b'{}')
         except TimeoutError:
-            raise Panne('Le modèle met trop de temps à répondre.')
+            raise Panne('Le modèle met trop de temps à répondre.', 'lent')
         except (OSError, http.client.HTTPException):
-            raise Panne('Le modèle ne répond plus.')
+            raise Panne('Le modèle ne répond plus.', 'muet')
         except (ValueError, RecursionError):
-            raise Panne('Le serveur du modèle répond autre chose que prévu.')
+            raise Panne('Le serveur du modèle répond autre chose que prévu.', 'autre')
         finally:
             c.close()
 
@@ -136,19 +140,20 @@ class Modele:
                 break
             if code != 200:
                 m = o.get('error') if isinstance(o, dict) else ''
-                raise Panne('Le serveur du modèle refuse (%d). %s' % (code, str(m.get('message') if isinstance(m, dict) else m or '')[:200]))
+                dit = str(m.get('message') if isinstance(m, dict) else m or '')[:200]
+                raise Panne('Le serveur du modèle refuse (%d). %s' % (code, dit), 'refuse', code, dit)
             try:
                 u, dit = o.get('usage') or {}, o['choices'][0]['message'].get('content')
                 self.compter(int(u.get('prompt_tokens') or 0), int(u.get('completion_tokens') or 0))
             except (KeyError, IndexError, TypeError, AttributeError, ValueError):
-                raise Panne('Le serveur du modèle répond autre chose que prévu.')
+                raise Panne('Le serveur du modèle répond autre chose que prévu.', 'autre')
             r = lire_reponse(dit, FORMES[quoi])
             if r is not None:
                 self.muettes = 0
                 return r
         self.muettes += 1
         if self.muettes >= MUETTES:
-            raise Panne('Ce modèle n\'arrive pas à remplir le formulaire.')
+            raise Panne('Ce modèle n\'arrive pas à remplir le formulaire.', 'formulaire')
 
 
 def repond(modele, q, titre, resume):

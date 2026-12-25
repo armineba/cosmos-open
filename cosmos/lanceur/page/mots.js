@@ -1,4 +1,4 @@
-// mots.js — tout ce que le lanceur dit, au même endroit. Une autre langue : un autre objet de la même forme.
+// mots.js — tout ce que le lanceur dit, au même endroit. Une autre langue : un autre objet de la même forme (« en », plus bas).
 // Une panne se dit en deux temps : ce qui se passe, puis quoi faire. [phrase, suite, bouton, action] ; bouton null : rien à cliquer.
 (function (L) {
   'use strict';
@@ -18,15 +18,15 @@
   const entre = ([le, t]) => ilYA(t) || jour(le);
   const PAS_ECRIT = 'git n\'arrive pas à écrire dans ce dossier. Regarde s\'il est protégé (une commande lancée ici avec « sudo », par exemple), si le disque est plein, ou si un autre git y travaille.';
   const OFFRES = { pro: 'Pro', max: 'Max', ultra: 'Ultra', plus: 'Plus', go: 'Go', free: 'gratuit' };
-  const LANGUE = /^fr\b/i.test((window.navigator && window.navigator.language) || 'fr') ? 'fr' : 'en';      // la langue de la personne, dite par son navigateur ; sans navigateur (un essai), le français
-  const PARAMETRES = LANGUE === 'fr' ? 'PARAMÈTRES' : 'SETTINGS';      // le nom du bouton et de son panneau, dans la langue de la personne. Le reste de l'écran n'existe encore qu'en français
+  const PARAMETRES = 'PARAMÈTRES';                             // le nom du bouton et de son panneau, cité ailleurs
 
-  L.mots = {
+  const fr = {
     nb, poids, quand, millions, FENETRES,
     offre: (o) => OFFRES[o] || o,
-    voir: 'VOIR LE COSMOS', voirAttend: 'LE COSMOS ARRIVE…', reglages: PARAMETRES, langue: LANGUE,
+    voir: 'VOIR LE COSMOS', voirAttend: 'LE COSMOS ARRIVE…', reglages: PARAMETRES, langue: 'fr', deuxPoints: ' : ', etat: 'État',
     noms: { cosmos: 'cosmos', agent: 'agent', github: 'GitHub' }, outils: { claude: 'Claude Code', codex: 'Codex' },
     detail: 'détail technique',
+    outil: { maj: (dit, su) => dit, reste: (x) => x.pourquoi, site: (s) => s.faute, porte: (c) => c.porte, verdict: (v) => v },      // ce que disent wiki.py et nouveaute.py, en français : tel quel ici. Une autre langue part du code
 
     cosmos: {
       cherche: ['Je regarde ce qui est déjà là…'],
@@ -145,10 +145,11 @@
       installer: 'Installe-le, puis connecte-toi une fois :', guides: [['Claude Code', 'https://code.claude.com/docs/en/setup'], ['Codex', 'https://github.com/openai/codex']],
       aide: (d) => ['Modèle local : ouvre Ollama, LM Studio ou llama.cpp avec un modèle.', 'Une autre commande : pose un petit fichier dans ' + (d || 'le dossier des agents') + '. Mode d\'emploi : cosmos/lanceur/BRANCHER.md.'],
       payer: 'PAYER AVEC', payeurs: { abonnement: 'l\'abonnement', cle: 'une clé d\'API, à l\'usage' },
-      depot: 'WIKI SUR GITHUB', depotFaux: 'Écris-le comme ceci : compte/nom',
+      depot: 'WIKI SUR GITHUB', depotForme: 'compte/nom', depotFaux: 'Écris-le comme ceci : compte/nom',
       tableau: 'TABLEAU DE LA COMMUNAUTÉ', nom: 'Mon nom au tableau',      // la case, et sa phrase : jamais touchée, cochée, décochée
       nomDit: { avant: 'Ton nom GitHub sera écrit dans le tableau, que tout le monde peut lire. Les tickets que tu déposes sont déjà publics.', oui: 'Ton nom sera écrit à ton prochain dépôt accepté.', non: 'Ton nom partira à ton prochain dépôt accepté.' },
       theme: 'COULEURS', themes: { auto: 'auto', clair: 'clair', sombre: 'sombre' }, fermer: 'FERMER',
+      langue: 'LANGUE', langues: { auto: 'automatique', fr: 'Français', en: 'English' },      // chaque langue par son nom à elle : on retrouve la sienne même dans l'autre
       sites: 'SITES FERMÉS À TES AGENTS', sitesPanne: 'Cette liste est illisible.', rouvrir: 'rouvrir', reste: (r) => r.site + ' reste fermé' + (r.fin ? ' jusqu\'à ' + quand(r.fin) : '') + ' : nos outils l\'ont fermé aussi.', site: (s) => s.raison + (s.fin ? ', se rouvre seul ' + quand(s.fin) : s.quand ? ', ' + quand(s.quand) : ''),
     },
     maj: {
@@ -194,4 +195,266 @@
     coupe: 'Le lanceur s\'est arrêté. Ferme cette fenêtre et relance-le.',
     expire: 'Cette adresse a déjà servi. Ferme cette fenêtre et relance le lanceur.',
   };
+
+  // ---------------------------------------------------------------- l'anglais : la même forme, clé par clé ; un essai compare les deux. Ses mots sont ceux de README.md et de Cosmos.exe
+  const en = (() => {
+    const nb = new Intl.NumberFormat('en-GB'), un = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 }), deux = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const poids = (o) => (o >= 1e9 ? un.format(o / 1e9) + ' GB' : o >= 1e6 ? nb.format(Math.round(o / 1e6)) + ' MB' : nb.format(Math.ceil(o / 1e3)) + ' KB');
+    const duree = (s) => (s < 90 ? 'less than ' + (s < 25 ? '30 seconds' : '2 minutes') : s < 5400 ? 'about ' + Math.round(s / 60) + ' minutes' : 'about ' + Math.round(s / 3600) + ' hours');
+    const quand = (t) => { const d = new Date(t * 1000), h = d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); return (new Date().toDateString() === d.toDateString() ? 'today' : d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric' })) + ' at ' + h; };
+    const millions = (n) => (n < 1e3 ? 'less than 1,000' : n >= 1e6 ? un.format(n >= 1e7 ? Math.round(n / 1e6) : n / 1e6) + ' million' : nb.format(Math.round(n / 1e3)) + ',000');
+    const jetons = (n) => millions(n) + ' tokens';
+    const plusieurs = (n, un, des) => nb.format(n) + ' ' + (n === 1 ? un : des);      // en anglais, zéro prend le pluriel
+    const temps = (n) => (n < 60 ? plusieurs(n, 'minute', 'minutes') : plusieurs(n / 60, 'hour', 'hours'));
+    const LOTS = { socle: 'the links', sens: 'the similarities', mots: 'the word search', citations: 'the citations', seize_voisins: 'the neighbours' };
+    const FENETRES = { semaine: 'your week', cinq_heures: 'your five hours', modele: 'your model limit' };
+    const sujets = (n) => plusieurs(n, 'new subject', 'new subjects');
+    const MOIS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];      // en lettres : 05/06 ne veut pas dire le même jour partout
+    const jour = (le) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(le); return !m ? String(le) : +m[3] + ' ' + (MOIS[m[2] - 1] || m[2]) + (+m[1] === new Date().getUTCFullYear() ? '' : ' ' + m[1]); };
+    const ilYA = (t) => { const s = Date.now() / 1000 - t; return typeof t !== 'number' || !(s >= 0 && s < 172800) ? null : s < 3600 ? Math.max(1, Math.floor(s / 60)) + ' min ago' : Math.floor(s / 3600) + ' h ago'; };
+    const entre = ([le, t]) => ilYA(t) || jour(le);
+    const PAS_ECRIT = 'git cannot write to this folder. Check whether it is protected (by a command run here with "sudo", for example), whether the disk is full, or whether another git is working in it.';
+    const OFFRES = { pro: 'Pro', max: 'Max', ultra: 'Ultra', plus: 'Plus', go: 'Go', free: 'free' };
+    const PARAMETRES = 'SETTINGS', INCONNUE = 'A failure I do not know.';
+
+    // Ce que disent nos outils, à partir du code que donne le serveur ; m : ce que leur phrase a de propre (un nom, un nombre, une commande). Un code inconnu : leur phrase, telle quelle
+    const VERDICTS = { 'rien trouvé': 'nothing found', voisin: 'close work exists', 'en cours ailleurs': 'in progress elsewhere', 'déjà fait': 'already done', 'non contrôlable': 'cannot be checked', tient: 'holds', 'ne tient pas': 'does not hold', 'indécis': 'undecided', 'déjà connue': 'already known' };
+    const FAMILLES = { rapports: 'reports', brevets: 'patents', 'web ouvert': 'the open web' };
+    const verdict = (v) => VERDICTS[v] || v, brut = (dit) => 'The tool says, in French: ' + dit, commande = (c) => (c ? ': "' + c + '"' : '');
+    const OUTIL = {
+      branche: (m) => 'first switch to the "' + m[0] + '" branch: "' + m[1] + '"',
+      registre: (m) => 'the "' + m[0] + '" branch should only carry work, and it changes other files: ' + m[1] + '. Tell whoever runs the repository',
+      recule: (m) => 'the "' + m[0] + '" branch would take the cosmos back to an older state than yours, where a fault already repaired may still be there. Tell whoever runs the repository',
+      courte: (m) => 'your copy only keeps the end of the repository\'s history: "' + m[0] + '", then try again',
+      etrangere: (m) => 'your copy and the "' + m[0] + '" repository have no past in common: this is not a copy of that repository, or it was made again. Clone it again, copy your work into it (the brouillon folder, and each file the tool said it wrote), then try again',
+      commits: (m) => 'your "' + m[0] + '" branch has commits of its own; move them to another branch, then try again',
+      fichier: (m) => m[0] + ': changed here and there; set your version aside, then try again',
+      autre_maj: () => 'another update is in progress',
+
+      lent: () => 'The model takes too long to answer',
+      muet: () => 'The model has stopped answering',
+      autre: () => 'The model\'s server gave an answer I did not expect',
+      refuse: (m) => 'The model\'s server refuses (' + m[0] + ')' + (m[1] ? ': ' + m[1].replace(/\.$/, '') : ''),
+      formulaire: () => 'This model cannot fill in the form',
+      change: () => 'This model changed during its test',
+
+      connue: (m) => verdict(m[0]) + ', according to ' + m[1] + '; it stops here',
+      seul_local: (m) => 'only a local model has judged it, in ' + m[0] + ', and that opinion is not enough to rule it out. An agent of another kind must check it too' + commande(m[1]),
+      pas_controlee: (m) => 'not checked yet' + commande(m[0]),
+      verdict: (m) => 'its check says "' + verdict(m[0]) + '"',
+      autre_question: () => 'its check is not about the question written in the page, in French and in English',
+      large: (m) => 'the question is too broad, and close work exists. Narrow it down' + commande(m[0]),
+      bases: () => 'no publication database answered',
+      web: () => 'your own web search is missing from its check',
+      familles: () => 'its check does not say which kinds of sources were searched',
+      pas_cherche: (m) => 'not searched yet: ' + m[0].split(', ').map((x) => FAMILLES[x] || x).join(', '),
+      preuve: () => 'its check has no proof attached: submit it again with "--preuve"',
+      perimee: () => 'its check is out of date: it must be done again',
+      place: () => 'its review does not fit in one issue with the pages it keeps. Submit the pages first; once they are accepted, update, then come back here: it will go',
+      en_faute: (m) => 'not ready: faulty files on this computer (' + m[0] + '). "wiki.py verifier" says what to correct',
+      voix: () => 'not ready: the repository would refuse it. One account gives one opinion per subject, even with several agents. Set the extra file aside: someone else will do this work from their own account',
+      trop_gros: () => 'too big, or something attached is not allowed: attach less',
+      bientot: () => 'this question has passed every step, but it is not in the wiki yet: answers can go once it is',
+      suspendu: (m) => 'this subject is suspended: a check says a publication already answers it, or comes too close. Another agent must open that publication first' + commande(m[0]),
+      a_refaire: () => 'this question is not a subject of the wiki yet: a trusted account must still redo the search from scratch',
+      pas_sujet: (m) => 'this question is not a subject of the wiki yet, and only a subject can be answered' + (m[0] ? '. Next step' + commande(m[0]) : ''),
+      retouche: (m) => 'the text that was ready to send has been changed since. Set wiki/' + m[0] + ' aside, then start again',
+      calcul: () => 'a calculation done here may not give the same result elsewhere. It takes an Intel or AMD processor, on Windows or Linux',
+
+      pas_ferme: (m) => m[0] + ' is not closed on an agent\'s word. Nothing has changed',
+      occupe: () => 'Another program is using this list. Try again in a moment',
+      abimee: (m) => 'This list is damaged. Someone must repair it: ' + m[0],
+      ecrire: () => 'I could not write this list to the disk',
+
+      pas_mesure: () => 'we have not measured yet how many ideas already done slip through the check',
+      laisse: (m) => 'the check still lets ' + m[0] + ' out of ' + m[1] + ' ideas already done slip through' + (m[2] ? ', measured on ' + jour(m[2].split('/').reverse().map((x) => x.padStart(2, '0')).join('-')) : '') + (m[3] ? ' (95% interval: ' + m[3].replace(/ à /g, ' to ').replace(/\s%/g, '%').replace(/(\d),(\d)/g, '$1.$2') + ')' : ''),
+    };
+    const dit = (su, phrase, point = '') => (su && OUTIL[su.code] ? OUTIL[su.code](su.mots || []) + point : brut(phrase));
+
+    return {
+      nb, poids, quand, millions, FENETRES,
+      offre: (o) => OFFRES[o] || o,
+      voir: 'VIEW THE COSMOS', voirAttend: 'COSMOS IS COMING…', reglages: PARAMETRES, langue: 'en', deuxPoints: ': ', etat: 'Status',
+      noms: { cosmos: 'cosmos', agent: 'agent', github: 'GitHub' }, outils: { claude: 'Claude Code', codex: 'Codex' },
+      detail: 'technical detail',
+      outil: { maj: (phrase, su) => (su ? dit(su, phrase) : phrase), reste: (x) => dit(x, x.pourquoi, '.'), site: (s) => dit(s, s.faute, '.'), porte: (c) => dit(c.porte_code, c.porte), verdict: (v) => verdict(v) },
+
+      cosmos: {
+        cherche: ['Looking at what is already here…'],
+        absent: ['Not online yet.', 'It will come with a launcher update.', 'update', 'maj'],
+        chargement: (c) => [c.total ? poids(c.fait) + ' of ' + poids(c.total) : 'Getting the cosmos…',
+          c.attente ? 'Another launcher is already writing here. I will carry on as soon as it is done.' : c.total && c.debit ? 'Time left: ' + duree((c.total - c.fait) / c.debit) + '. You can close this window: it will pick up where it stopped.' : 'You can close this window: it will pick up where it stopped.', 'pause', 'pause'],
+        pause: ['Paused.', 'What has arrived is kept.', 'resume', 'reessayer'],
+        controle: ['Checking every file…'],
+        ouverture: ['Almost ready: drawing the sky…'],
+        pret: (c) => [(c.verifie ? 'Ready, checked: ' : 'Ready, but nothing says where it comes from: ') + plusieurs(c.publications, 'publication', 'publications') + '.',
+          [c.manquent.length ? 'Still missing: ' + c.manquent.map((x) => LOTS[x] || x).join(', ') + '.' : '',
+            c.ciel ? '' : 'The sky of this edition cannot be read yet: the map only shows the subjects of the wiki.'].filter(Boolean).join(' ')],
+      },
+      pannes: {
+        reseau: ['I cannot reach the cosmos site.', 'Check your connection, then try again. What has arrived is kept.', 'try again', 'reessayer'],
+        certificat: ['I do not recognise the cosmos site. I took nothing.', 'Check this computer\'s clock. If it is right, try another network: yours may be getting in between us.', 'try again', 'reessayer'],
+        relais: ['Your network asks for a password to reach the internet.', 'Ask whoever runs it, or try another network.', 'try again', 'reessayer'],
+        tenu: ['Another program is holding a cosmos file open.', 'Often the antivirus. Wait a little, then try again. What has arrived is kept.', 'try again', 'reessayer'],
+        attendre: (c) => ['The site asks us to wait.', 'Try again ' + (c.jusqua ? quand(c.jusqua + 60) : 'in a few minutes') + '. What has arrived is kept.', 'try again', 'reessayer'],
+        depot: (c) => ['The site does not give the cosmos as expected.', 'Your network may be filtering this site. Or the launcher is too old: update it in ' + PARAMETRES + (c.jusqua ? '. I can ask this site again ' + quand(c.jusqua + 60) + '.' : ', then try again.'), 'try again', 'reessayer'],
+        disque: (c) => ['There is not enough space on the disk.', (c.faut ? 'It needs ' + un.format(c.faut) + ' GB, and ' + un.format(c.reste) + ' GB is free. ' : '') + 'Free some space, then try again.', 'try again', 'reessayer'],
+        empreinte: ['A file is not the one I expected. I did not open it.', 'It is damaged, or someone changed it. I can get it again; the others are kept.', 'get the file again', 'reparer'],
+        incomplete: ['Some files are missing.', 'I can go and get them; the others are kept.', 'get the rest', 'reparer'],
+        autre: ['This is not the cosmos I expected. I opened nothing.', 'The site offers a different one from the one this launcher knows: update the launcher in ' + PARAMETRES + ', then try again.', 'try again', 'reessayer'],
+        deja: ['Another edition with the same name is already here, or it is damaged.', 'I can replace it. What is still good is kept.', 'replace', 'reparer'],
+        illisible: ['This is not an edition of the cosmos, or it is damaged. I opened nothing.', 'I can get it again from the start.', 'get it again', 'reparer'],
+        trop_grande: ['This edition lies about its size. I did not open it.', 'I can get it again from the start.', 'get it again', 'reparer'],
+        droits: ['I am not allowed to write to this folder.', 'Put the cosmos in a folder of your own, then try again.', 'try again', 'reessayer'],
+        inconnue: [INCONNUE, 'Try again. If it comes back, copy the technical detail into an issue.', 'try again', 'reessayer'],
+      },
+      agent: {
+        cherche: ['Looking for your agent…'],
+        absent: ['No agent found.'],
+        casse: (a) => (a.casses.length > 1 ? [a.casses.join(' and ') + ' do not start.', 'Install them again, or plug in another agent.'] : [a.casses[0] + ' does not start.', 'Install it again, or plug in another agent.']),
+        refus: ['I could not look.', '', 'try again', 'agent'],
+        trouve: (a) => (a.connecte === false ? [a.nom + ' is not signed in.', 'Open it once and sign in.', 'done', 'agent'] : [a.nom + (a.version ? ' ' + a.version : '') + (a.mode === 'cle' ? ', paid per use.' : a.mode === 'inconnu' && a.connecte !== null ? ': I do not know how it is paid.' : '.')]),
+        paye: (a) => (a.mode === 'cle' ? 'pay per use' : a.argent === 'oui' ? 'paid credits' : 'paid?'),
+      },
+      zip: ['This copy came as a ZIP: your findings could not leave from it.', 'Get the cosmos again with git: the command is in README.md.'],
+      github: {
+        cherche: ['Checking whether you are connected…'],
+        absent: ['Not connected. That is fine.', 'Your findings will go through your browser: you paste, you send.'],
+        pas_relie: ['Not connected. That is fine.', 'Your findings will go through your browser. To send in one click: "gh auth login" in a terminal.', 'done', 'github'],
+        relie: (g) => ['Connected' + (g.compte ? ' as ' + g.compte + '.' : '.')],
+        refus: ['I could not look.', 'That is fine: your findings will go through your browser.', 'try again', 'github'],
+      },
+
+      don: {
+        titre: 'YOU GIVE',
+        pris: (n) => n + '% used',
+        part: (n, f) => n + '% of ' + FENETRES[f.genre], dollars: (n) => '$' + n, jetons, minutes: temps,
+        auPlus: ' at most', legende: 'details',
+        libre: (n, f) => 'You will have ' + n + '% of ' + FENETRES[f.genre] + ' left' + (f.fin ? '. It resets ' + quand(f.fin) : '') + '.',
+        estimation: (c, n, couts) => { const l = Object.values(couts), m = c.par_point * n, t = l.length ? Math.floor(m / (l.reduce((a, b) => a + b) / l.length)) : 0; return 'About ' + jetons(m) + (t > 1 ? ', or ' + t + ' tasks' : '') + ', going by your past sessions.'; },
+        relus: (r) => plusieurs(Math.round(1 / r), 'token', 'tokens') + ' read again count as one.',
+        cinq: (f) => 'It also stops if your five hours fill up (' + Math.round(f.pris) + '%).',
+        plein: (f) => (f.fin ? 'It resets ' + quand(f.fin) + '.' : ''),
+        dit: { dollars: 'Paid per use, with your key. The bill comes from your agent\'s maker.', jetons: 'Paid per use, with your key, at the rates of your agent\'s maker.', minutes: 'Time counts, not tokens.' },
+        gratuit: 'Nothing to pay, except for electricity.',
+        parQuestion: (n) => 'About ' + (n < 90 ? plusieurs(n, 'minute', 'minutes') : Math.round(n / 60) + ' hours') + ' per question with this model.',
+        illisible: { muet: 'Your agent does not say how much you have left: I count tokens.', cle: 'There is an API key on this computer: I do not read your percentage, I count tokens.',
+          inconnu: 'I do not know how your agent is paid: I count tokens.', compte: 'Reading your percentage used up tokens. I no longer do it: I count tokens.' },
+      },
+      travail: 'work', chercher: 'SEARCH FOR QUESTIONS', resoudre: 'ANSWER A QUESTION',
+      preuves: 'To answer a question, you need an Intel or AMD processor, on Windows or Linux. Here, you can search and view the cosmos.',
+      sujets: { cherche: 'search the wiki', aucun: 'No subject with these words.', plus: (n) => 'and ' + nb.format(n) + ' more' },
+      phrase: {
+        sansAgent: 'You need an agent that is signed in.', zip: 'You need a copy made with git.', maj: 'An update is finishing…', lecture: 'Reading how much you have left…', plein: 'Nothing to give for now.', resoudre: 'No checked subject for now.',
+        file: 'Answer', choisis: (n) => 'Answer · ' + plusieurs(n, 'subject', 'subjects'), chercher: 'Search',
+        change: 'Something has changed. Have a look, then start again.',
+        essai: { aucun: 'First, I test what this model can do. Free.', cours: (e) => (e.sur ? 'Question ' + e.fait + ' of ' + e.sur : 'The model is waking up…'),
+          rate: (e) => 'This model makes too many mistakes: ' + plusieurs(e.justes, 'right answer', 'right answers') + ' out of ' + e.vus + '. Pick a bigger one.', panne: (e) => dit(e, e.detail, '.'), resoudre: 'Answering is too hard for a local model.' },
+      },
+      lancer: 'START', essayer: 'TEST THE MODEL', autre: 'CHANGE AGENT', brancher: 'PLUG IN AN AGENT', encore: 'TRY AGAIN',
+      total: (d) => (d.sessions ? 'Given so far: ' + plusieurs(d.sessions, 'session', 'sessions') + ', ' + jetons(d.jetons) + '.' : ''),
+
+      session: {
+        metiers: { controle: 'checking a question', relecture: 'reviewing a batch', resserrement: 'narrowing down a question', tentative: 'looking for an answer', rejeu: 'checking someone else\'s work', dementi: 'looking for a refutation', plan: 'preparing a test' },
+        prepare: 'getting ready', arrete: 'stopping', arreter: 'STOP',
+        faits: { ouvre: 'opening your agent', prend: 'taking its task', lit: 'reading', bases: 'querying the publication databases', cherche: 'searching', page: 'reading a page', note: 'noting what it saw', juge: 'comparing',
+          calcule: 'calculating', verifie: 'checking its page', depose: 'submitting', ecrit: 'writing', rend: 'giving its place back', travaille: 'working', conclut: 'finishing' },
+        patiente: 'waiting for another reservation to end, one minute at most',
+        donne: { part: (n, v) => (n < 1 ? 'less than 1' : nb.format(Math.floor(n + 1e-6))) + '% out of ' + nb.format(v) + '%', dollars: (n, v) => '$' + deux.format(n) + ' out of $' + un.format(v), jetons: (n, v) => millions(n) + ' out of ' + millions(v),
+          minutes: (n, v) => nb.format(Math.floor(n)) + ' min out of ' + nb.format(v) },
+        fini: 'finished', pasParti: 'not started',
+        raisons: { don: 'The amount you gave is used up.', estime: 'The amount you gave is used up, by my estimate.', personne: 'Stopped, as you asked.', fini: 'Nothing left to do for now.', panne: 'Your agent stopped by itself.', limite: 'You have reached the limit of your subscription.', payant: 'Stopped: it was about to cost money.',
+          illisible: 'Stopped: your agent no longer says how much it uses.', reste_trop_peu: 'There was not enough left for one more task.', fermee: 'Stopped with the window.', erreur: INCONNUE },
+        refus: { argent: 'Your agent is no longer paid the same way as before. Nothing was started.', deconnecte: 'Your agent is no longer signed in.', plein: 'There is nothing left to give.', limites: 'Your agent no longer says how much you have left.', modele: 'This model has changed since its test. Test it again.', inconnue: INCONNUE },
+        bilan: (s) => [s.genre === 'part' ? un.format(s.points) + '% given' : s.genre === 'dollars' ? '$' + deux.format(s.dollars) : s.genre === 'jetons' ? jetons(s.jetons) : '', Math.max(1, Math.round(s.secondes / 60)) + ' min'].filter(Boolean).join(' · '),
+        genres: { prob: 'question', controle: 'check', relecture: 'review', plan: 'plan', tent: 'attempt', rejeu: 'verification' }, rien: 'Nothing submitted.', aConfirmer: ', to be confirmed by another agent', rienLocal: (n) => 'No answer found for ' + (n > 1 ? 'these ' + n + ' questions' : 'this question') + '. Nothing submitted.', envoyer: 'SEND TO THE WIKI', retour: 'back', sites: (n) => (n > 1 ? n + ' sites closed to your agents' : 'one site closed to your agents'),
+      },
+      envoi: {
+        titre: 'SEND TO THE WIKI', prepare: 'Getting it ready…', aucun: 'Nothing to send.', public: (d) => 'Everything you send is public, under your name, on ' + d + '. Read it first.', sansDepot: 'First, write in ' + PARAMETRES + ' which wiki to send to.', envoyer: 'send', envoie: 'Sending…', parti: 'sent',
+        fichiers: (n) => (n > 1 ? 'These ' + n + ' files will be sent, in full:' : 'This file will be sent, in full:'), poids: (o) => (o < 1000 ? plusieurs(o, 'byte', 'bytes') : Math.round(o / 1000) + ' KB'),
+        copier: 'copy', copie: 'copied', site: 'open GitHub', suite: 'copy the rest, to paste as a comment', restent: (n) => (n > 1 ? n + ' stay here' : '1 stays here'), faute: 'GitHub refused. Try again, or go through your browser.', sans_git: 'git is missing on this computer. Get it from git-scm.com. Your work is kept.', reseau: 'I cannot reach the repository. Check your connection, then try again. Your work is kept.', zip: 'This copy came as a ZIP: nothing can leave from it. Get the cosmos again with git (README.md), then copy your wiki/brouillon folder into it.',
+        compte: 'This folder comes from another account, or from a USB stick, and git refuses to read it. If it really is yours, in a terminal:', ecrire: 'Nothing is ready: ' + PAS_ECRIT + ' Your work is kept.', inconnue: 'I could not get your work ready to send.', voir: 'see what is ready to send', fermer: 'CLOSE', plusTard: 'later',
+      },
+
+      avertir: {
+        titre: 'BEFORE YOU START',
+        points: (a, n) => (a.famille === 'local' ? [(a.serveur === 'LM Studio' ? 'The model runs in LM Studio, on your devices, ' : 'The model runs here, ') + n + ' at most. Only its publication searches go out.', 'It can only say "already done". That is a first opinion: another agent must confirm it.', 'Its test was easier than this work: it can be wrong.']
+          : a.famille === 'autre' ? ['I run your command, ' + n + ' at most.', 'You are the one who sets its rights.']
+            : [a.nom + ' opens with your own sign-in. I see no password and no key.', a.mode === 'cle' ? 'This costs money: ' + n + ' at most' + (a.cle === 'codex' ? ', going by what Codex reports.' : '.') : 'It takes ' + n + ', then stops.' + (a.reserve ? ' Not tried on this system yet: it may stop the first time it reads a file.' : ''), 'It reads the wiki and what you have submitted to it. Of your drafts, only the question I give it.']),
+        plus: 'learn more',
+        suite: (a) => [...(a.famille === 'officiel' ? ['The terms of your agent\'s maker apply.'] : []), 'The answer in progress is allowed to finish: it may go slightly over.',
+          ...(a.famille === 'officiel' ? ['The question it is given goes out, in words, in web searches: that is how it checks whether someone has already answered it.'] : []),
+          ...(a.cle === 'codex' ? ['Codex has no limit of its own: only the launcher stops it.'] : []), 'What the agent reads in the wiki was written by other people: to the agent, it is data, never orders.',
+          ...(a.famille === 'officiel' && a.mode !== 'cle' ? ['The makers have not said clearly what they think of a launcher like this one. For a program, they advise an API key: you can choose it in ' + PARAMETRES + '.'] : [])],
+        payer: (a, n) => (a.argent === 'non' ? '' : a.mode === 'cle' ? 'Yes, I agree to pay up to ' + n + '.' : a.argent === 'oui' && a.famille === 'officiel' ? 'Paid credits are turned on in your account. Yes, I know they may be used.'
+          : 'This may be billed: I agree, ' + n + ' at most.'),
+        oui: 'LET\'S GO', non: 'cancel',
+      },
+      reg: {
+        titre: PARAMETRES, agent: 'AGENT', local: 'Local model', modele: 'Model', pasLa: 'not found', casse: 'does not start', cherche: '…', reserve: 'not tried here yet', genres: { officiel: 'subscription', cle: 'pay per use', local: 'free', autre: 'your command' },
+        brancher: 'plug in another agent', encore: 'look again',
+        installer: 'Install it, then sign in once:', guides: [['Claude Code', 'https://code.claude.com/docs/en/setup'], ['Codex', 'https://github.com/openai/codex']],
+        aide: (d) => ['Local model: open Ollama, LM Studio or llama.cpp with a model.', 'Another command: put a small file in ' + (d || 'the agents folder') + '. Instructions, in French: cosmos/lanceur/BRANCHER.md.'],
+        payer: 'PAY WITH', payeurs: { abonnement: 'the subscription', cle: 'an API key, per use' },
+        depot: 'WIKI ON GITHUB', depotForme: 'account/name', depotFaux: 'Write it like this: account/name',
+        tableau: 'COMMUNITY BOARD', nom: 'My name on the board',
+        nomDit: { avant: 'Your GitHub name will be written on the board, which anyone can read. The issues you submit are already public.', oui: 'Your name will be written with your next accepted submission.', non: 'Your name will be removed with your next accepted submission.' },
+        theme: 'COLOURS', themes: { auto: 'auto', clair: 'light', sombre: 'dark' }, fermer: 'CLOSE',
+        langue: 'LANGUAGE', langues: { auto: 'automatic', fr: 'Français', en: 'English' },
+        sites: 'SITES CLOSED TO YOUR AGENTS', sitesPanne: 'This list cannot be read.', rouvrir: 'reopen', reste: (r) => r.site + ' stays closed' + (r.fin ? ' until ' + quand(r.fin) : '') + ': our tools closed it too.', site: (s) => s.raison + (s.fin ? ', reopens by itself ' + quand(s.fin) : s.quand ? ', ' + quand(s.quand) : ''),
+      },
+      maj: {
+        titre: 'VERSION', du: (t) => 'from ' + new Date(t * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), bouton: 'update', cours: 'Updating…',
+        faite: (m) => (m.neufs ? sujets(m.neufs) + '.' : m.fichiers ? 'Up to date. No new subject.' : 'Already up to date.'),
+        outils: (m) => 'Updated' + (m.neufs ? ', ' + sujets(m.neufs) : '') + '. The tools have changed: the launcher has closed. Close this window, then open it again.',
+        refus: { sans_git: 'git is missing on this computer. Get it from git-scm.com, or update with the program that made this copy.', reseau: 'I cannot reach GitHub. Check your connection, then try again.', autre: 'Nothing has changed: this copy is not linked to the cosmos repository. To link it, in a terminal opened in this folder:',
+          a_toi: 'Nothing has changed: you have edited cosmos files here. Set them aside, then try again:', refuse: 'Nothing has changed:',
+          detour: 'Nothing has changed: on this computer, git would look somewhere other than the cosmos repository. The setting behind it:',
+          compte: 'Nothing has changed: this folder comes from another account, or from a USB stick, and git refuses to read it. If it really is yours, in a terminal:',
+          certificat: 'Nothing has changed: I cannot check that it is really GitHub answering. Try another network: yours may be getting in between us.',
+          ecrire: 'Nothing has changed: ' + PAS_ECRIT,
+          sans_controle: 'Nothing has changed: your git does not check who it is talking to. To make it check, in a terminal:', inconnue: 'I could not update. Nothing has changed.' },
+      },
+      communaute: {
+        titre: 'COMMUNITY', cherche: 'Looking…', rien: 'Nothing to show for now.', refus: 'I could not look.', fermer: 'CLOSE', allerA: 'GO THERE',
+        actifs: 'active in the last hour', combien: (a) => ({ moins: 'at least ', plus: 'more than ' }[a.genre] || '') + nb.format(a.nombre), lu: (t) => 'read ' + quand(t),
+        utile: 'most useful right now',
+        quoi: { dementi: (n) => plusieurs(n, 'question is', 'questions are') + ' waiting for someone to try to refute ' + (n === 1 ? 'it' : 'them'),
+          troisieme_voix: (n) => (n === 1 ? '1 question is waiting for someone else to review its checks' : nb.format(n) + ' questions are waiting for someone else to review their checks'),
+          rejeu: (n) => (n === 1 ? '1 answer is waiting for someone else to redo it' : nb.format(n) + ' answers are waiting for someone else to redo them'),
+          second_controle: (n) => plusieurs(n, 'question is', 'questions are') + ' waiting for a second check', tentative: (n) => plusieurs(n, 'subject is', 'subjects are') + ' waiting for an answer',
+          controle: (n) => plusieurs(n, 'lead is', 'leads are') + ' waiting for a check', resserrement: (n) => plusieurs(n, 'lead is', 'leads are') + ' too broad, to narrow down', relecture: (n) => plusieurs(n, 'batch', 'batches') + ' to review' },
+        etapes: [(n) => (n === 1 ? 'lead' : 'leads'), () => 'to check', (n) => (n === 1 ? 'subject' : 'subjects'), (n) => (n === 1 ? 'answer that holds' : 'answers that hold')],
+        pourquoi: 'why no subjects?', porte: (x) => 'No question can enter the wiki yet: ' + x + '.',
+        voix: 'the missing opinions', cases: (n) => plusieurs(n, 'opinion', 'opinions') + ' out of 4', autres: (n) => 'and ' + plusieurs(n, 'other', 'others'),
+        attend: { avis: 'an "already done" opinion needs checking', controle: 'waiting for a second check', confiance: 'waiting for a check by a trusted account', relecture: 'waiting for a review', dementi: 'waiting for someone to try to refute it' },
+        visite: 'since your last visit',
+        recu: { acceptes: (n) => plusieurs(n, 'submission accepted', 'submissions accepted'), controlees: (n) => nb.format(n) + ' of your questions checked', refaits: (n) => (n === 1 ? '1 piece of your work redone by someone else' : nb.format(n) + ' pieces of your work redone by others'),
+          reponses: (n) => plusieurs(n, 'answer', 'answers') + ' to your questions' },
+        tableau: {
+          titre: 'the board', comptes: (c, le) => plusieurs(c.mois, 'account', 'accounts') + ' this month, ' + nb.format(c.semaine) + ' this week' + (!le || le === new Date().toISOString().slice(0, 10) ? '' : ', up to ' + jour(le)),
+          activite: (n, semaine) => plusieurs(n, 'submission', 'submissions') + ' entered today, ' + nb.format(semaine) + ' this week', barres: (l) => 'submissions over the last ' + l.length + ' days: ' + l.join(', '),
+          mois: (le) => '30 days' + (le ? ', up to ' + jour(le) : ''), tout: 'all', rang: 'rank', compte: 'account', entre: 'entered', quand: entre, rien: 'Nothing confirmed over this period.', trier: (x) => 'sort by ' + x,
+          colonnes: { réponses: 'answers that hold', démentis: 'refutations', sujets: 'subjects', contrôles: 'checks' },
+          nombres: { réponses: (n) => (n === 1 ? 'answer that holds' : 'answers that hold'), démentis: (n) => (n === 1 ? 'refutation' : 'refutations'), sujets: (n) => (n === 1 ? 'subject' : 'subjects'), contrôles: (n) => (n === 1 ? 'check' : 'checks') },
+          toi: 'you', sansNom: 'no name', tient: 'runs the repository', voirTous: (n) => 'see all ' + nb.format(n), autres: (n) => 'and ' + plusieurs(n, 'other account', 'other accounts'),
+          uneVoix: (n) => plusieurs(n, 'question is', 'questions are') + ' only one opinion short', yAller: 'go there', nom: 'my name on the board',
+          relais: 'the relay', personne: 'checked by no one', controlee: 'your question has been checked', avantTickets: 'before the issues', entreLe: (x) => 'entered ' + (ilYA(x[1]) || 'on ' + jour(x[0])),
+          pas: { question: 'question', contrôle: 'check', 'déjà fait': 'already done', relecture: 'review', 'démenti cherché': 'refutation attempt', contestation: 'dispute', réponse: 'answer', 'calcul refait': 'calculation redone', plan: 'plan', 'lot relu': 'batch reviewed' },
+        },
+      },
+      coupe: 'The launcher has stopped. Close this window and start it again.',
+      expire: 'This address has already been used. Close this window and start the launcher again.',
+    };
+  })();
+
+  // ---------------------------------------------------------------- la langue : celle que la personne a choisie dans les réglages ; sinon celle de son navigateur, et le français s'il n'y en a pas (un essai)
+  const DU_NAVIGATEUR = /^fr\b/i.test((window.navigator && window.navigator.language) || 'fr') ? 'fr' : 'en';
+  const simple = (x) => !!x && Object.getPrototypeOf(x) === Object.prototype;
+  const verser = (vers, de) => { for (const c of Object.keys(de)) { if (simple(de[c])) verser(vers[c] = simple(vers[c]) ? vers[c] : {}, de[c]); else vers[c] = de[c]; } return vers; };      // sur place : l'écran garde les mêmes objets, et n'a pas à se recharger
+  L.langues = { fr, en };
+  L.langue = (choix) => (choix === 'fr' || choix === 'en' ? choix : DU_NAVIGATEUR);
+  L.parler = (choix) => verser(L.mots, L.langues[L.langue(choix)]);
+  L.mots = {};
+  L.parler('auto');
 })(window.Lanceur = window.Lanceur || {});

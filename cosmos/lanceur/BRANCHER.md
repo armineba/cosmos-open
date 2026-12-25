@@ -4,7 +4,7 @@ Le lanceur sait ouvrir tout programme qui lit un ordre et le suit. Un petit fich
 
 ## Le fichier
 
-Dans le dossier de données du lanceur (`brut/_cosmos/lanceur/agents/`), copie `exemple.json` sous un autre nom : lettres, chiffres, `-` et `_`. Puis, dans le lanceur : l'engrenage, « brancher un autre agent », « chercher encore ».
+Dans le dossier de données du lanceur (`brut/_cosmos/lanceur/agents/`), copie `exemple.json` sous un autre nom : lettres, chiffres, `-` et `_`. Puis, dans le lanceur : PARAMÈTRES, « brancher un autre agent », « chercher encore » (en anglais : SETTINGS, « plug in another agent », « look again »).
 
 ```json
 {"nom": "Mon agent",

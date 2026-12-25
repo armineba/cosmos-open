@@ -40,13 +40,18 @@ class Illisible(ValueError):
 
 
 # ================================================================ ce qui se calcule ici
+PORTE = (('pas_mesure', r'on n\'a pas encore mesuré combien'),      # pourquoi aucune question n'entre encore dans le wiki, tel que le dit wiki.py -> un code (conduite.code_de)
+         ('laisse', r'le contrôle laisse encore passer (\d+) idées? déjà faites? sur (\d+)(?:, mesuré le ([\d/]+))?(?: \(intervalle à 95 % : (.+)\))?'))
+
+
 def panneaux(S, index, titres, siens, compte, depuis):
     """S : une session qui ne partira pas ; elle sait ce que cet agent-là pourrait prendre. index : wiki/index.json. siens : ce que la personne a déposé d'ici ; compte : son nom chez GitHub, ou None ;
     depuis : combien de lignes avait le registre à sa dernière visite, ou None. Un panneau sans donnée vaut None, ou une liste vide."""
     w = S.W.Wiki(S.ici)
     T = session.les_taches(S.W, w)                             # None avec un outil d'avant : ni « le plus utile », ni les quatre cases
     manquent = voix(T, titres) if T else []
-    r = {'chemin': chemin(S.W, index), 'utile': T and utile(S, w, T), 'porte': T and T['porte'], 'voix': manquent[:VUES], 'autres': len(manquent[VUES:]), 'visite': None, 'lignes': None, 'numero': None}
+    porte = T and T['porte']
+    r = {'chemin': chemin(S.W, index), 'utile': T and utile(S, w, T), 'porte': porte, 'porte_code': porte and conduite.code_de(porte, PORTE), 'voix': manquent[:VUES], 'autres': len(manquent[VUES:]), 'visite': None, 'lignes': None, 'numero': None}
     try:
         lignes = S.W.journal(S.ici)
     except S.W.JournalAbime:                                   # l'outil le dira à qui dépose ; ici, il manque un panneau, et la visite d'avant reste la dernière
