@@ -154,6 +154,7 @@ async function main() {
   const dejaLa = LOGICIEL ? surLaCarte() : [];
   const profil = path.join(RACINE, 'brut', '_chrome_profil' + (PORT === 8787 ? '' : '_' + PORT));   // profil à part, dans brut/ : celui de la personne n'est pas touché
   enfants.push(spawn(CHROME, ['--headless=new', '--remote-debugging-port=' + PORT_CHROME, '--user-data-dir=' + profil, '--no-first-run',
+    '--disable-component-update', '--disable-background-networking', '--disable-default-apps', '--disable-extensions', '--disable-sync',   // aucun téléchargement par le navigateur
     '--no-default-browser-check', '--hide-scrollbars', '--mute-audio', '--window-size=1600,900', ...RENDU, ...(process.getuid && process.getuid() === 0 ? ['--no-sandbox'] : []),   // Linux en root : Chrome refuse de partir autrement
      'about:blank'], { stdio: 'ignore' }));
   if (LOGICIEL) try { os.setPriority(enfants[enfants.length - 1].pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch (e) { /* sans gravité */ }
