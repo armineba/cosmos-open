@@ -196,7 +196,7 @@ def test_partir_pendant_que_l_agent_se_relit(tmp_path, monkeypatch):
             with L.cond:
                 L.etat['agent'], L.etat['limites'] = agent, lim
         return lambda: (threading.Thread(target=fil, daemon=True).start(), time.sleep(0.2), vrai())[-1]
-    monkeypatch.setattr(L, 'donner', lambda *a: partis.append(a[-2:]))
+    monkeypatch.setattr(L, 'donner', lambda *a: partis.append(a[-3:-1]))
     relit = {'phase': 'cherche'}, {'phase': 'lecture'}
     L.etat['agent'], L.etat['limites'] = relit
     L.genre_du_don = change(pret, limites)
@@ -223,7 +223,7 @@ def test_deux_clics_rapproches_sur_deux_agents(tmp_path, monkeypatch):
     monkeypatch.setattr(agents, 'limites', limites)
     L = ouvrir(tmp_path, jusque=None)
     L.reglages = L.etat['reglages'] = dict(L.reglages, averti=['claude', 'codex'], agent='codex')
-    monkeypatch.setattr(L, 'donner', lambda *a: partis.append((a[-2]['cle'], a[-1]['cle'])))
+    monkeypatch.setattr(L, 'donner', lambda *a: partis.append((a[-3]['cle'], a[-2]['cle'])))
     vieux = threading.Thread(target=L.regarder_agents, args=(60,))
     vieux.start()
     fin = time.time() + 10

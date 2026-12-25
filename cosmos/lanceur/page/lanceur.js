@@ -126,6 +126,17 @@
     peindreDon(); peindreDepart();
   });
 
+  // ---------------------------------------------------------------- la part de l'ordinateur : combien d'agents travaillent en même temps. Elle se choisit dans PARAMÈTRES ; l'accueil dit ce qu'elle donne
+  const PARTS = [{ mode: 'un' }, { mode: 'part', part: 0.5 }, { mode: 'part', part: 0.8 }, { mode: 'part', part: 1 }, { mode: 'adaptatif' }];
+  const reglee = () => E.reglages.puissance || PARTS[0], pareil = (a, b) => a.mode === b.mode && (a.mode !== 'part' || Math.abs(a.part - b.part) < 1e-9), rangee = (r) => (r.mode === 'un' ? 0 : r.mode === 'part' ? r.part : 2);
+  function place(r) {                                           // ce que ce réglage donne maintenant : { n, limite } ; su : l'ordinateur l'a dit. Sinon, un seul agent
+    const m = E.machine || {}, l = m.phase === 'lu' ? m.choix || [] : [];      // un lanceur plus ancien n'en dit rien
+    if (r.mode === 'un' || m.un_seul || E.agent.famille === 'local') return { n: 1, su: true };
+    const c = l.filter((x) => x.mode === r.mode && (r.mode !== 'part' || x.part >= r.part - 1e-9)).sort((a, b) => a.part - b.part)[0];      // une part écrite à la main : la sienne si le lanceur la donne, sinon celle du dessus, et « jusqu'à » reste vrai
+    return c ? { n: Math.min(20, Math.max(1, Math.floor(c.agents) || 1)), limite: c.limite, su: true } : { n: 1 };      // zéro : plus de place, mais le premier agent part toujours
+  }
+  const annonce = () => { const n = place(reglee()).n; return travail === 'resoudre' && choisis.size ? Math.min(n, choisis.size) : n; };      // ce que dit la phrase de départ, et ce que la session ne dépassera pas : un agent par sujet choisi, au plus
+
   // ---------------------------------------------------------------- chercher, résoudre, et les sujets du wiki
   function choisir(quoi, metier = null) {                       // un clic sur CHERCHER ou RÉSOUDRE : pas de métier en particulier
     travail = quoi; premier = metier;
@@ -159,24 +170,24 @@
     geste = ['absent', 'casse'].includes(E.agent.phase) ? [M.brancher, reglages] : local ? autre : !x ? [M.lancer, lancer] : { aucun: [M.essayer, () => agir('essayer')], cours: [M.session.arreter, () => agir('arreter')], panne: [M.encore, () => agir('essayer')], fini: autre }[x.phase];
     $('lancer').textContent = geste[0]; const rien = [P.zip, P.maj].includes(non); $('lancer').disabled = rien || !(local || x || geste[1] === reglages) && !!non;
     if (local || x || non) { p.textContent = rien ? non : local ? P.essai.resoudre : x ? dire(P.essai[x.phase === 'fini' ? 'rate' : x.phase], x) : non; return; }
-    p.replaceChildren((travail === 'chercher' ? P.chercher : choisis.size ? P.choisis(choisis.size) : P.file) + ' · ' + (premier ? S.metiers[premier] + ' · ' : ''), el('b', '', combien));
+    p.replaceChildren((travail === 'chercher' ? P.chercher : choisis.size ? P.choisis(choisis.size) : P.file) + ' · ' + (premier ? S.metiers[premier] + ' · ' : ''), el('b', '', combien), ' · ' + P.agents(annonce()));
   }
   let geste = [M.lancer, () => {}];
   $('lancer').onclick = () => geste[1]();
   function lancer() {
-    const a = E.agent, d = $('avertir'), A = M.avertir, fermer = () => d.close();
+    const a = E.agent, d = $('avertir'), A = M.avertir, fermer = () => d.close(), agents = annonce();      // agents : le nombre lu au moment du clic
     const payant = A.payer(a, montant()), vu = { genre: mesure().genre, valeur: don }, accord_ = payant ? Object.assign({ agent: a.cle, argent: a.argent }, vu) : null;      // le oui dit pour quoi il est donné : le lanceur le compare
-    if (E.reglages.averti.includes(a.cle) && !payant) return partir(a, vu, null);
-    const oui = bouton(A.oui, async () => { d.close(); await agir('averti', { agent: a.cle }); partir(a, vu, accord_); }, 'fort'), titre = el('h2', '', A.titre);
+    if (E.reglages.averti.includes(a.cle) && !payant) return partir(a, vu, null, agents);
+    const oui = bouton(A.oui, async () => { d.close(); await agir('averti', { agent: a.cle }); partir(a, vu, accord_, agents); }, 'fort'), titre = el('h2', '', A.titre);
     titre.id = 'avertir-titre';
     let accord = '';
     if (payant) { const c = el('input'); c.type = 'checkbox'; oui.disabled = true; c.onchange = () => { oui.disabled = !c.checked; }; accord = el('label', 'oui', c, el('span', '', payant)); }      // jamais coché d'avance, redemandé à chaque fois
     const liste = (l) => el('ul', '', ...l.map((x) => el('li', '', x)));
-    d.replaceChildren(titre, liste(A.points(a, montant())), el('details', '', el('summary', '', A.plus), liste(A.suite(a))), accord, el('div', 'boutons', bouton(A.non, fermer), oui));
+    d.replaceChildren(titre, liste(A.points(a, montant(), agents)), el('details', '', el('summary', '', A.plus), liste(A.suite(a))), accord, el('div', 'boutons', bouton(A.non, fermer), oui));
     d.showModal();
   }
-  async function partir(a, don, accord) {                       // a : l'agent que la personne avait sous les yeux
-    const r = await agir('partir', { agent: a.cle, travail, sujets: travail === 'resoudre' ? [...choisis] : [], metier: premier, don, accord });
+  async function partir(a, don, accord, agents) {               // a, agents : l'agent et le nombre que la personne avait sous les yeux
+    const r = await agir('partir', { agent: a.cle, travail, sujets: travail === 'resoudre' ? [...choisis] : [], metier: premier, don, accord, agents });
     if (r && !r.ok) { $('phrase').textContent = M.phrase.change; agir('agent'); }                    // refusé : ce que la personne a vu n'est plus vrai
   }
 
@@ -190,23 +201,30 @@
     for (const x of ['don', 'travail', 'depart']) $(x).classList.toggle('range', la);
     if (passe && !document.querySelector('dialog[open]')) $(la ? 's-titre' : 'chercher').focus();
     if (!la) return;
-    const refus = s.phase === 'refus', finie = s.phase === 'finie';
-    $('s-titre').textContent = refus ? S.pasParti : finie ? S.fini : s.phase === 'arrete' ? S.arrete : S.metiers[s.metier] || S.prepare;
+    const refus = s.phase === 'refus', finie = s.phase === 'finie', equipe = (vit && s.agents) || [], ici = equipe.length, deux = ici > 1;
+    const libre = vit && s.phase !== 'arrete' && !!s.agents && !ici, attente = libre && s.permis === 0, rien = attente || (libre && s.phase === 'prepare');      // rien : personne au travail ; les champs d'une session à un seul parlent encore du dernier
+    const sur = Math.max(s.annonce || s.permis || 0, ici), serre = attente || ici > s.permis;      // sur : ce qui était annoncé au clic
+    const ou = typeof s.permis === 'number' && (attente || (s.phase === 'travaille' && ici && sur > 1)) ? S.place(ici, s.permis, sur, S.limites[s.limite]) : '';      // un seul agent annoncé : l'écran d'une session à un seul
+    $('s-titre').textContent = refus ? S.pasParti : finie ? S.fini : s.phase === 'arrete' ? S.arrete : deux ? S.auTravail(ici) : attente ? S.attente : (!rien && S.metiers[s.metier]) || S.prepare;
     const avance = s.genre === 'minutes' && vit && s.debut ? Math.min(1, (Date.now() / 1000 - s.debut) / 60 / s.valeur) : s.avance || 0;
     $('s-reste').textContent = refus ? '' : finie ? S.bilan(s) : S.donne[s.genre] ? S.donne[s.genre](s.valeur * avance, s.valeur) : '';
     $('s-jauge').hidden = refus; $('s-jauge').firstElementChild.style.width = 100 * avance + '%'; $('s-jauge').setAttribute('aria-valuenow', Math.round(100 * avance)); $('s-jauge').setAttribute('aria-label', M.don.titre);
     const fermes = E.sites.liste.length;
     if (depuis[0] !== s.fait + s.numero) { depuis = [s.fait + s.numero, Date.now()]; if (s.fait === 'prend') setTimeout(() => { if (E) peindreSession(); }, 6100); }
     const patiente = !finie && s.fait === 'prend' && Date.now() - depuis[1] > 6000;                      // un agent coupé pendant qu'il réservait laisse son verrou une minute
-    if (!change('session', s.phase, s.titre, s.fait, s.sur, s.deposes, s.raison, s.code, finie && fermes, patiente, E.maj.phase === 'cours')) return;
-    $('s-sujet').textContent = vit ? s.titre || '' : '';
+    if (!change('session', s.phase, s.titre, s.fait, s.sur, s.deposes, s.raison, s.code, finie && fermes, patiente, E.maj.phase === 'cours', deux && equipe, ou, serre, rien)) return;
+    $('s-place').textContent = ou; $('s-place').className = serre ? 'attention' : '';
+    $('s-agents').hidden = !deux; $('s-fait').hidden = deux || rien;    // à plusieurs, une ligne par agent
+    $('s-agents').replaceChildren(...(deux ? equipe : []).map((a) => { const l = el('li', '', el('b', '', S.courts[a.metier] || a.metier), el('span', '', a.titre), el('small', '', S.courts[a.fait] || S.faits[a.fait] || '')); l.title = a.sur || ''; return l; }));
+    $('s-sujet').textContent = vit && !deux && !rien ? s.titre || '' : '';
     $('s-fait').textContent = refus ? S.refus[s.code] || S.refus.inconnue : finie ? S.raisons[s.raison] || '' : patiente ? S.patiente : (S.faits[s.fait] || '') + (s.sur ? M.deuxPoints + s.sur : '');
     const l = s.deposes || [];
     $('s-deposes').replaceChildren(...l.map((d) => el('li', '', [S.genres[d.genre] || d.genre, d.titre].filter(Boolean).join(' · '), d.verdict ? el('small', '', ' · ' + M.outil.verdict(d.verdict) + (d.a_confirmer ? S.aConfirmer : '')) : '')), finie && !l.length ? el('li', 'neant', E.agent.famille === 'local' && s.taches ? S.rienLocal(s.taches) : S.rien) : '');
     const technique = refus ? s.detail : finie && ['panne', 'erreur'].includes(s.raison) ? s.panne : '';
     if (technique) $('s-fait').append(el('details', '', el('summary', '', M.detail), el('code', '', technique)));
+    if (!change('boutons', vit, s.phase === 'arrete', finie && fermes, finie && !!l.length, E.maj.phase === 'cours')) return;      // un agent bouge sans arrêt : ARRÊTER ne disparaît pas sous le doigt
     const garde = $('s-boutons').contains(document.activeElement);
-    $('s-boutons').replaceChildren(...(vit ? [bouton(S.arreter, () => agir('arreter'), 'fort')] : [bouton(S.retour, () => agir('ranger')), finie && fermes ? bouton(S.sites(fermes), reglages) : '', finie && l.length ? bouton(S.envoyer, () => envoyer(), 'fort') : '']).filter(Boolean));
+    $('s-boutons').replaceChildren(...(vit ? [bouton(S.arreter, () => agir('arreter'), 'fort')] : [bouton(S.retour, () => agir('ranger')), finie && fermes ? bouton(S.sites(fermes), () => { reglages(); const s = $('reglages').querySelector('.site'); if (s) { s.querySelector('button').focus(); s.parentElement.scrollIntoView(); } }) : '', finie && l.length ? bouton(S.envoyer, () => envoyer(), 'fort') : '']).filter(Boolean));
     if (s.phase === 'arrete') $('s-boutons').firstChild.disabled = true;
     if (finie && l.length) $('s-boutons').lastChild.disabled = E.maj.phase === 'cours';
     if (garde) $('s-boutons').lastChild.focus();
@@ -318,10 +336,32 @@
     d.replaceChildren(titre,
       groupe(R.agent, ...['claude', 'codex'].map((c) => ligne(la(c), M.outils[c], c === a.cle && a.mode === 'cle' ? R.genres.cle : R.genres.officiel)), ligne(la('local'), R.local, R.genres.local, modeles), ...autres.map((x) => ligne(x, x.nom, R.genres.autre)), aide),
       a.famille === 'officiel' ? groupe(R.payer, ...Object.entries(R.payeurs).map(([v, dit]) => radio('payer', (['cle', 'abonnement'].includes(a.mode) ? a.mode : E.reglages.payer) === v, regler('payer', v), el('span', '', dit)))) : '',
-      groupe(R.depot, depot, faute), fermes.length || sites.faute ? groupe(R.sites, ...fermes, sites.faute && !sites.liste.some((s) => s.site === sites.site) ? el('p', 'attention', sites.site ? M.outil.site(sites) : R.sitesPanne) : '', sites.faute && !sites.site ? el('details', '', el('summary', '', M.detail), el('code', '', sites.faute)) : '') : '', groupe(R.tableau, el('label', '', nom, el('span', '', R.nom)), nomDit), version(groupe), couleurs, langues,
+      puissance(), groupe(R.depot, depot, faute), fermes.length || sites.faute ? groupe(R.sites, ...fermes, sites.faute && !sites.liste.some((s) => s.site === sites.site) ? el('p', 'attention', sites.site ? M.outil.site(sites) : R.sitesPanne) : '', sites.faute && !sites.site ? el('details', '', el('summary', '', M.detail), el('code', '', sites.faute)) : '') : '', groupe(R.tableau, el('label', '', nom, el('span', '', R.nom)), nomDit), version(groupe), couleurs, langues,
       el('div', 'boutons', fin));
     if (rang >= 0) (touches()[rang] || d.querySelector('.boutons button')).focus();
   }
+
+  function puissance() {                                        // la part de l'ordinateur : un choix par ligne, et le nombre d'agents qu'il donne maintenant
+    const m = E.machine;
+    if (!m) return '';                                          // un lanceur plus ancien : un agent à la fois, et rien à régler
+    const P = M.puissance, r = reglee(), dit = (x) => el('p', 'dit', x);
+    const seul = m.un_seul || (E.agent.famille === 'local' ? 'modele_local' : m.phase === 'inconnu' ? 'mesure' : null), choix = seul ? [] : PARTS.some((x) => pareil(x, r)) ? PARTS : [...PARTS, r].sort((a, b) => rangee(a) - rangee(b)), limite = S.limites[place(r).limite];
+    const f = el('fieldset', '', el('legend', '', P.titre), seul ? el('p', '', P.seuls[seul]) : '',
+      ...choix.map((x) => radio('puissance', pareil(x, r), () => garder(x), el('span', '', P.choix(x)), enCours() || !place(x).su ? '' : el('small', '', M.phrase.agents(place(x).n)))),      // pendant une session, ce qui est libre ne compte plus la place des agents au travail : c'est l'écran de la session qui dit combien
+      seul ? '' : dit(P.adaptatif), m.phase === 'lecture' ? dit(P.lecture) : m.coeurs ? dit([P.machine(m), !enCours() && limite].filter(Boolean).join(' · ')) : seul ? '' : dit(P.illisible), m.carte ? dit(P.carte(m.carte, E.agent.famille === 'officiel')) : '');
+    f.id = 'puissance'; return f;
+  }
+  function repeindrePuissance() {                               // cette partie seule : l'ordinateur est relu souvent, et le reste de la boîte n'a pas à bouger
+    const a = $('puissance'), b = puissance();
+    if (!a || !b) return;
+    const rang = [...a.querySelectorAll('input')].indexOf(document.activeElement); a.replaceWith(b);
+    if (rang >= 0) (b.querySelectorAll('input')[rang] || $('reglages').querySelector('.boutons button')).focus();
+  }
+  let file = Promise.resolve();
+  const garder = (v) => { file = file.then(async () => {        // l'un après l'autre : le dernier choisi est le dernier gardé
+    const r = await agir('regler', { cle: 'puissance', valeur: v });
+    if (!r || !r.ok || (await r.json()).refuse) repeindrePuissance();      // pas gardé : l'écran dit ce qui vaut
+  }); };
 
   function version(groupe) {                                    // d'où vient cette copie, et le seul bouton qui va chercher du neuf
     const V = M.maj, m = E.maj, cours = m.phase === 'cours', technique = m.phase === 'refus' && ['reseau', 'certificat', 'ecrire', 'inconnue'].includes(m.code) && m.detail;
@@ -368,10 +408,11 @@
     if (change('voir', pret, arrive)) { $('voir').disabled = !pret; $('voir').lastChild.textContent = arrive ? M.voirAttend : M.voir; }
     if (change('don', E.agent, E.limites, E.don)) peindreDon();
     if (E.agent.phase !== 'cherche' && change('reglages', E.agent, E.reglages, E.sites, E.maj, enCours()) && $('reglages').open && !$('reglages').contains(document.activeElement.closest('input[type=text], select'))) peindreReglages();
+    if (change('machine', E.machine, E.agent, enCours()) && $('reglages').open) repeindrePuissance();
     if (change('preuves', E.preuves)) { $('resoudre').disabled = !E.preuves; $('preuves').hidden = E.preuves; $('preuves').textContent = M.preuves; }
     if (change('wiki', E.wiki) && travail === 'resoudre') choisir(travail, premier);
     if (change('theme', E.reglages.theme)) { if (E.reglages.theme === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = E.reglages.theme; }
-    if (change('depart', E.agent, E.limites, E.cosmos.phase, E.wiki, E.session.phase, E.maj.phase)) peindreDepart();
+    if (change('depart', E.agent, E.limites, E.cosmos.phase, E.wiki, E.session.phase, E.maj.phase, E.machine, E.reglages.puissance)) peindreDepart();
     peindreSession();
     if (change('neuf', E.neuf, E.maj, E.session.phase, occupe())) peindreNeuf();
     if (change('envoi', E.envoi, E.github, E.reglages.depot) && $('envoi').open) peindreEnvoi();

@@ -50,7 +50,7 @@ def pret(tmp_path, agent='claude', autre=None, averti=('claude', 'codex', 'autre
         (tmp_path / 'donnees' / 'lanceur' / 'agents' / 'mien.json').write_text(json.dumps(autre), encoding='utf-8')
     poser(tmp_path, **{agent: dict({'limites': LIMITES} if agent == 'claude' else {'semaine': [41, None], 'cinq_heures': [5, None]} if agent == 'codex' else {}, **role)})
     L = la.Lanceur(str(tmp_path / 'donnees'))
-    L.reglages = L.etat['reglages'] = dict(L.reglages, averti=list(averti), payer=payer, agent='autre:mien' if autre is not None else None)
+    L.reglages = L.etat['reglages'] = dict(L.reglages, averti=list(averti), payer=payer, agent='autre:mien' if autre is not None else None, puissance={'mode': 'un'})      # un agent à la fois, quelle que soit la place libre sur la machine de l'essai ; à plusieurs : test_lanceur_plusieurs.py
     L.regarder_agents()
     return L
 
@@ -60,10 +60,10 @@ def oui(L, genre, valeur, **k):
     return dict({'agent': L.etat['agent']['cle'], 'argent': L.etat['agent']['argent'], 'genre': genre, 'valeur': valeur}, **k)
 
 
-def donner(L, genre, valeur, travail='chercher', sujets=(), accord='comme il faut', attendre=60):
+def donner(L, genre, valeur, travail='chercher', sujets=(), accord='comme il faut', attendre=60, **plus):
     if accord == 'comme il faut':
         accord = oui(L, genre, valeur) if L.etat['agent']['argent'] != 'non' else None
-    L.partir({'travail': travail, 'sujets': list(sujets), 'don': {'genre': genre, 'valeur': valeur}, 'accord': accord})
+    L.partir({'travail': travail, 'sujets': list(sujets), 'don': {'genre': genre, 'valeur': valeur}, 'accord': accord, **plus})
     if attendre:
         L.fil.join(attendre)
         assert not L.fil.is_alive(), L.etat['session']
