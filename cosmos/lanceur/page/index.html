@@ -17,7 +17,7 @@
     <canvas id="ciel" aria-hidden="true"></canvas>
     <h1><span id="titre" aria-hidden="true"></span><span class="lu">Cosmos</span></h1>
     <button id="ouvrir-reglages" type="button" class="discret"></button>
-    <button id="voir" type="button" class="fort" disabled></button>
+    <div id="portes"><button id="voir" type="button" class="fort" disabled></button><button id="ouvrir-communaute" type="button" class="fort"></button></div>
   </header>
 
   <section id="etat" aria-label="État"><div id="puces"></div><div id="lignes" aria-live="polite"></div></section>
@@ -64,6 +64,7 @@
 <dialog id="reglages" aria-labelledby="reglages-titre"></dialog>
 <dialog id="avertir" aria-labelledby="avertir-titre"></dialog>
 <dialog id="envoi" aria-labelledby="envoi-titre"></dialog>
+<dialog id="communaute" aria-labelledby="communaute-titre"></dialog>
 <div id="coupe" role="alert" hidden></div>
 <noscript>Cette fenêtre a besoin de JavaScript.</noscript>
 </body>
