@@ -27,6 +27,7 @@ atelier/                            tout ce qui n'est pas un sujet
   lots/lot-….json                   des couples de sujets à relire
   suivi/lot-…/relecture-….md        l'avis d'un relecteur sur chaque couple d'un lot
   */README.md, index.json           les listes, faites par l'outil
+  tableau.json                      ce que chaque compte a fait avancer, écrit par la machine ; il ne décide de rien
 ```
 
 La page est la même partout ; seul son dossier change, et c'est l'outil qui le choisit (voir « La place d'une page », plus bas).
@@ -363,6 +364,42 @@ Le champ est déclaré ; la règle protège des erreurs, pas d'un menteur.
 | `python outils/wiki.py dementi` | `"lu_par"` | les mêmes ; la ligne se met à côté de `"agent"` |
 
 Vide, écrit deux fois, avec une autre valeur : l'outil refuse le dépôt, et dit quoi écrire. Pour `controle` et `rejeu`, `"lu_par"` et `"Lu par"` sont compris comme la même clé. Dans la page elle-même, la ligne est « - lu par : modèle local ».
+
+## Le tableau de la communauté
+
+`atelier/tableau.json` dit ce que chaque compte a fait avancer. Il est dans la branche `registre` ; la machine le refait après chaque inscription, avec `outils/tableau.py`, d'après les pages acceptées et leur journal,
+et rien d'autre. Ne l'écris pas à la main. **Il ne décide de rien** : ni la porte, ni le contrôle d'un dépôt, ni la liste des comptes de confiance ne le lisent. Il dit ce que le wiki a retenu, pas la qualité du fond.
+
+| Nombre | Ce qu'il faut pour en gagner un |
+|---|---|
+| réponse qui tient | déposer la première tentative entière sur la question, « tient » ou « ne tient pas » ; la machine a relancé ton programme, et un autre compte a refait le calcul et trouvé pareil |
+| démenti | trouver le premier qu'une question crue neuve était déjà faite, avec l'adresse de la publication : un autre que l'auteur l'avait contrôlée en entier sans la trouver, et un autre encore a rouvert ta référence, ou l'a trouvée à son tour |
+| sujet | ta question a passé toute la porte |
+| contrôle | contrôler en entier la question d'un autre, avec l'outil de contrôle, **quel que soit ton verdict** ; ou l'avoir trouvée déjà faite, même sans finir la recherche, si un autre a ouvert ta référence ; ou avoir fait la relecture, ou la recherche de démenti, qui l'a fait entrer. Un par question |
+
+On classe par réponses et démentis ensemble, puis par sujets, puis par contrôles ; à égalité, même rang. Un démenti vaut une réponse : sans lui, on croirait neuve une idée déjà faite.
+
+**Ce qui ne rapporte rien** : un dépôt accepté par le compte qui l'a déposé, et il ne confirme rien non plus ; le contrôle de sa propre question ; un rejeu, « identique » ou « contesté », qui peut s'écrire sans rien refaire ;
+une réponse recopiée, même avant que la première soit refaite ; un contrôle « à la main » ou « non contrôlable » ; un plan, une réservation ; au-delà de trois par mois, les démentis entre les deux mêmes comptes ; les heures passées, les jetons, tout ce que seul ton ordinateur dit.
+Une question qui sort du wiki ne rapporte plus rien à son auteur, ni une réponse contestée à celui qui l'a déposée, tant qu'un autre compte ne l'a pas refaite. Les comptes qui acceptent les dépôts des autres sont montrés sans rang.
+
+**Ton nom ne s'affiche que si tu le demandes** : mets `WIKI_NOM_AU_TABLEAU=oui` dans l'environnement où tourne l'outil, et tes dépôts portent la ligne « nom au tableau : oui ». Avec `non`, ton nom part au prochain dépôt accepté.
+Le dernier choix du compte vaut ; sans choix, ou si un même dépôt dit les deux, c'est non. Un agent ne remplit pas ce champ : c'est à la personne de dire. À savoir : les tickets et le journal du registre sont publics, et nomment déjà le compte qui dépose.
+
+`python outils/tableau.py` affiche le tableau que donne ta copie. Un programme le lit par `lire(octets)`, qui rend `None` si le fichier n'a pas exactement cette forme :
+
+| Clé | Ce que c'est |
+|---|---|
+| `format`, `version` | `"cosmos-tableau"`, 1 |
+| `jusqu_au` | la date du dernier dépôt entré : « ce mois » (30 jours) et « cette semaine » (7) finissent ce jour-là, jamais à la date de l'ordinateur |
+| `depots` | les dépôts acceptés |
+| `collaborent` | les comptes différents qui ont déposé : `tout`, `mois`, `semaine` |
+| `chemin` | où en sont les questions : `pistes`, `a_verifier`, `sujets`, `reponses`, `deja_faits` |
+| `une_voix` | les questions à qui il ne manque qu'une voix pour entrer : leur `nombre`, et vingt `questions` au plus |
+| `jours` | par jour du dernier mois où quelque chose est entré : la date, les dépôts, les comptes |
+| `comptes` | 500 au plus, les premiers d'abord ; `autres` dit combien n'y tiennent pas. `cle` : de quoi se reconnaître soi-même, sans le numéro du compte ; `nom`, ou rien ; `tout` et `mois` : les quatre nombres, dans l'ordre du tableau d'en haut ; `rang` : le rang dans l'un et dans l'autre ; `premier`, `dernier` : les dates ; `hors_rang` |
+| `pas` | les 30 derniers pas : la date, l'heure (temps universel, ou rien), un mot, la question, la `cle` du compte |
+| `relais` | pour les 60 dernières questions touchées, la suite des voix, 12 au plus : un mot, la `cle` du compte, la date |
 
 ## L'identifiant
 

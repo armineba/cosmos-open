@@ -130,6 +130,9 @@ LU_PAR = Champ('lu par', 'choix', choix=(LOCAL_LU, 'agent en ligne'), facultatif
 LU_DIT = ' ; écrire exactement « lu par : %s » ou « lu par : %s »' % LU_PAR.choix          # une faute de frappe ne doit jamais faire de l'avis d'un modèle local un avis ordinaire
 ARRETENT = ('déjà fait', 'en cours ailleurs')                 # les deux verdicts qui écartent une question
 
+AU_TABLEAU = Champ('nom au tableau', 'choix', auto=True, facultatif=True, choix=('oui', 'non'))                  # montrer le nom du compte dans atelier/tableau.json ; le dernier choix du compte vaut
+VEUT_SON_NOM = 'WIKI_NOM_AU_TABLEAU'                          # la variable où la personne, ou le lanceur pour elle, le dit
+
 GENRES = {
     'prob': {
         'mot': 'problématique', 'commande': 'nouvelle', 'titre': 'quelques mots simples',
@@ -146,7 +149,7 @@ GENRES = {
             Champ('données', inconnu=True, aide='version des données utilisées'),
             Champ('plus étroite que', 'lien', facultatif=True, aide='prob-… déjà connue, dont cette page garde la seule part neuve'),
             Champ('autre question que', 'lien', facultatif=True, aide='prob-… qui porte déjà sur ces deux sujets, mais demande autre chose'),
-            Champ('question de départ', auto=True, facultatif=True), EDITION, *DON,
+            Champ('question de départ', auto=True, facultatif=True), EDITION, AU_TABLEAU, *DON,
         ],
         'sections': [
             Champ('Question', 'question', aide='une ou deux phrases en français, sans mot de métier, avec « ? »'),
@@ -172,7 +175,7 @@ GENRES = {
             Champ('recherche web propre', 'choix', choix=('oui', 'non'), facultatif=True, aide='« oui » si tu as cherché toi-même sur le web, sans reprendre '
                   'les recherches d\'un autre ; sur les deux contrôles qui admettent une page, il en faut un'),
             Champ('question visée', facultatif=True, aide='la question de la page, recopiée au début de ton travail, en français ou dans les deux langues ; l\'outil refuse si elle a changé depuis, et ne garde que l\'empreinte des deux'),
-            Champ('preuve', inconnu=True, aide='où trouver le dossier complet ; se remplit tout seul avec « --preuve fichier »'), *DON,
+            Champ('preuve', inconnu=True, aide='où trouver le dossier complet ; se remplit tout seul avec « --preuve fichier »'), AU_TABLEAU, *DON,
         ],
         'sections': [
             Champ('Sources interrogées', aide='chaque base ou moteur, avec la date, et ceux qui n\'ont pas répondu ; le web s\'écrit « web : nom du moteur, AAAA-MM-JJ »'),
@@ -189,7 +192,7 @@ GENRES = {
             Champ('portée', 'choix', aide='toute la question, une partie (un pays…), ou une variante', choix=('entière', 'partie', 'variante')),
             Champ('verdict', 'choix', choix=('tient', 'ne tient pas', 'indécis')),
             Champ('question visée', facultatif=True, aide='la question de la page, recopiée au début de ton travail, en français ou dans les deux langues ; l\'outil refuse si elle a changé depuis, et ne garde que l\'empreinte des deux'),
-            Champ('code', inconnu=True, aide='où trouver le code ; se remplit tout seul avec « --code dossier »'), EDITION, *DON,
+            Champ('code', inconnu=True, aide='où trouver le code ; se remplit tout seul avec « --code dossier »'), EDITION, AU_TABLEAU, *DON,
         ],
         'sections': [
             Champ('Ce qui a été testé', aide='la question exacte, et ce qui n\'a pas été couvert'),
@@ -206,7 +209,7 @@ GENRES = {
             PROB, Champ('fichier rejoué', 'lien', aide='tent-… ou controle-…'), AGENT, LU_PAR, DATE,
             Champ('étape', 'choix', auto=True, facultatif=True, choix=('démenti',)),                  # écrit par « wiki.py dementi »
             Champ('résultat', 'choix', choix=('identique', 'contesté')),
-            Champ('réponse retrouvée', 'empreinte', facultatif=True, aide='laisser vide : après « wiki.py lancer tent-… », l\'outil la remplit lui-même'), *DON,
+            Champ('réponse retrouvée', 'empreinte', facultatif=True, aide='laisser vide : après « wiki.py lancer tent-… », l\'outil la remplit lui-même'), AU_TABLEAU, *DON,
         ],
         'sections': [
             Champ('Ce qui a été refait', aide='commande lancée, code repris ou réécrit, données'),
@@ -215,7 +218,7 @@ GENRES = {
         ]},
     'plan': {
         'mot': 'plan de test', 'commande': 'plan', 'titre': 'comment on saurait, en quelques mots',
-        'entete': COMMUNS + [PROB, AGENT, DATE, *DON],
+        'entete': COMMUNS + [PROB, AGENT, DATE, AU_TABLEAU, *DON],
         'sections': [
             Champ('Mesure', aide='le nombre à calculer, et sur quoi'),
             Champ('Données', aide='publiques et gratuites, avec leur adresse ; dire si tu les as ouvertes'),
@@ -226,7 +229,7 @@ GENRES = {
         ]},
     'relecture': {
         'mot': 'relecture', 'commande': 'relecture', 'titre': 'Relecture d\'un lot',
-        'entete': COMMUNS + [Champ('lot', 'lien', aide='lot-…'), AGENT, DATE, *DON],
+        'entete': COMMUNS + [Champ('lot', 'lien', aide='lot-…'), AGENT, DATE, AU_TABLEAU, *DON],
         'sections': [
             Champ('Gardés', aide='une ligne par couple gardé, « 12 : prob-… » ; « aucun » sinon'),
             Champ('Rejetés', aide='« 3 : motif », « 4, 9 : motif ; note » ; motifs dans consignes/relecture.md'),
@@ -2446,6 +2449,8 @@ def creer(w, genre, champs, joint=None, etape=''):
         fautes.append('champ « agent » : ' + pas_son_nom(valeurs['agent']))
     if etape:
         valeurs['étape'] = etape
+    if os.environ.get(VEUT_SON_NOM) in AU_TABLEAU.choix:
+        valeurs[AU_TABLEAU.nom] = os.environ[VEUT_SON_NOM]
     refait = lire_refait(w, valeurs['fichier rejoué']) if genre == 'rejeu' and re.fullmatch('tent-' + SIGNES, valeurs.get('fichier rejoué', '')) else {}
     if refait and refait['reponse retrouvee'] and not valeurs.get('réponse retrouvée'):
         valeurs['réponse retrouvée'] = refait['reponse retrouvee']

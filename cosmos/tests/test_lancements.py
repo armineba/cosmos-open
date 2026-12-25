@@ -49,11 +49,11 @@ def test_ce_qui_est_appele_existe(nom):
     manque = []
     for tache, e in etapes(j):
         for ligne in e['run'].split('\n'):
-            for x in re.findall(r'(?<![\w/])(?:/jeu/)?(?:code/)?((?:juge|cosmos|outils)/[\w./-]+\.(?:py|txt|sh))', ligne):
+            for x in re.findall(r'(?<![\w/])(?:/jeu/)?(?:code/)?((?:juge|cosmos|(?:wiki/)?outils)/[\w./-]+\.(?:py|txt|sh))', ligne):
                 vrai = os.path.join(RACINE, 'wiki' if x.startswith('outils/') else '', x)
                 if not os.path.isfile(vrai):
                     manque.append('%s, tâche %s : %s n\'existe pas' % (nom, tache, x))
-                elif x.startswith(('juge/', 'outils/')) and x.endswith('.py'):
+                elif x.startswith(('juge/', 'outils/', 'wiki/outils/')) and x.endswith('.py'):
                     with open(vrai, encoding='utf-8') as f:
                         source = f.read()
                     reste = re.sub(r'\$\([^)]*\)', '', ligne.split(x, 1)[1])                             # sans « $(git … ) », qui a ses propres options
@@ -71,6 +71,14 @@ def test_les_droits_ne_bougent_pas(nom):
         assert 'uses' not in e and '${{' not in e['run'], tache                 # ni programme d'un autre, ni texte d'un inconnu collé dans une commande
         if 'write' in str(j['jobs'][tache]['permissions']):
             assert not re.search(r'juger\.py|rustup|faire_bibliotheque|pip install|unshare', e['run']), tache          # qui peut écrire ne lance rien d'un inconnu
+
+
+def test_le_tableau_ne_gene_pas_l_inscription():
+    """Le calcul vient après l'inscription, dans une étape qui a le droit d'échouer, avec sa propre durée. Il n'a pas le jeton, et n'envoie que la branche où l'inscription écrit déjà."""
+    inscrit, tableau = lire('inscrire.yml')[1]['jobs']['inscrire']['steps']
+    assert 'inscrire.py' in inscrit['run'] and 'push' in inscrit['run'] and 'tableau' not in inscrit['run'] and not inscrit.get('continue-on-error')
+    assert tableau['continue-on-error'] is True and tableau['timeout-minutes'] <= 2 and 'env' not in tableau and tableau['if'] == '${{ !cancelled() }}'
+    assert tableau['run'].startswith('env -u GH_TOKEN python3 code/wiki/outils/tableau.py --registre registre --enregistrer && ') and re.findall(r'git .*?push[^|&]*', tableau['run']) == ['git -C registre push -q origin HEAD:registre ']
 
 
 def test_un_robot_ne_fait_pas_taire_le_juge_et_les_machines_sont_bornees():
