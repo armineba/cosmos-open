@@ -365,8 +365,9 @@ def _arguments(l, prend, bac, wiki, fermees, vues):
     return None if attend is not None else r
 
 
-def juger(commande, metier, bac, wiki, fermees=None, vues=None):
-    """'' : non. Sinon, la commande à lancer. Une seule, dans la liste de son métier, sans rien autour ; sa sortie peut aller dans un fichier du dossier de l'agent."""
+def juger(commande, metier, bac, wiki, fermees=None, vues=None, calcul=True):
+    """'' : non. Sinon, la commande à lancer. Une seule, dans la liste de son métier, sans rien autour ; sa sortie peut aller dans un fichier du dossier de l'agent. calcul : faux, cette machine
+    ne sait pas prouver un calcul, et il n'en lance aucun."""
     texte, powershell = deballer(commande, wiki)
     if texte and lecture(texte, bac, wiki, powershell, fermees):
         return texte
@@ -378,7 +379,7 @@ def juger(commande, metier, bac, wiki, fermees=None, vues=None):
         return ''
     if l[0][0] in ('python', 'python3') and len(l) > 2:
         nom, entier = _outil(l[1][0], wiki)
-        prend = outils(metier).get((nom, l[2][0]))
+        prend = outils(metier).get((nom, l[2][0])) if calcul or l[2][0] != 'lancer' else None
         r = _arguments(l[3:], prend, bac, wiki, fermees, vues) if prend else None
         return '' if r is None else refaire([agents.python(), entier, l[2][0], *r]) + (' > ' + refaire([vers]) if vers else '')
     if l[0][0] == 'mkdir' and not vers:

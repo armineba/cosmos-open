@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
-"""La page « Communauté » : ce qui sert le plus maintenant, ce qui manque, et combien de comptes ont déposé depuis une heure.
+"""La page « Communauté » : ce qui sert le plus maintenant, ce qui manque, combien de comptes ont déposé depuis une heure, et le tableau de ce que chacun a fait avancer.
 
   panneaux(…)       ce qui se calcule ici, avec la copie du registre que la personne a déjà ; rien n'est demandé à personne
   lire_actifs(…)    le seul nombre qui se lit chez GitHub, par l'outil « gh » de la personne : deux lectures, jamais une écriture
+  tableau(…)        ce que la page montre d'atelier/tableau.json, écrit par la machine du dépôt et venu avec la mise à jour. Il se montre, et ne décide de rien
   Memoire           ce qui reste d'une fois à l'autre : la dernière visite, le dernier nombre, et l'heure avant laquelle on ne redemande rien
 
 N'importe qui peut écrire un ticket. Rien de ce qu'il écrit ne sort d'ici : ni titre, ni texte, ni nom de compte ; seulement des nombres, des heures, des identifiants à la forme connue et des
@@ -12,6 +13,7 @@ import datetime
 import json
 import os
 import re
+import stat
 import threading
 import time
 import unicodedata
@@ -23,12 +25,13 @@ import session
 HEURE, TOUTES_LES, REPOS = 3600, 600, 3600                     # secondes : la durée regardée ; entre deux lectures, au moins ; après une lecture ratée, plus rien pendant ce temps
 UNE_PAGE, LU_MAX, DUREE, EN_AVANCE = 100, 20_000, 20, 300      # tickets d'une lecture ; octets gardés d'une réponse ; secondes laissées à « gh » ; une date plus loin que cela dans l'avenir : c'est l'heure d'ici qui est fausse
 VUES, TITRE = 5, 80                                            # questions montrées, les plus avancées d'abord ; signes gardés d'un titre
+RELAIS, COUREURS, BARRES = 5, 4, 14                            # du tableau : questions montrées, comptes d'une ligne (les derniers), jours de la petite suite de barres
 MACHINE, VERDICT = 'github-actions[bot]', '<!-- cosmos-verdict v1 -->'      # le compte des machines du dépôt, et la première ligne de leur réponse à un dépôt (juge/juger.py)
 IDENTIFIANT = re.compile('(?:prob|lot)-[0-9a-f]{10}(?:[0-9a-f]{22})?')
 _QUAND = '([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z)'
 TICKET = re.compile('([0-9]{1,12})\t%s\t(true|false)\t(true|false)\t(true|false)\t([0-9]{0,20})' % _QUAND)      # numéro, date, verrouillé, pas une demande de fusion, titre de l'outil, numéro du compte
 REPONSE = re.compile('([0-9]{1,12})\t%s\t(true|false)\t(true|false)' % _QUAND)                                   # numéro du ticket, date, écrit par la machine, un verdict
-UTILES = (('dementi', 'dementi', 'chercher'), ('rejeu', 'rejeu', 'resoudre'), ('second_controle', 'controle', 'chercher'), ('tentative', 'tentative', 'resoudre'), ('controle', 'controle', 'chercher'),
+UTILES = (('dementi', 'dementi', 'chercher'), ('troisieme_voix', 'rejeu', 'chercher'), ('rejeu', 'rejeu', 'resoudre'), ('second_controle', 'controle', 'chercher'), ('tentative', 'tentative', 'resoudre'), ('controle', 'controle', 'chercher'),
           ('resserrement', 'resserrement', 'chercher'), ('relecture', 'relecture', 'chercher'))      # du plus utile au moins utile : ce qui fait entrer une question ou tenir une réponse, puis ce qui le prépare
 
 
@@ -43,12 +46,12 @@ def panneaux(S, index, titres, siens, compte, depuis):
     w = S.W.Wiki(S.ici)
     T = session.les_taches(S.W, w)                             # None avec un outil d'avant : ni « le plus utile », ni les quatre cases
     manquent = voix(T, titres) if T else []
-    r = {'chemin': chemin(S.W, index), 'utile': T and utile(S, w, T), 'porte': T and T['porte'], 'voix': manquent[:VUES], 'autres': len(manquent[VUES:]), 'visite': None, 'lignes': None}
+    r = {'chemin': chemin(S.W, index), 'utile': T and utile(S, w, T), 'porte': T and T['porte'], 'voix': manquent[:VUES], 'autres': len(manquent[VUES:]), 'visite': None, 'lignes': None, 'numero': None}
     try:
         lignes = S.W.journal(S.ici)
     except S.W.JournalAbime:                                   # l'outil le dira à qui dépose ; ici, il manque un panneau, et la visite d'avant reste la dernière
         return r
-    return dict(r, visite=visite(S.W, w, lignes, siens, compte, depuis), lignes=len(lignes))
+    return dict(r, visite=visite(S.W, w, lignes, siens, compte, depuis), lignes=len(lignes), numero=numero(lignes, compte))
 
 
 def chemin(W, index):
@@ -64,14 +67,20 @@ def utile(S, w, T):
     """Ce qui sert le plus, parmi ce que cet agent peut prendre d'ici : {quoi, combien, metier, travail}, ou None."""
     rangs = {(m['commande'], t['vise']): t['rang'] for m in T['metiers'] for t in m['taches']}
     for quoi, metier, travail in UTILES:
-        n = sum(quoi != 'second_controle' or rangs.get((metier, v), 1) <= 0 for _, v, _ in S.tirees(w, metier))      # rang 0 et moins : un premier avis est là, il en faut un autre
+        l = S.tirees(w, metier, session.REFAIT[travail])
+        n = len({i for _, _, i in l}) if quoi == 'troisieme_voix' else sum(quoi != 'second_controle' or rangs.get((metier, v), 1) <= 0 for _, v, _ in l)      # une question attend, avec ses deux contrôles à relire ; rang 0 et moins : un premier avis est là, il en faut un autre
         if n:
             return {'quoi': quoi, 'combien': n, 'metier': metier, 'travail': travail}
 
 
 def titres_en_chemin(atelier):
     """{identifiant: titre} des questions qui ne sont pas encore des sujets, d'après atelier/index.json."""
-    listes = [atelier.get(k) for k in ('a_verifier', 'pistes')] if isinstance(atelier, dict) else []
+    return titres(atelier, 'a_verifier', 'pistes')
+
+
+def titres(index, *cles):
+    """{identifiant: titre} des questions rangées sous ces mots dans wiki/index.json ou atelier/index.json."""
+    listes = [index.get(k) for k in cles] if isinstance(index, dict) else []
     return {p['id']: p['titre'] for l in listes if isinstance(l, list) for p in l if isinstance(p, dict) and isinstance(p.get('id'), str) and isinstance(p.get('titre'), str)}
 
 
@@ -102,6 +111,73 @@ def visite(W, w, lignes, siens, compte, depuis):
     vises = lambda genre, champ: [p[champ] for p in autres if p.genre == genre and p[champ] in siens]
     r = {'acceptes': sum(bool(noms(j) & siens) for j in neuves), 'controlees': len(set(vises('controle', 'problématique'))), 'refaits': len(set(vises('rejeu', 'fichier rejoué'))), 'reponses': len(vises('tent', 'problématique'))}
     return r if any(r.values()) else None
+
+
+# ================================================================ le tableau de la communauté
+def tableau(depot, *reste):
+    """Ce que la page montre d'atelier/tableau.json (montrer), ou None : pas de fichier, pas d'outil (une vieille copie), un lien, une autre forme, une autre version. Ce n'est pas une panne :
+    il manque un panneau, et tout le reste marche. L'outil juge le fichier, clé par clé ; ici, il n'est ni deviné, ni recalculé."""
+    f = os.path.join(depot, 'atelier', 'tableau.json')
+    vrai = os.path.join(os.path.realpath(depot), 'atelier', 'tableau.json')
+    try:
+        if not stat.S_ISREG(os.lstat(f).st_mode) or os.path.normcase(os.path.realpath(f)) != os.path.normcase(vrai):      # lui, ou le dossier où il est rangé, mène ailleurs
+            return None
+        T = session.wiki(depot, ('wiki', 'outils', 'tableau.py'))
+        with open(f, 'rb') as x:
+            t = T.lire(x.read(T.OCTETS + 1))
+        return montrer(T, t, *reste) if t else None
+    except Exception:                                          # un outil d'une autre version peut manquer de n'importe quoi, ou accepter une forme inconnue ici
+        return None
+
+
+def numero(lignes, compte):
+    """Le numéro de ce compte, d'après son dernier dépôt au registre, ou None. « gh » ne donne ici que le nom, et on ne demande rien de plus à GitHub."""
+    vus = [j.get('compte_id') for j in lignes if compte and str(j.get('compte')).lower() == compte.lower()]
+    return vus[-1] if vus and type(vus[-1]) is int and vus[-1] > 0 else None
+
+
+def instant(le, heure):
+    """Le jour et l'heure d'un pas, en secondes, ou None : l'heure manque, ou ne se lit pas (29:59, des chiffres d'une autre écriture). Reste alors le jour."""
+    if not re.fullmatch('[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}', '%s %s' % (le, heure)):
+        return None
+    try:
+        return int(datetime.datetime.strptime('%s %s' % (le, heure), '%Y-%m-%d %H:%M').replace(tzinfo=datetime.timezone.utc).timestamp())
+    except ValueError:
+        return None
+
+
+def montrer(T, t, en_chemin, admis, numero, maintenant):
+    """Le tableau tel que la page le reçoit, ou None si rien n'est encore entré. en_chemin, admis : les titres des questions de l'atelier et de celles du wiki. numero : le compte de la personne, ou None.
+    Aucune « cle » ne part vers la page : elle y devient « toi », un nom que la personne a demandé à montrer, ou rien."""
+    if not t['depots']:
+        return None
+    moi, noms, heures = numero and T.cle(numero), {x['cle']: x['nom'] for x in t['comptes']}, {}
+    for le, heure, _, sujet, cle in t['pas']:
+        quand = instant(le, heure)
+        for k in (sujet, cle) if quand is not None else ():
+            heures[k] = max(heures.get(k, ('', 0)), (le, quand))
+    entre = lambda k, le: [le, heures[k][1] if heures.get(k, ('',))[0] == le else None]      # le jour d'un accord, et son heure si on la sait
+    qui = lambda cle: cle and {'toi': cle == moi, 'nom': noms.get(cle)}                      # un pas d'avant les tickets n'a pas de compte
+    comptes = [{'toi': x['cle'] == moi, 'nom': x['nom'], 'part': x['hors_rang'], 'tout': x['tout'], 'mois': x['mois'], 'rang': x['rang'], 'entre': entre(x['cle'], x['dernier'])}
+               for x in t['comptes'] if any(x['tout'] + x['mois']) or x['cle'] == moi]      # sans aucun nombre, une ligne ne dit rien ; elle compte dans « collaborent »
+    jours = {}
+    for le, n, _ in t['jours']:
+        jours[le] = jours.get(le, 0) + n
+    ici = datetime.datetime.fromtimestamp(maintenant, datetime.timezone.utc).date()          # le jour universel, comme ceux du tableau
+    barres = [jours.get((ici - datetime.timedelta(days=k)).isoformat(), 0) for k in reversed(range(BARRES))]
+    relais = []
+    for ident, pas in t['relais'].items():
+        suite = []
+        for mot, cle, _ in pas:
+            if not suite or suite[-1][0] != cle:
+                suite.append((cle, []))
+            suite[-1][1].append(mot)
+        if len(suite) > 1:                                     # quelqu'un est passé après un autre
+            a_toi = moi is not None and pas[0][:2] == ['question', moi]
+            relais.append({'id': ident, 'titre': au_propre(admis.get(ident) or en_chemin.get(ident) or ''), 'admis': ident in admis, 'avant': len(suite) > COUREURS, 'suite': [{'qui': qui(c), 'mots': m} for c, m in suite[-COUREURS:]],
+                           'entre': entre(ident, pas[-1][2]), 'controlee': a_toi and any(mot in ('contrôle', 'déjà fait') and cle not in (None, moi) for mot, cle, _ in pas)})
+    return {'jusqu_au': t['jusqu_au'], 'collaborent': t['collaborent'], 'une_voix': t['une_voix']['nombre'], 'colonnes': list(T.COLONNES), 'comptes': comptes, 'autres': t['autres'], 'semaine': sum(barres[-7:]), 'barres': barres,
+            'relais': sorted(relais, key=lambda x: not x['controlee'])[:RELAIS]}      # d'abord les questions de la personne, puis les dernières touchées
 
 
 # ================================================================ ce qui reste d'une fois à l'autre

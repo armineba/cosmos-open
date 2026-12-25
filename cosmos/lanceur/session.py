@@ -28,7 +28,8 @@ SANS_NOUVELLE, SANS_COMPTE = 90, 300                          # secondes : sans 
 ESSAIS, PAUSE = 3, 10                                          # lectures ratées de suite avant de dire que l'éditeur ne donne plus son pourcentage ; secondes entre deux
 LOCAL_LU = 'modèle local'                                     # le mot du wiki, champ « lu par » : son avis attend celui d'un agent en ligne
 CALCULENT = ('tentative', 'rejeu')                             # les métiers dont le résultat est un calcul, ou la vérification d'un calcul
-PREMIERS = {'chercher': ('dementi', 'controle', 'relecture', 'resserrement'), 'resoudre': ('tentative', 'rejeu')}      # ce que la personne peut demander d'abord, avec J'Y VAIS (page Communauté)
+REFAIT = {'chercher': 'controle-', 'resoudre': 'tent-'}         # « rejeu », selon le travail : relire un contrôle, qui ne calcule rien, ou refaire une réponse
+PREMIERS = {'chercher': ('dementi', 'rejeu', 'controle', 'relecture', 'resserrement'), 'resoudre': ('tentative', 'rejeu')}      # ce que la personne peut demander d'abord, avec J'Y VAIS (page Communauté)
 MINUTES = {'controle': 60, 'relecture': 120, 'resserrement': 90, 'tentative': 120, 'rejeu': 60, 'dementi': 60, 'plan': 60}
 DIT_CONCLURE = 'Le don de la personne est presque épuisé. Conclus maintenant : dépose ce qui est fini, selon ta consigne ; sinon, rends la place avec « python outils/wiki.py rendre prise-… ». Puis arrête-toi.'
 PLUS = '''- Tu es déjà dans ce dossier, et {bac}/ existe déjà. Seules les commandes de la consigne sont permises, une par appel : pas de « cd », pas de
@@ -126,10 +127,11 @@ class Don:
 
 
 class Session:
-    def __init__(self, depot, a_moi, agent, don, travail, sujets, dire, equivalences, payant=False, payer_avec_la_cle=False, deja=(), couts=None, plus=(), minutes=None, relire=lambda: None, premier=None, parmi=lambda: None):
+    def __init__(self, depot, a_moi, agent, don, travail, sujets, dire, equivalences, payant=False, payer_avec_la_cle=False, deja=(), couts=None, plus=(), minutes=None, relire=lambda: None, premier=None, parmi=lambda: None, nom=lambda: None):
         self.depot, self.a_moi, self.agent, self.don, self.travail, self.sujets = depot, a_moi, agent, don, travail, list(sujets)
         self.dire, self.payant, self.payer, self.plus = dire, payant, payer_avec_la_cle, plus
         self.premier, self.parmi = premier, parmi              # le métier à faire d'abord, si la personne l'a dit ; combien d'ordinateurs travaillent, demandé à chaque tirage
+        self.nom = nom                                         # « Mon nom au tableau », relu à chaque tâche : la personne a pu changer d'avis
         self.minutes, self.relire, self.metiers = dict(MINUTES, **(minutes or {})), relire, agent.get('metiers') or tuple(MINUTES)      # un modèle local n'a qu'un métier
         self.W, self.ici = wiki(depot), os.path.join(depot, 'wiki')
         self.couts, self.payes, self.prix = dict(couts or {}), [], float(equivalences.get('dollars_par_million') or 0) / 1e6
@@ -141,13 +143,14 @@ class Session:
     # ------------------------------------------------------------ quoi faire
     def libres(self, w, metier):
         """Les tâches libres de ce métier, sans celles que le dépôt refuserait d'ici : juger son propre travail, ou donner un second avis sur un sujet (règle du wiki, « voix »).
+        « relit » : cette machine ne sait pas prouver un calcul (selon_la_machine). Le métier « rejeu » lui est retiré, sauf pour relire un contrôle : des lectures et des recherches.
         Un sujet que la personne a choisi elle-même se retente autant de fois qu'elle le veut."""
         nom = {v: k for k, v in self.W.SANS_ACCENT.items()}.get(metier, metier)
         nous = self.deja | {d['id'] for d in self.deposes}
         dites = {self.W.voix(t) for g in self.W.CREES for t in w.pages[g] if t['identifiant'] in nous} if metier in ('controle', 'rejeu', 'dementi') else ()
         local = self.agent.get('famille') == 'local'
         return [(metier, v, i) for v, i, prise in self.W.taches(w)[nom]
-                if metier in self.metiers and not prise and v not in self.ouvertes and (v in self.sujets or v not in nous) and (v if v.startswith('tent-') else i) not in dites
+                if (metier in self.metiers or metier == 'rejeu' and self.agent.get('relit') and v.startswith(REFAIT['chercher'])) and not prise and v not in self.ouvertes and (v in self.sujets or v not in nous) and (v if v.startswith('tent-') else i) not in dites
                 and not (local and self.W.pas_a_un_local(w, nom, v, i))]
 
     def tirees(self, w, metier, de='tent-'):
@@ -165,12 +168,12 @@ class Session:
         elif self.travail == 'resoudre':
             suite = self.tirees(w, 'tentative') + self.tirees(w, 'rejeu')
         else:                                                  # d'abord ce qui ferait entrer une question dans le wiki, puis une question à contrôler, puis un lot à relire, en alternance
-            suite = self.tirees(w, 'dementi') + self.tirees(w, 'rejeu', 'controle-')
+            suite = self.tirees(w, 'dementi') + self.tirees(w, 'rejeu', REFAIT['chercher'])
             tour = ('controle', 'relecture', 'resserrement')
             for k in range(len(tour)):
                 suite += self.tirees(w, tour[(self.tour + k) % len(tour)])[:1]
         if self.premier and not self.sujets:
-            suite = self.tirees(w, self.premier)[:1] + suite
+            suite = self.tirees(w, self.premier, REFAIT[self.travail])[:1] + suite
         reste, moins = self.don.reste(self.prix), max(self.couts.values(), default=0)
         for m, v, i in suite:
             if not self.ouvertes or (self.couts.get(m, moins) <= reste if reste is not None else self.don.part(self.prix) < CONCLURE):          # la première part toujours : la personne a demandé un travail
@@ -254,9 +257,11 @@ class Session:
             reste = min(reste, 1.5 * self.prix * max(0, self.don.valeur - self.don.jetons()))
         self.don.lu = False
         panne, pret, dollars = None, threading.Event(), 0
+        if self.raison:                                        # arrêtée pendant la préparation : l'agent n'est pas ouvert du tout
+            return
         with open(ou + '.jsonl', 'wb', buffering=0) as journal:         # à côté de son dossier, pas dedans : l'agent n'y écrit pas
             try:
-                c = self.conducteur = conduite.conducteur(self.agent)(self.agent, self.ici, conduite.environnement(self.payer or self.agent.get('famille') == 'autre', self.a_moi, ou, vise),
+                c = self.conducteur = conduite.conducteur(self.agent)(self.agent, self.ici, conduite.environnement(self.payer or self.agent.get('famille') == 'autre', self.a_moi, ou, vise, self.nom()),
                                                                       ordre, metier, vise, self.bac + '/' + nom, reste, journal, self.plus)
             except OSError as e:
                 self.raison = 'panne'

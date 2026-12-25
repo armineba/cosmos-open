@@ -13,6 +13,10 @@
   const FENETRES = { semaine: 'ta semaine', cinq_heures: 'tes cinq heures', modele: 'ta limite de modèle' };
   const sujets = (n) => (n > 1 ? nb.format(n) + ' sujets nouveaux' : '1 sujet nouveau');
   const plusieurs = (n, un, des) => nb.format(n) + ' ' + (n > 1 ? des : un);
+  const jour = (le) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(le); return !m ? String(le) : m[3] + '/' + m[2] + (+m[1] === new Date().getUTCFullYear() ? '' : '/' + m[1]); };      // un jour universel ; ce qui n'en est pas un reste tel quel
+  const ilYA = (t) => { const s = Date.now() / 1000 - t; return typeof t !== 'number' || !(s >= 0 && s < 172800) ? null : s < 3600 ? 'il y a ' + Math.max(1, Math.floor(s / 60)) + ' min' : 'il y a ' + Math.floor(s / 3600) + ' h'; };      // sans heure, trop vieux, ou dans l'avenir : c'est la date qui se dit
+  const entre = ([le, t]) => ilYA(t) || jour(le);
+  const PAS_ECRIT = 'git n\'arrive pas à écrire dans ce dossier. Regarde s\'il est protégé (une commande lancée ici avec « sudo », par exemple), si le disque est plein, ou si un autre git y travaille.';
   const OFFRES = { pro: 'Pro', max: 'Max', ultra: 'Ultra', plus: 'Plus', go: 'Go', free: 'gratuit' };
 
   L.mots = {
@@ -116,7 +120,7 @@
       titre: 'ENVOYER AU WIKI', prepare: 'Je prépare…', aucun: 'Rien à envoyer.', public: (d) => 'Chaque envoi est public, sous ton nom, sur ' + d + '. Relis avant.', sansDepot: 'Écris d\'abord dans RÉGLAGES le wiki où envoyer.', envoyer: 'envoyer', envoie: 'J\'envoie…', parti: 'envoyé',
       fichiers: (n) => (n > 1 ? 'Ces ' + n + ' fichiers partent, en entier :' : 'Ce fichier part, en entier :'), poids: (o) => (o < 1000 ? o + ' octets' : Math.round(o / 1000) + ' ko'),
       copier: 'copier', copie: 'copié', site: 'ouvrir GitHub', suite: 'copier la suite, à coller en commentaire', restent: (n) => (n > 1 ? n + ' restent ici' : '1 reste ici'), faute: 'GitHub a refusé. Réessaie, ou passe par ton navigateur.', sans_git: 'Il manque « git » sur cet ordinateur. Prends-le sur git-scm.com. Ton travail est gardé.', reseau: 'Je n\'arrive pas à joindre le dépôt. Vérifie ta connexion, puis réessaie. Ton travail est gardé.', zip: 'Copie prise en ZIP : rien ne peut en partir. Reprends le cosmos avec git (README.md), puis copies-y ton dossier wiki/brouillon.',
-      compte: 'Ce dossier vient d\'un autre compte, ou d\'une clé, et git refuse de le lire. S\'il est bien à toi, dans un terminal :', inconnue: 'Je n\'ai pas pu préparer l\'envoi.', voir: 'voir ce qui est prêt à partir', fermer: 'FERMER', plusTard: 'plus tard',
+      compte: 'Ce dossier vient d\'un autre compte, ou d\'une clé, et git refuse de le lire. S\'il est bien à toi, dans un terminal :', ecrire: 'Rien n\'est prêt : ' + PAS_ECRIT + ' Ton travail est gardé.', inconnue: 'Je n\'ai pas pu préparer l\'envoi.', voir: 'voir ce qui est prêt à partir', fermer: 'FERMER', plusTard: 'plus tard',
     },
 
     avertir: {
@@ -139,7 +143,10 @@
       installer: 'Installe-le, puis connecte-toi une fois :', guides: [['Claude Code', 'https://code.claude.com/docs/en/setup'], ['Codex', 'https://github.com/openai/codex']],
       aide: (d) => ['Modèle local : ouvre Ollama, LM Studio ou llama.cpp avec un modèle.', 'Une autre commande : pose un petit fichier dans ' + (d || 'le dossier des agents') + '. Mode d\'emploi : cosmos/lanceur/BRANCHER.md.'],
       payer: 'PAYER AVEC', payeurs: { abonnement: 'l\'abonnement', cle: 'une clé d\'API, à l\'usage' },
-      depot: 'WIKI SUR GITHUB', depotFaux: 'Écris-le comme ceci : compte/nom', theme: 'COULEURS', themes: { auto: 'auto', clair: 'clair', sombre: 'sombre' }, fermer: 'FERMER',
+      depot: 'WIKI SUR GITHUB', depotFaux: 'Écris-le comme ceci : compte/nom',
+      tableau: 'TABLEAU DE LA COMMUNAUTÉ', nom: 'Mon nom au tableau',      // la case, et sa phrase : jamais touchée, cochée, décochée
+      nomDit: { avant: 'Ton nom GitHub sera écrit dans le tableau, que tout le monde peut lire. Les tickets que tu déposes sont déjà publics.', oui: 'Ton nom sera écrit à ton prochain dépôt accepté.', non: 'Ton nom partira à ton prochain dépôt accepté.' },
+      theme: 'COULEURS', themes: { auto: 'auto', clair: 'clair', sombre: 'sombre' }, fermer: 'FERMER',
       sites: 'SITES FERMÉS À TES AGENTS', sitesPanne: 'Cette liste est illisible.', rouvrir: 'rouvrir', reste: (r) => r.site + ' reste fermé' + (r.fin ? ' jusqu\'à ' + quand(r.fin) : '') + ' : nos outils l\'ont fermé aussi.', site: (s) => s.raison + (s.fin ? ', se rouvre seul ' + quand(s.fin) : s.quand ? ', ' + quand(s.quand) : ''),
     },
     maj: {
@@ -151,13 +158,16 @@
         detour: 'Rien n\'est changé : sur cet ordinateur, git irait chercher ailleurs que dans le dépôt du cosmos. Le réglage en cause :',
         compte: 'Rien n\'est changé : ce dossier vient d\'un autre compte, ou d\'une clé, et git refuse de le lire. S\'il est bien à toi, dans un terminal :',
         certificat: 'Rien n\'est changé : je ne peux pas vérifier que c\'est bien GitHub qui répond. Essaie d\'un autre réseau : le tien se met peut-être entre nous.',
+        ecrire: 'Rien n\'est changé : ' + PAS_ECRIT,
         sans_controle: 'Rien n\'est changé : ton git ne vérifie pas à qui il parle. Pour qu\'il le fasse, dans un terminal :', inconnue: 'Je n\'ai pas pu mettre à jour. Rien n\'est changé.' },
     },
     communaute: {                                              // jamais « connecté » : on compte des dépôts, pas des présents. Une piste n'est pas un sujet ; une réponse qui tient n'a pas été relue au fond
       titre: 'COMMUNAUTÉ', cherche: 'Je regarde…', rien: 'Rien à montrer pour l\'instant.', refus: 'Je n\'ai pas pu regarder.', fermer: 'FERMER', allerA: 'J\'Y VAIS',
       actifs: 'actifs dans l\'heure', combien: (a) => ({ moins: 'au moins ', plus: 'plus de ' }[a.genre] || '') + nb.format(a.nombre), lu: (t) => 'lu ' + quand(t),
       utile: 'le plus utile maintenant',
-      quoi: { dementi: (n) => plusieurs(n, 'question attend', 'questions attendent') + ' une recherche de démenti', rejeu: (n) => (n > 1 ? nb.format(n) + ' réponses attendent qu\'un autre les refasse' : '1 réponse attend qu\'un autre la refasse'),
+      quoi: { dementi: (n) => plusieurs(n, 'question attend', 'questions attendent') + ' une recherche de démenti',
+        troisieme_voix: (n) => (n > 1 ? nb.format(n) + ' questions attendent qu\'un autre relise leurs contrôles' : '1 question attend qu\'un autre relise ses contrôles'),
+        rejeu: (n) => (n > 1 ? nb.format(n) + ' réponses attendent qu\'un autre les refasse' : '1 réponse attend qu\'un autre la refasse'),
         second_controle: (n) => plusieurs(n, 'question attend', 'questions attendent') + ' un second contrôle', tentative: (n) => plusieurs(n, 'sujet attend', 'sujets attendent') + ' une réponse',
         controle: (n) => plusieurs(n, 'piste attend', 'pistes attendent') + ' un contrôle', resserrement: (n) => plusieurs(n, 'piste trop large à préciser', 'pistes trop larges à préciser'), relecture: (n) => plusieurs(n, 'lot à relire', 'lots à relire') },
       etapes: [(n) => (n > 1 ? 'pistes' : 'piste'), () => 'à vérifier', (n) => (n > 1 ? 'sujets' : 'sujet'), (n) => (n > 1 ? 'réponses qui tiennent' : 'réponse qui tient')],
@@ -167,6 +177,17 @@
       visite: 'depuis ta dernière visite',
       recu: { acceptes: (n) => plusieurs(n, 'dépôt accepté', 'dépôts acceptés'), controlees: (n) => (n > 1 ? nb.format(n) + ' de tes questions contrôlées' : '1 de tes questions contrôlée'), refaits: (n) => (n > 1 ? nb.format(n) + ' de tes travaux refaits par d\'autres' : '1 de tes travaux refait par un autre'),
         reponses: (n) => plusieurs(n, 'réponse', 'réponses') + ' à tes questions' },
+      tableau: {                                               // des comptes, jamais des personnes ni des agents : c'est la seule chose vérifiée. « Entré » : l'heure de notre accord, pas celle du travail
+        titre: 'le tableau', comptes: (c, le) => plusieurs(c.mois, 'compte', 'comptes') + ' ce mois-ci, ' + nb.format(c.semaine) + ' cette semaine' + (!le || le === new Date().toISOString().slice(0, 10) ? '' : ', jusqu\'au ' + jour(le)),
+        activite: (n, semaine) => plusieurs(n, 'dépôt entré', 'dépôts entrés') + ' aujourd\'hui, ' + nb.format(semaine) + ' cette semaine', barres: (l) => 'dépôts des ' + l.length + ' derniers jours : ' + l.join(', '),
+        mois: (le) => '30 jours' + (le ? ', jusqu\'au ' + jour(le) : ''), tout: 'tout', rang: 'rang', compte: 'compte', entre: 'entré', quand: entre, rien: 'Rien de confirmé sur cette période.', trier: (x) => 'trier par ' + x,
+        colonnes: { réponses: 'réponses qui tiennent', démentis: 'démentis', sujets: 'sujets', contrôles: 'contrôles' },
+        nombres: { réponses: (n) => (n > 1 ? 'réponses qui tiennent' : 'réponse qui tient'), démentis: (n) => (n > 1 ? 'démentis' : 'démenti'), sujets: (n) => (n > 1 ? 'sujets' : 'sujet'), contrôles: (n) => (n > 1 ? 'contrôles' : 'contrôle') },
+        toi: 'toi', sansNom: 'sans nom', tient: 'tient le dépôt', voirTous: (n) => 'voir les ' + nb.format(n), autres: (n) => 'et ' + plusieurs(n, 'autre compte', 'autres comptes'),
+        uneVoix: (n) => plusieurs(n, 'question n\'attend', 'questions n\'attendent') + ' plus qu\'une voix', yAller: 'y aller', nom: 'mon nom au tableau',
+        relais: 'le relais', personne: 'vérifiée par personne', controlee: 'ta question a été contrôlée', avantTickets: 'avant les tickets', entreLe: (x) => 'entré ' + (ilYA(x[1]) || 'le ' + jour(x[0])),
+        pas: { question: 'question', contrôle: 'contrôle', 'déjà fait': 'déjà fait', relecture: 'relecture', 'démenti cherché': 'démenti cherché', contestation: 'contestation', réponse: 'réponse', 'calcul refait': 'calcul refait', plan: 'plan', 'lot relu': 'lot relu' },
+      },
     },
     coupe: 'Le lanceur s\'est arrêté. Ferme cette fenêtre et relance-le.',
     expire: 'Cette adresse a déjà servi. Ferme cette fenêtre et relance le lanceur.',

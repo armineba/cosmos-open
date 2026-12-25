@@ -33,6 +33,7 @@ Le programme est cherché dans le chemin de la machine, relu à chaque « cherch
 - Avec `ecoute`, l'entrée reste ouverte, une ligne JSON par message : `{"ordre": "…"}` d'abord, puis peut-être `{"conclure": "…"}` (finis ce qui est en cours et rends) et `{"interrompre": true}` (arrête-toi maintenant ; sans réponse en douze secondes, il est coupé).
 
 Deux variables lui disent où il est, et nos outils les lisent : `COSMOS_BAC`, l'adresse de son dossier, et `COSMOS_CONFIE`, la question qu'on lui confie (`prob-…`), vide si sa tâche n'en est pas une. Avec elles, `wiki.py` ne montre du brouillon que cette question et celles que l'agent a créées, et n'accepte que son nom : le dernier morceau de `COSMOS_BAC`. Le lanceur les pose, l'agent ne les change pas.
+Une troisième n'est là que si la personne a touché la case « Mon nom au tableau » dans RÉGLAGES : `WIKI_NOM_AU_TABLEAU`, `oui` ou `non`. L'outil du wiki la lit à chaque dépôt ; ce choix est le sien, pas celui de l'agent.
 
 ## Ce que l'agent écrit
 
