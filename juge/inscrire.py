@@ -74,7 +74,7 @@ def inscrire(ticket, registre):
         return 'change', 'Le texte de ce ticket a changé depuis l\'accord. Rien n\'est inscrit : il faut un accord sur le texte d\'aujourd\'hui.'
     if juge != vrai:
         return 'sans verdict', 'Un accord a été donné, mais le dernier verdict de la machine de contrôle sur ce ticket ne propose pas d\'accord sur ce texte. Rien n\'est inscrit. Un verdict écrit par quelqu\'un d\'autre ne compte pas.'
-    par = next((p for e, p, x in donnes if e == vrai and x > rang), None)
+    par, ou = next(((p, x) for e, p, x in donnes if e == vrai and x > rang), (None, 0))
     if par is None:
         return 'a relire', 'Un nouveau verdict est arrivé après l\'accord. Rien n\'est inscrit : le relire, puis recopier sa ligne.'
     if not (ticket.get('change_le') or '9') < ticket['comments'][rang]['created_at']:                       # pas de date, ou la même seconde : on ne sait pas ce que la personne a lu
@@ -99,7 +99,8 @@ def inscrire(ticket, registre):
         return 'inscrit', RIEN
     noms = J.ranges(fichiers, ecrits)
     refaits = [x for x in refaits if x + '.md' in noms]
-    ligne = {'ticket': ticket.get('number'), 'compte': ticket.get('user'), 'compte_id': ticket.get('user_id'), 'accepte_par': par, 'le': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d'),
+    ligne = {'ticket': ticket.get('number'), 'compte': ticket.get('user'), 'compte_id': ticket.get('user_id'), 'accepte_par': par, 'accepte_par_id': ticket['comments'][ou].get('user_id'),
+             **dict(zip(('le', 'heure'), datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M').split())),
              'empreinte': vrai, 'fichiers': noms, **({'rejeu': 'déclaré par la machine de contrôle', 'tentatives': refaits} if refaits else {})}
     J.noter(wiki, ligne)
     quoi, dit = J.echec(wiki)

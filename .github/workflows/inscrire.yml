@@ -55,3 +55,10 @@ jobs:
           git -C registre push -q origin HEAD:registre
           python3 code/juge/inscrire.py --github "$DEPOT" --reponses reponses.json --repondre || code=$?
           exit "$code"
+      # Le tableau de la communauté, dans un commit à part, après l'envoi : s'il échoue, l'inscription est déjà faite et l'exécution reste verte, avec un avertissement. Il ne part que d'un registre déjà
+      # envoyé. Le calcul n'a pas le jeton ; seul l'envoi l'a.
+      - if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          env -u GH_TOKEN python3 code/wiki/outils/tableau.py --registre registre --enregistrer && git -C registre push -q origin HEAD:registre || echo '::warning::Tableau de la communauté : pas refait cette fois.'

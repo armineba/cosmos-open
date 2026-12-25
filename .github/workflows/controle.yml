@@ -48,4 +48,4 @@ jobs:
         run: |
           python3 -m venv /tmp/venv
           /tmp/venv/bin/pip install -q --require-hashes --only-binary :all: -r juge/paquets_essais.txt
-          timeout 1500 /tmp/venv/bin/python -m pytest -q -p no:cacheprovider -o faulthandler_timeout=600 -o faulthandler_exit_on_timeout=true cosmos/tests/test_wiki.py cosmos/tests/test_juge.py cosmos/tests/test_lancements.py cosmos/tests/test_colis_hostiles.py cosmos/tests/test_trous_*.py -k 'not gonfle'
+          timeout 1500 /tmp/venv/bin/python -m pytest -q -p no:cacheprovider -o faulthandler_timeout=600 -o faulthandler_exit_on_timeout=true cosmos/tests/test_wiki.py cosmos/tests/test_juge.py cosmos/tests/test_tableau.py cosmos/tests/test_lancements.py cosmos/tests/test_colis_hostiles.py cosmos/tests/test_trous_*.py -k 'not gonfle'
