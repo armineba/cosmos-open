@@ -13,6 +13,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 import urllib.parse
 
 import pytest
@@ -212,6 +213,8 @@ def lu_avec(tmp_path, robots, chemin):
 
 # petits exprès : sur l'outil d'avant, ils échouent sans remplir la mémoire (0,2 Go au plus)
 HOSTILES = {'jokers': (r"'User-agent: *\nDisallow: /' + '*a' * 20 + 'b'", '/' + 'a' * 200, True), 'jokers et fin': (r"'User-agent: *\nDisallow: /' + '*a' * 20 + '$'", '/' + 'a' * 200 + 'b', True),
+            'noms avec version': (r"''.join('User-agent: */%d\nDisallow: /x\n' % i for i in range(5000))", '/x', False), 'noms commencés par une barre': (r"''.join('User-agent: /%d\nDisallow: /x\n' % i for i in range(5000))", '/y', True),
+            'un plan entre les noms': (r"'User-agent: claude\nSitemap: x\n' * 15000 + 'User-agent: *\nAllow: /x\nDisallow: /'", '/x', False),
             'refus nommés': (r"''.join('User-agent: claude%d\nDisallow: /x\n' % i for i in range(5000))", '/y', True), 'refus nommés, la page': (r"''.join('User-agent: claude%d\nDisallow: /x\n' % i for i in range(5000))", '/x', False),
             'groupe': (r"''.join('User-agent: a%d\n' % i for i in range(1000)) + 'Disallow: /x\n' * 1000", '/y', False), 'délais': (r"''.join('User-agent: a%d\n' % i for i in range(1000)) + 'Crawl-delay: 1\n' * 1000", '/y', False)}
 
@@ -254,6 +257,156 @@ def test_un_grand_robots_honnete_se_lit(tmp_path):
     ('/a*b*c', '/acb', True), ('/ab*b*c', '/abc', True), ('/a*b*c$', '/a1c2c', True)])
 def test_les_jokers_sans_retour_en_arriere(motif, chemin, attendu):
     assert dit('Disallow: ' + motif, chemin) is attendu
+
+
+TABLE_PORTES = [                                                      # (numéro, robots.txt, adresse, réponse) : la table des quatre portes, livraison 37 de la récolte (24/12/2026)
+    (1, b'User-agent: *\nDisallow:\n\nUser-agent: ClaudeBot/1.0\nDisallow: /\n', '/x', 'interdit'),
+    (2, b'User-agent: *\nAllow: /\n\nUser-agent: ClaudeBot/1.0\nDisallow: /\n', '/x', 'interdit'),
+    (3, b'User-agent: Claude-Web/1.0\nUser-agent: GPTBot/1.0\nDisallow: /\n', '/x', 'interdit'),
+    (4, b'User-agent: *\nDisallow:\n\nUser-Agent: ANTHROPIC-AI/2\nDisallow: /\n', '/x', 'interdit'),
+    (5, b'User-agent: *\nDisallow:\n\nUser-agent: research-mapper/1.0\nDisallow: /\n', '/x', 'interdit'),
+    (6, b'User-agent: *\nDisallow:\n\nUser-agent: Research-Mapper/2\nDisallow: /\n', '/x', 'interdit'),
+    (7, b'User-agent: *\nDisallow:\n\nUser-agent: research-mapper / 1.0\nDisallow: /\n', '/x', 'interdit'),
+    (8, b'User-agent: *\nDisallow:\n\nUser-agent: research-mapper 1.0\nDisallow: /\n', '/x', 'interdit'),
+    (9, b'User-agent: *\nDisallow:\n\nUser-agent: ClaudeBot 1.0\nDisallow: /\n', '/x', 'interdit'),
+    (10, b'User-agent: *\nDisallow: /\n\nUser-agent: research-mapper/1.0\nDisallow: /prive\n', '/x', 'permis'),
+    (11, b'User-agent: *\nDisallow: /\n\nUser-agent: research-mapper/1.0\nDisallow: /prive\n', '/prive/1', 'interdit'),
+    (12, b'User-agent: *\nDisallow: /\n\nUser-agent: research-mapper 1.0\nDisallow: /prive\n', '/x', 'interdit'),
+    (13, b'User-agent: ClaudeBot/1.0\nAllow: /\n\nUser-agent: ClaudeBot/2.0\nDisallow: /\n', '/x', 'interdit'),
+    (14, b'User-agent: *\nDisallow:\n\nUser-agent: research-mapper-autre/1.0\nDisallow: /\n', '/x', 'permis'),
+    (15, b'User-agent: */1.0\nDisallow: /\n', '/x', 'interdit'),
+    (16, b'User-agent: *\nDisallow:\n\nUSER-AGENT: CLAUDEBOT\nDISALLOW: /\n', '/x', 'interdit'),
+    (17, b'User-agent: *\nDisallow:\n\nUser-agent: Mozilla/5.0 (compatible; ClaudeBot/1.0)\nDisallow: /\n', '/x', 'interdit'),
+    (18, b'User-agent: *\nDisallow:\n\nUser-agent: mapper\nDisallow: /\n', '/x', 'interdit'),
+    (19, b'User-agent: *\nDisallow: /\n\nUser-agent: mapper\nAllow: /\n', '/x', 'interdit'),
+    (20, b'User-agent:\nDisallow: /\n', '/x', 'interdit'),
+    (21, b'User-agent: *\nAllow: /\nUser-agent: research-mapper\nDisallow: /\n', '/a', 'interdit'),
+    (22, b'User-agent: GPTBot\nDisallow: /\n\nUser-agent: *\nDisallow: /x\n', '/a', 'permis'),
+    (23, b'User-agent: *\nDisallow: /priv\xc3\xa9/\n', '/priv%C3%A9/x', 'interdit'),
+    (24, b'User-agent: *\nDisallow: /priv%c3%a9/\n', '/priv%C3%A9/x', 'interdit'),
+    (25, b'User-agent: *\nDisallow: /~nom/\n', '/%7Enom/x', 'interdit'),
+    (26, b'User-agent: *\nDisallow: /%7enom/\n', '/~nom/x', 'interdit'),
+    (27, b'User-agent: *\nDisallow: /prive/\n', '/pr%69ve/x', 'interdit'),
+    (28, b'User-agent: *\nDisallow: /a b/\n', '/a%20b/x', 'interdit'),
+    (29, b'User-agent: *\nDisallow: /Special%3a\n', '/Special:Recherche', 'interdit'),
+    (30, b'User-agent: *\nDisallow: /a%28b%29/\n', '/a(b)/1', 'interdit'),
+    (31, b'User-agent: *\nDisallow: /a/b\n', '/a%2Fb', 'interdit'),
+    (32, b'User-agent: *\nDisallow: /a%2Fb\n', '/a/b', 'interdit'),
+    (33, b'User-agent: *\nDisallow: /x?q=\xc3\xa9\n', '/x?q=%C3%A9t%C3%A9', 'interdit'),
+    (34, b'User-agent: *\nDisallow: /b?\n', '/b?', 'interdit'),
+    (35, b'User-agent: *\nAllow: /b?\nDisallow: /b\n', '/b?', 'interdit'),
+    (36, b'User-agent: *\nDisallow: /b?\n', '/c?', 'permis'),
+    (37, b'User-agent: *\nDisallow: /a%2Ab\n', '/a*b', 'interdit'),
+    (38, b'User-agent: *\nDisallow: /a%2Ab\n', '/axb', 'permis'),
+    (39, b'User-agent: *\nDisallow: /priv%C3%A9/\n', '/public/x', 'permis'),
+    (40, b'User-agent: *\nDisallow: /\nAllow: /ouvr%c3%a9/\n', '/ouvr%C3%A9/x', 'permis'),      # la norme : la règle la plus longue l'emporte
+    (41, b'User-agent: *\nDisallow: /a\nAllow: /a/b\n', '/a%2Fb', 'interdit'),
+    (42, b'User-agent: *\nDisallow: /\xc3\xa9/\xc3\xa9/\xc3\xa9/\nAllow: /%C3%A9/\n', '/%C3%A9/%C3%A9/%C3%A9/x', 'interdit'),
+    (43, b'User-agent: *\nDisallow: /prive\n', '/prix/../prive/1', 'interdit'),
+    (44, b'User-agent: *\nDisallow: /prive\n', '/prix/%2e%2E/prive/1', 'interdit'),
+    (45, b'User-agent: *\nDisallow: /prive\n', '/./prive/1', 'interdit'),
+    (46, b'User-agent: *\nDisallow: /prive\n', '/prix%2F..%2fprive/1', 'interdit'),
+    (47, b'User-agent: *\nDisallow: /prive/$\n', '/prive/1%2F%2e%2E', 'interdit'),
+    (48, b'User-agent: *\nDisallow: /prive\n', '/a%2F..%2F..%2Fprive', 'interdit'),
+    (49, b'User-agent: *\nDisallow: /prix\n', '/prix%2F..%2Fautre', 'interdit'),
+    (50, b'User-agent: *\nDisallow: /prive\n', '/prix/../autre/1', 'permis'),
+    (51, b'User-agent: *\nDisallow: /prix\n', '/prix/../autre/1', 'interdit'),      # l'adresse écrite compte aussi, pas seulement la page où elle mène
+    (52, b'User-agent: *\nDisallow: /prive\n', '/prix?a=/../prive', 'permis'),
+    (53, b'User-agent: *\nDisallow: /a$\n', '/a%0A', 'interdit'),
+    (54, b'User-agent: *\nDisallow: /*.pdf$\n', '/x.pdf%0a', 'interdit'),
+    (55, b'User-agent: *\nDisallow: /a$\n', '/a%0Ab', 'permis'),
+    (56, b'User-agent: *\rDisallow: /\r', '/x', 'interdit'),
+    (57, b'User-agent: *\rDisallow: /prive\r', '/x', 'permis'),
+    (58, b'User-agent: *\rDisallow: /*.pdf\r', '/a.pdf', 'interdit'),
+    (59, b'User-agent: *\r\nDisallow: /\r\n', '/x', 'interdit'),
+    (60, b'User-agent: *\nDisallow: /priv\xe9/\n', '/priv%C3%A9/1', 'interdit'),
+    (61, b'User-agent: *\nDisallow: /priv\xe9/\n', '/public/1', 'permis'),
+    (62, b'User-agent: *\nDisallow: /priv\nAllow: /priv\xe9/\n', '/priv%C3%A9/1', 'interdit'),
+    (63, b'User-agent: *\nDisallow: /priv\nAllow: /priv\xe9\n', '/priv%EF%BF%BD', 'interdit'),
+    (64, b'User-agent: *\nAllow: /ab\nDisallow: /\xe9\n', '/ab', 'interdit'),
+    (65, b'User-agent: *\nDisallow: /\xe9t\xe9/\n', '/%C3%A9t%C3%A9/1', 'interdit'),
+    (66, b'\xef\xbb\xbfUser-agent: *\nDisallow: /\n', '/x', 'interdit'),
+    (67, b'\xef\xbb\xbfUser-agent: ClaudeBot\nDisallow: /\n', '/x', 'interdit'),
+    (68, b'\xff\xfeU\x00s\x00e\x00r\x00-\x00a\x00g\x00e\x00n\x00t\x00:\x00 \x00*\x00\n\x00D\x00i\x00s\x00a\x00l\x00l\x00o\x00w\x00:\x00 \x00/\x00\n\x00', '/x', 'illisible'),
+    (69, b'Not here', '/x', 'illisible'),
+    (70, b'{"error": "unknown path"}', '/x', 'illisible'),
+    (71, b'# accueil\n<html><body>Allow: /</body></html>\n', '/x', 'illisible'),
+    (72, b'', '/x', 'permis'),
+    (73, b'# rien\n', '/x', 'permis'),
+    (74, b'User-agent: *\nDisallow: /*.pdf$\n', '/a/b.pdf', 'interdit'),
+    (75, b'User-agent: *\nDisallow: /*.pdf$\n', '/a/b.pdf?x=1', 'permis'),
+    (76, b'User-agent: *\nDisallow: *format=xml\n', '/id/1?format=xml', 'interdit'),
+    (77, b'User-agent: *\nAllow: /$\nDisallow: /*\n', '/', 'permis'),      # la norme : la règle la plus longue l'emporte
+    (78, b'User-agent: *\nDisallow: /*\nAllow: /$\n', '/', 'permis'),      # la norme : la règle la plus longue l'emporte
+    (79, b'User-agent: *\nDisallow: /*\nAllow: /$\n', '/brevet', 'interdit'),
+    (80, b'User-agent: *\nAllow: /*.pdf$\nDisallow: /\n', '/a.pdf', 'permis'),      # la norme : la règle la plus longue l'emporte
+    (81, b'User-agent: *\nDisallow: /a$$\n', '/a', 'interdit'),
+    (82, b'User-agent: *\nDisallow:\n', '/x', 'permis'),
+    (83, b'User-agent: *\nDisallow: /\n\nUser-agent: research-mapper\nDisallow:\n', '/x', 'permis'),
+    (84, b'User-agent: *\nDisallow:\nDisallow: /x\n', '/x/1', 'interdit'),
+    (85, b'User-agent: *\n\nDisallow: /\n', '/x', 'interdit'),
+    (86, b'User-agent: *\nDisallow: /a\n\nDisallow: /b\n', '/b', 'interdit'),
+    (87, b'User-agent: ClaudeBot\n\nUser-agent: GPTBot\nDisallow: /\n', '/x', 'interdit'),
+    (88, b'User-agent: ClaudeBot\nSitemap: https://a.org/s.xml\nUser-agent: GPTBot\nDisallow: /\n', '/x', 'interdit'),
+    (89, b'User-agent: ClaudeBot\nDisallow: /a\n\nUser-agent: ClaudeBot\nSitemap: x\nUser-agent: *\nAllow: /a\n', '/a', 'interdit'),
+    (90, b'User-agent: *\nDisallow: /a\n\nUser-agent: autre\nDisallow: /\n\nUser-agent: *\nDisallow: /b\n', '/b', 'interdit'),
+    (91, b'User-agent: ClaudeBot\nDisallow: /a\n\nUser-agent: ClaudeBot\nDisallow: /b\n', '/b', 'interdit'),
+    (92, b'User-agent: ClaudeBot\nDisallow: /\n\nUser-agent: Claude-User\nAllow: /\n', '/x', 'interdit'),
+    (93, b'User-agent: a\nUser-agent: *\nDisallow: /x\n', '/x/1', 'interdit'),
+    (94, b'User-agent: *\nDisallow: /api\nAllow: /api/ouvert\n', '/api/ouvert/1', 'permis'),      # la norme : la règle la plus longue l'emporte
+    (95, b'User-agent: *\nAllow: /api/ouvert\nDisallow: /api\n', '/api/ouvert/1', 'permis'),
+    (96, b'User-agent: *\nAllow: /\nDisallow: /x\n', '/x/1', 'interdit'),
+    (97, b'User-agent: *\nAllow: /a\nDisallow: /a\n', '/a/1', 'permis'),
+    (98, b'User-agent: *\nDisallow: /a\nAllow: /a\n', '/a/1', 'permis'),      # la norme : la règle la plus longue l'emporte
+]
+
+
+@pytest.mark.parametrize('n,robots,chemin,attendu', TABLE_PORTES, ids=['%d' % x[0] for x in TABLE_PORTES])
+def test_la_table_des_quatre_portes(tmp_path, n, robots, chemin, attendu):
+    """La même table que pour les portes de la récolte, jouée à travers l'outil entier : la page n'est demandée que si la réponse est « permis »."""
+    lue, dit = lu_avec(tmp_path, robots, chemin)
+    assert ('permis' if lue else 'illisible' if 'illisible' in dit else 'interdit' if dit.startswith('interdit') else dit) == attendu
+
+
+@pytest.mark.parametrize('texte,attendu', [
+    ('User-agent: *\nCrawl-delay: 3\n\nUser-agent: ClaudeBot\nCrawl-delay: 20\n', 20.0), ('User-agent: ClaudeBot/1.0\nCrawl-delay: 20\n\nUser-agent: ClaudeBot/2.0\nCrawl-delay: 4\n', 20.0),
+    ('User-agent: *\nCrawl-delay: 9\n\nUser-agent: mapper\nCrawl-delay: 2\n', 9.0), ('User-agent: *\nCrawl-delay: 9\n\nUser-agent: research-mapper\nCrawl-delay: 2\n', 2.0),
+    ('User-agent: *\nCrawl-delay: 3\n\nUser-agent: GPTBot\nCrawl-delay: 20\n', 3.0)])
+def test_le_plus_long_delai_demande_est_tenu(texte, attendu):
+    assert N.regles_robots(texte)[1] == attendu
+
+
+@pytest.mark.parametrize('noms,chemin,lue', [
+    (('GPTBot, ClaudeBot',), '/x', False), (('* 1.0',), '/x', False), (('research',), '/x', False), (('re',), '/x', False), (('research-mapper-plus',), '/x', True), (('autre mapper',), '/x', True), (('Mozilla/5.0',), '/x', True)])
+def test_un_nom_qui_nous_vise_peut_etre_ferme(tmp_path, noms, chemin, lue):
+    t = 'User-agent: *\nAllow: /\n\n' + ''.join('User-agent: %s\n' % n for n in noms) + 'Disallow: /\n'
+    assert lu_avec(tmp_path, t.encode(), chemin)[0] is lue
+
+
+def test_un_nom_qui_nous_vise_peut_etre_n_ouvre_rien(tmp_path):
+    """Seul notre nom exact remplace « * »."""
+    for i, (nom, lue) in enumerate((('research-mapper', True), ('Research-Mapper/3', True), ('mapper', False), ('research-mapper 1.0', False), ('', False), ('ClaudeBot', False))):
+        assert lu_avec(tmp_path / str(i), ('User-agent: *\nDisallow: /\n\nUser-agent: %s\nAllow: /\n' % nom).encode(), '/x')[0] is lue, nom
+
+
+@pytest.mark.parametrize('avant', ['User-agent: ClaudeBot\nSitemap: x\nUser-agent: GPTBot\nDisallow: /z\n\nUser-agent: ClaudeBot\n', 'User-agent: autre\nDisallow: /z\nSitemap: x\n\nUser-agent: ClaudeBot\nUser-agent: GPTBot\n'])
+def test_une_autre_ligne_ne_compte_que_dans_son_groupe(tmp_path, avant):
+    """Un plan du site dans un groupe d'avant ne retire pas ses permissions au groupe qui suit."""
+    t = (avant + 'Allow: /a/b\nDisallow: /a\n').encode()
+    assert lu_avec(tmp_path, t, '/a/b/c')[0] and not lu_avec(tmp_path / 'b', t, '/a/c')[0]
+
+
+@pytest.mark.parametrize('robots,adresse,lue', [('Disallow: /b?', '/b?', False), ('Allow: /\n\nUser-agent: ClaudeBot\nDisallow: /b?', '/b?', False), ('Disallow: /b?', '/b', True), ('Disallow: /b?', '/b?#c', False), ('Disallow: /b?', '/b#c?', True), ('Allow: /b?\nDisallow: /b', '/b?', False), ('Disallow: /b$', '/b?', False)])
+def test_un_point_d_interrogation_seul_a_la_fin(tmp_path, monkeypatch, robots, adresse, lue):
+    """urlsplit le perd, le site le reçoit : l'adresse est comparée avec et sans lui. « site », que l'agent demande avant de lire une page lui-même, répond pareil."""
+    t = ('User-agent: *\n%s\n' % robots).encode()
+    assert lu_avec(tmp_path, t, adresse)[0] is lue
+    r = N.Reseau(lambda a, e: (200, t, {}), str(tmp_path / 'p'), attendre=lambda s: None, cache=False)
+    monkeypatch.setattr(N, 'Reseau', lambda *a, **k: r)
+    monkeypatch.setattr(N.sys, 'argv', ['nouveaute.py', 'site', 'https://www.exemple.org' + adresse])
+    with pytest.raises(SystemExit) as e:
+        N.main()
+    assert e.value.code == int(not lue)
 
 
 @pytest.mark.parametrize('noms', [['ClaudeBot'], ['claudebot/1.0', 'Claude-Web'], ['anthropic-ai', 'GPTBot'], ['GPTBot'], ['Claude', 'ClaudeBot']])
@@ -311,6 +464,275 @@ def test_les_balises_se_lisent_comme_avant():
         titre = re.search(r'<title[^>]*>(.*?)</title>', t, re.S | re.I)
         assert N.sans_blocs(t, 'script|style') == re.sub(r'<(script|style)\b.*?</\1\s*>', ' ', t, flags=re.S | re.I), t
         assert N.titre_de(t) == (titre and titre.group(1)), t
+
+
+@pytest.mark.parametrize('regles,chemin,lue', [
+    *[('Disallow: /prive/', c, False) for c in ('//prive/x', '///prive/x', '/prive//x', '/a/..//prive/x', '/a//../prive/x', '//a/../prive/x', '/%2Fprive/x', '/%2fprive/x', '/.//prive/x', '//prive/?q=1', '/a/b//../../prive/x')],
+    ('Disallow: /a/b', '/a//b', False), ('Disallow: /a/b/c', '/a//../b//c', False), ('Disallow: /a//b', '/a//b', False), ('Disallow: //', '//x', False), ('Disallow: /$', '//', False), ('Disallow: /privé/', '//priv%c3%a9/x', False),
+    ('Disallow: /\nAllow: /a/', '//a/x', False), ('Disallow: /\nAllow: //a/', '//a/x', False), ('Disallow: /\nAllow: /a/', '/a/x', True),
+    ('Disallow: /prive/', '//autre/x', True), ('Disallow: /prive/', '/x?u=//prive/', True), ('Disallow: /a//b', '/a/b', True)])
+def test_une_barre_doublee_ne_contourne_pas_une_interdiction(tmp_path, regles, chemin, lue):
+    """Beaucoup de sites rendent « /prive/x » à qui demande « //prive/x » : l'interdiction vaut pour les deux."""
+    assert lu_avec(tmp_path, ('User-agent: *\n%s\n' % regles).encode(), chemin)[0] is lue
+
+
+def en_trente_secondes(programme):
+    p = 'import sys; sys.path.insert(0, %r)\nimport nouveaute as N\n%s' % (os.path.dirname(os.path.abspath(N.__file__)), programme)
+    try:
+        r = subprocess.run([sys.executable, '-c', p], capture_output=True, text=True, encoding='utf-8', timeout=30, env=dict(os.environ, PYTHONIOENCODING='utf-8'))
+    except subprocess.TimeoutExpired:
+        pytest.fail('plus de trente secondes')
+    assert r.stdout.strip().endswith('fini'), r.stderr[-500:]
+
+
+@pytest.mark.parametrize('appel,bout', [
+    ('texte_page', '<!--'), ('texte_page', '<article>'), ('texte_page', '<main>'), ('texte_page', '<script '), ('texte_page', '<style></nav'), ('texte_page', '<meta '), ('texte_page', '<article></main><main>'),
+    ('annee_page', '<time '), ('annee_page', 'dc.date.a'), ('annee_page', 'dc.date.a.a.a.a.a')])
+def test_une_page_piegee_se_lit_vite(appel, bout):
+    """Un million et demi de signes d'une balise jamais fermée : les expressions d'avant relisaient toute la suite à chaque ouverture."""
+    en_trente_secondes('N.%s(%r * %d%s)\nprint("fini")' % (appel, bout, 1_600_000 // len(bout), '' if appel == 'texte_page' else ', "https://ex.org/a"'))
+
+
+def test_une_page_se_lit_comme_avant():
+    """Même texte que les deux expressions remplacées, sur trois mille pages courtes tirées au hasard."""
+    h, noms = random.Random(20), 'script|style|nav|footer|header|aside|form|svg|noscript|template|button|select'
+    B = ['<!--', '-->', '<script>', '</script>', '<nav a="b">', '</NAV >', '<article>', '<article id="x">', '<Article', '</article>', '</ARTICLE\n>', '<articles>', '<main>', '</main>', '<main', '</main >', '>', 'a', ' ', '\n', '<p>', 'mot', '-', '--']
+    for _ in range(3000):
+        t = ''.join(h.choice(B) for _ in range(h.randint(0, 16)))
+        c = re.sub(r'(?is)<!--.*?-->|<(%s)\b.*?</\1\s*>' % noms, ' ', t)
+        assert N.sans_blocs(t, noms, commentaires=True) == c, t
+        assert N.blocs_de(c, 'article|main') == [m.group(2) for m in re.finditer(r'(?is)<(article|main)\b[^>]*>(.*?)</\1\s*>', c)], t
+
+
+def test_ce_qu_une_page_a_mis_en_commentaire_n_est_pas_lu():
+    """Un texte retiré par le site ne prouve rien : ni une phrase, ni un article entier, ni un menu refermé là."""
+    long_ = 'mot ' * 200
+    assert N.texte_page('<p>Avant</p><!-- <p>retiré</p> --><p>Après</p>')[1] == 'Avant Après'
+    assert N.texte_page('<!-- <article>%s</article> --><article>%s</article>' % ('retiré ' * 300, long_))[1] == long_.strip()
+    assert 'retiré' not in N.texte_page('<article>%s<!-- <b>retiré</b>\n<i>retiré</i> --></article>' % long_)[1]
+
+
+def page_de(corps):
+    return N.Reseau(lambda a, e: (200, corps, {}) if not a.endswith('/robots.txt') else (404, b'', {}), N.SORTIE, attendre=lambda s: None, cache=False)
+
+
+@pytest.mark.parametrize('corps,dit', [
+    (b'<title>Radar shutdown pilot at two sites</title>' + b'a ' * 2_000_000, 'page : plus de 4 Mo, laissée'),
+    (b'<title>Radar shutdown pilot at two sites</title>' + b'\xe9' * 1_400_000, 'page : plus de 4 Mo, laissée'),                  # mal écrite, elle triple une fois lue
+    (b'<title>Radar shutdown pilot at two sites</title>' + b''.join(b'<meta name="description" content="Texte %02d : un radar arrete les machines pendant les nuits de passage des oiseaux">' % i for i in range(51)), 'page : plus de 50 résumés déclarés, laissée')], ids=['trop longue', 'triplee', 'trop de resumes'])
+def test_une_page_au_dela_des_bornes_est_laissee_et_c_est_dit(dossier, corps, dit):
+    e = N.ajouter(dossier, 'https://ex.org/p', 'Radar shutdown pilot at two sites', 'q', page_de(corps))
+    assert e['relue'] is False and e['resume'] == '' and dit in e['notes']
+
+
+def test_une_page_laissee_se_dit_aussi_sur_une_notice_deja_la(dossier):
+    e, avant = par_titre(dossier, 'Using weather'), len(dossier['resultats'])
+    for _ in range(2):
+        assert N.ajouter(dossier, 'https://ex.org/p', e['titre'], 'q', page_de(b'a ' * 2_000_001)) is e
+    assert e['notes'] == ['page : plus de 4 Mo, laissée'] and len(dossier['resultats']) == avant and N.sites_non_lus(dossier) == {}
+
+
+def test_une_page_sous_les_bornes_est_lue(dossier):
+    corps = b'<title>Radar shutdown pilot at two sites</title><p>Un essai de deux ans.</p>' + b''.join(b'<meta name="description" content="Texte %02d : un radar arrete les machines pendant les nuits de passage des oiseaux">' % (i % 50) for i in range(500)) + b'a ' * 1_900_000
+    e = N.ajouter(dossier, 'https://ex.org/p', 'Radar shutdown pilot at two sites', 'q', page_de(corps))
+    assert e['relue'] is True and not e.get('notes')
+
+
+def test_le_passage_retenu_est_le_meme_qu_avant():
+    """Le morceau est jugé une fois, pas une fois par mot cherché : le choix ne change pas."""
+    h, fiche = random.Random(20), {'bout_a': {'en': ['wind turbine', 'radar', 'night']}, 'bout_b': {'en': ['price spike', 'load', '!']}}
+    for _ in range(200):
+        texte = ' '.join(h.choice(['wind', 'turbines', 'radar', 'nights', 'price', 'spikes', 'loads', 'the', 'of', 'and'] + ['mot'] * 40) for _ in range(h.randint(50, 1500)))
+        n = h.choice([300, 700, 1500])
+        if len(texte) <= n:
+            continue
+        reste = n - n // 4 - 3
+        note = lambda j: sum(bool(N.racines(t)) and N.racines(t) <= N.racines(texte[j:j + reste]) for t in ('wind turbine', 'radar', 'night', 'price spike', 'load', '!'))
+        i = max(range(0, max(1, len(texte) - reste + 1), reste // 2), key=lambda j: (note(j), -j)) + reste // 8
+        assert N.passage(texte, fiche, None, n) == texte[:n // 4] + ' … ' + texte[max(0, i - reste // 8):][:reste]
+
+
+@pytest.mark.parametrize('corps', [b'&#' + b'9' * 5000 + b';', b'&#x' + b'f' * 5000, b'[' * 200_000, b'{"message": "&#' + b'9' * 5000 + b'"}', b'{"error": ' * 60_000], ids=['decimal', 'hexa', 'crochets', 'message', 'emboite'])
+@pytest.mark.parametrize('code', [429, 403])
+def test_un_refus_au_corps_piege_se_note_quand_meme(tmp_path, corps, code):
+    """Python s'arrête sur un nombre de plus de 4 300 chiffres et sur mille crochets emboîtés : le refus que portait cette page se perdait, et la demande suivante partait."""
+    r = N.Reseau(lambda a, e: (404, b'', {}) if a.endswith('/robots.txt') else (code, corps, {'retry-after': '3600'} if code == 429 else {}), str(tmp_path / 'o'), attendre=lambda s: None, cache=False)
+    with pytest.raises(N.Refus):
+        r.lire('https://www.exemple.org/x')
+        r.lire('https://www.exemple.org/y')                     # un 403 rend son code ; c'est la demande suivante qui ne part pas
+    assert 'exemple.org' in N.fermes(str(tmp_path / 'o'))
+
+
+def pdf(contenus, sur=None):
+    """Un PDF d'une page par contenu ; « sur » pages en tout, les dernières répètent la dernière."""
+    import zlib
+    O, K = [b'<</Type/Catalog/Pages 2 0 R>>', b'', b'<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>'], []
+    for c in contenus:
+        z = zlib.compress(c, 9)
+        O.append(b'<</Length %d/Filter/FlateDecode>>stream\n%s\nendstream' % (len(z), z))
+    for i in range(sur or len(contenus)):
+        O.append(b'<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Contents %d 0 R/Resources<</Font<</F1 3 0 R>>>>>>' % (4 + min(i, len(contenus) - 1)))
+        K.append(b'%d 0 R' % len(O))
+    O[1] = b'<</Type/Pages/Count %d/Kids[%s]>>' % (len(K), b' '.join(K))
+    d, pos = b'%PDF-1.4\n', []
+    for i, o in enumerate(O, 1):
+        pos.append(len(d))
+        d += b'%d 0 obj\n%s\nendobj\n' % (i, o)
+    return d + b'xref\n0 %d\n0000000000 65535 f \n' % (len(O) + 1) + b''.join(b'%010d 00000 n \n' % p for p in pos) + b'trailer<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF' % (len(O) + 1, len(d))
+
+
+SURCHARGE = {'https://ex.org/%s' % x: (503, b'Service overloaded. Please retry in 60s', {'retry-after': '6'}) for x in 'ab'}
+
+
+@pytest.mark.parametrize('demande, heures', [('6', 1), ('7200', 2)])
+def test_un_site_surcharge_qui_refuse_encore_est_laisse_une_heure_par_tous(tmp_path, monkeypatch, demande, heures):
+    """Un 503 « réessaie dans 60 s » qui revient : chaque lancement suivant redemandait, toutes les minutes, à un site qui venait de dire « pas maintenant »."""
+    pages = {k: (503, b'', {'retry-after': '6'}) for k in SURCHARGE}
+    r, vus, ferme = repond(tmp_path, pages)
+    with pytest.raises(N.Refus):
+        r.lire('https://ex.org/a')
+    assert ferme()['ex.org']['fin'] < N.time.time() + 60                                             # la première fois : ce qu'il demande, pas plus
+    r = l_attente_est_finie(r)
+    pages['https://ex.org/b'] = (503, b'', {'retry-after': demande})
+    with pytest.raises(N.Refus, match='laissée jusqu'):
+        r.lire('https://ex.org/b')
+    x, n = ferme()['ex.org'], len(vus)
+    assert x['etat'] == 'attente' and x['panne'] is True and heures * 3600 - 5 < x['fin'] - N.time.time() < heures * 3600 + 60
+    for suivant in (r, N.Reseau(r.ouvrir, r.dossier, attendre=lambda s: pytest.fail('une heure ne s\'attend pas'), cache=False)):
+        for page in ('https://ex.org/a', 'https://www.ex.org/c'):
+            with pytest.raises(N.Refus, match='laissée jusqu'):
+                suivant.lire(page)
+    assert len(vus) == n                                                                              # rien n'est parti, ni de ce lancement, ni du suivant
+    pages.clear()
+    heure = N.time.time
+    monkeypatch.setattr(N.time, 'time', lambda: heure() + heures * 3600 + 61)
+    assert N.Reseau(r.ouvrir, r.dossier, attendre=lambda s: None, cache=False).lire('https://ex.org/a')['code'] == 200 and not ferme()
+
+
+def test_un_site_qui_a_repondu_entre_deux_pannes_n_est_pas_laisse_une_heure(tmp_path):
+    pages = dict(SURCHARGE)
+    r, vus, ferme = repond(tmp_path, pages)
+    with pytest.raises(N.Refus):
+        r.lire('https://ex.org/a')
+    r = l_attente_est_finie(r)
+    assert r.lire('https://ex.org/c')['code'] == 200 and not ferme()
+    with pytest.raises(N.Refus):
+        r.lire('https://ex.org/b')
+    assert ferme()['ex.org']['fin'] < N.time.time() + 60
+
+
+@pytest.mark.parametrize('avant', ['un 429', 'la même minute', 'un jour plus tôt', 'la surcharge'])
+def test_une_premiere_surcharge_ne_demande_que_son_attente(tmp_path, avant):
+    """L'heure de repos vient d'une surcharge qui revient après l'attente : ni d'un 429, ni d'une seconde réponse arrivée pendant l'attente, ni d'une panne de la veille ; et un 429 qui suit une surcharge a droit à la sienne."""
+    r, vus, ferme = repond(tmp_path, {'https://ex.org/c': (429, b'', {'retry-after': '6'}), **SURCHARGE})
+    with pytest.raises(N.Refus):
+        r.lire('https://ex.org/c' if avant == 'un 429' else 'https://ex.org/a')
+    if avant != 'la même minute':
+        r = l_attente_est_finie(r)
+    if avant == 'un jour plus tôt':
+        N.ecrire_json(os.path.join(r.dossier, N.FERMES), {c: dict(x, fin=x['fin'] - 86_500) for c, x in ferme().items()})
+    with pytest.raises(N.Refus):
+        r.lire('https://ex.org/' + ('c' if avant == 'la surcharge' else 'b'))
+    assert ferme()['ex.org']['etat'] == 'attente' and ferme()['ex.org']['fin'] < N.time.time() + 60
+
+
+def test_la_recherche_par_le_sens_surchargee_ne_retient_pas_les_autres(tmp_path):
+    """Elle a son repos à elle, d'une heure ; le site n'a dit « pas maintenant » que pour elle."""
+    sens, mots = 'https://api.openalex.org/works?search.semantic=x', 'https://api.openalex.org/works?search=x'
+    r, vus, ferme = repond(tmp_path, {sens: (503, b'', {'retry-after': '6'})})
+    with pytest.raises(N.Refus):
+        r.lire(sens)
+    r, attentes = l_attente_est_finie(r), []
+    with pytest.raises(N.Refus):
+        r.lire(sens)
+    suivant = N.Reseau(r.ouvrir, r.dossier, attendre=attentes.append, cache=False)
+    assert suivant.lire(mots)['code'] == 200 and max(attentes, default=0) < 60 and N.REPOS_SENS == N.FERME_CHARGE == 3600
+
+
+def test_un_refus_dit_que_l_outil_est_severe(dossier):
+    N.juger(dossier, jugement(dossier))
+    assert dossier['verdict']['mot'] == 'déjà fait' and N.envoi(dossier)[-1] == N.SEVERE and '4 à tort' in N.SEVERE
+    N.juger(dossier, jugement(dossier, classe='voisin'))
+    assert N.SEVERE not in N.envoi(dossier)
+
+
+def test_une_panne_qui_revient_n_efface_pas_le_premier_429(tmp_path):
+    pages = {'https://ex.org/c': (429, b'', {'retry-after': '6'}), **SURCHARGE}
+    r, vus, ferme = repond(tmp_path, pages)
+    for page in 'cab':
+        with pytest.raises(N.Refus):
+            r.lire('https://ex.org/' + page)
+        r = l_attente_est_finie(r)
+    with pytest.raises(N.Refus, match='site fermé'):
+        r.lire('https://ex.org/c')
+    assert ferme()['ex.org']['etat'] == 'fermé'
+
+
+@pytest.mark.parametrize('fiches,dit', [(False, 'les fiches moissonnées ne sont pas sur cette machine'), (True, 'module Python absent : pyarrow')])
+def test_indexer_sans_pyarrow_dit_ce_qui_manque(tmp_path, fiches, dit):
+    """Un visiteur n'a ni l'un ni l'autre : lui parler de pyarrow l'enverrait installer un paquet pour rien."""
+    (tmp_path / 'faux' / 'pyarrow').mkdir(parents=True)
+    (tmp_path / 'faux' / 'pyarrow' / '__init__.py').write_text('raise ModuleNotFoundError("No module named \'pyarrow\'", name="pyarrow")', encoding='utf-8')
+    (tmp_path / 'brut' / '_cosmos').mkdir(parents=True)
+    if fiches:
+        (tmp_path / 'brut' / '_cosmos' / 'moissons.parquet').write_bytes(b'')
+    q = subprocess.run([sys.executable, N.__file__, 'indexer'], cwd=str(tmp_path), capture_output=True, text=True, encoding='utf-8', timeout=120,
+                       env=dict(sans_relais(), COSMOS_BRUT=str(tmp_path / 'brut'), PYTHONPATH=str(tmp_path / 'faux')))
+    assert q.returncode == 1 and dit in q.stderr and len(q.stderr.strip().splitlines()) == 1, q.stderr
+
+
+TITRE_PDF = b'BT /F1 9 Tf 50 700 Td (Radar shutdown pilot at two sites) Tj ET'
+
+
+def test_un_pdf_se_lit_et_ce_qui_manque_est_dit(dossier):
+    pytest.importorskip('pypdf')
+    trace = sys.gettrace()
+    e = N.ajouter(dossier, 'https://ex.org/p.pdf', 'Radar shutdown pilot at two sites', 'q', page_de(pdf([TITRE_PDF])))
+    assert e['relue'] is True and not e.get('notes') and sys.gettrace() is trace
+    e = N.ajouter(dossier, 'https://ex.org/long.pdf', 'Radar shutdown pilot at two sites, long report', 'q', page_de(pdf([TITRE_PDF.replace(b'sites', b'sites, long report')], sur=81)))
+    assert e['relue'] is True and e['notes'] == ['PDF : les 80 premières pages lues, sur 81']
+    e = N.ajouter(dossier, 'https://ex.org/casse.pdf', 'Un autre titre jamais vu', 'q', page_de(b'%PDF-1.4\nrien'))
+    assert e['relue'] is False and e['notes'] == ['PDF non lu : fichier abîmé ou protégé']
+
+
+def formes_emboitees(n):
+    """Une page qui dessine dix fois une forme, qui en dessine dix fois une autre, et ainsi de suite."""
+    O = [b'<</Type/Catalog/Pages 2 0 R>>', b'<</Type/Pages/Count 1/Kids[4 0 R]>>', b'<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>',
+         b'<</Type/Page/Parent 2 0 R/MediaBox[0 0 9 9]/Contents 5 0 R/Resources<</XObject<</X 6 0 R>>>>>>', b'<</Length 6>>stream\n/X Do \nendstream']
+    for i in range(n):
+        O.append(b'<</Type/XObject/Subtype/Form/BBox[0 0 9 9]/Length 60/Resources<</XObject<</X %d 0 R>>>>>>stream\n%s\nendstream' % (7 + i, b'/X Do ' * 10))
+    O.append(b'<</Type/XObject/Subtype/Form/BBox[0 0 9 9]/Length 20/Resources<</Font<</F1 3 0 R>>>>>>stream\nBT /F1 9 Tf (a)Tj ET\nendstream')
+    d, pos = b'%PDF-1.4\n', []
+    for i, o in enumerate(O, 1):
+        pos.append(len(d))
+        d += b'%d 0 obj\n%s\nendobj\n' % (i, o)
+    return d + b'xref\n0 %d\n0000000000 65535 f \n' % (len(O) + 1) + b''.join(b'%010d 00000 n \n' % p for p in pos) + b'trailer<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF' % (len(O) + 1, len(d))
+
+
+def test_un_pdf_piege_est_laisse_et_c_est_dit(monkeypatch):
+    pytest.importorskip('pypdf')
+    trace, debut = sys.gettrace(), time.monotonic()
+    with pytest.raises(N.Refus, match='un morceau de plus de 20 Mo, laissé'):
+        N.texte_pdf(pdf([TITRE_PDF + b' ' * 20_000_000]))
+    monkeypatch.setattr(N, 'PDF_SECONDES', 1)
+    with pytest.raises(N.Refus, match='plus de 1 s de lecture, laissé'):
+        N.texte_pdf(pdf([b'BT /F1 9 Tf ' + b'(a)Tj ' * 300_000 + b'ET']))
+    with pytest.raises(N.Refus, match='plus de 1 s de lecture, laissé'):
+        N.texte_pdf(pdf([b'BT /F1 9 Tf ' + b'(a)Tj ' * 5_000 + b'ET'], sur=80))
+    with pytest.raises(N.Refus, match='PDF : plus de 8 Mo, laissé'):
+        N.texte_pdf(b'%PDF-1.4\n' + b' ' * N.TAILLE_MAX)
+    with pytest.raises(N.Refus, match='plus de 1 s de lecture, laissé'):
+        N.texte_pdf(formes_emboitees(5))                        # le lecteur avale toute « Exception » levée dans une forme : la garde n'en est pas une
+    assert time.monotonic() - debut < 60 and sys.gettrace() is trace
+
+
+def test_sans_lecteur_de_pdf_ou_trop_ancien_c_est_dit(monkeypatch):
+    monkeypatch.setitem(sys.modules, 'pypdf', None)
+    assert N.texte_pdf(pdf([TITRE_PDF])) == ('', 'PDF non lu : le lecteur (pypdf) manque ou est trop ancien')
+    monkeypatch.undo()
+    filtres = pytest.importorskip('pypdf.filters')
+    monkeypatch.delattr(filtres, 'ZLIB_MAX_OUTPUT_LENGTH')
+    assert N.texte_pdf(pdf([TITRE_PDF])) == ('', 'PDF non lu : le lecteur (pypdf) manque ou est trop ancien')
 
 
 def test_delai_du_robots(faux):
@@ -578,7 +1000,7 @@ def test_recherche_par_le_sens_rationnee_les_autres_avancent(faux):
 REFUS_OPENALEX = b'{"error": "Rate limit exceeded", "message": "Semantic search is under heavy load. Please retry in 13s. Nothing was charged."}'
 
 
-@pytest.mark.parametrize('code, terme, repos', [(503, '45 minutes', N.REPOS_SENS), (429, 'site fermé', N.FERME_429)])
+@pytest.mark.parametrize('code, terme, repos', [(503, 'une relance par heure', N.REPOS_SENS), (429, 'site fermé', N.FERME_429)])
 def test_deux_refus_de_suite_arretent_la_recherche_par_le_sens(faux, monkeypatch, code, terme, repos):
     f, r = faux()
     vieux, n, charge = r.ouvrir, [], [True]
@@ -951,7 +1373,7 @@ def test_types_des_sources(dossier):
 
 
 def test_moissons_lues_sur_place(faux):
-    import pyarrow as pa
+    pa = pytest.importorskip('pyarrow', reason='pyarrow absent : cet essai écrit et lit un fichier Parquet, que lui seul sait écrire ici')
     import pyarrow.parquet as pq
     L = [('Zugvögel und Windpark Radar', 'x', 'these', '31/12/2099', 'https://ex.org/1', 'a1'), ('Migratory birds near wind farms', 'y', 'financement', '2012-01-01', '', 'b2'),
          ('Migratory birds of prey', 'no farm here', 'these', '2020', 'https://ex.org/3', 'c3')]
@@ -1374,8 +1796,8 @@ def test_relire_les_preuves_des_deux_juges(monkeypatch, capsys, tmp_path):
 def test_carte_ecrit_la_ou_on_l_a_lancee(dossier, tmp_path, monkeypatch, capsys):
     """moteur.py change de dossier courant quand on l'importe ; le 22/12/2026, « carte » avec un chemin relatif a écrit 61 dossiers à la racine du dépôt."""
     import builtins
+    import array
     import types
-    import numpy as np
     N.juger(dossier, jugement(dossier, classe='voisin'))
     ici, ailleurs = tmp_path / 'ici', tmp_path / 'depot'
     ici.mkdir(), ailleurs.mkdir()
@@ -1386,7 +1808,7 @@ def test_carte_ecrit_la_ou_on_l_a_lancee(dossier, tmp_path, monkeypatch, capsys)
     (tmp_path / 'oa' / 'id.npy').touch()
     liens = types.SimpleNamespace(
         fichier=lambda *a: str(tmp_path / 'etat.json'), M=types.SimpleNamespace(MOTEUR=str(tmp_path)), np=types.SimpleNamespace(load=lambda *a, **k: [77]),
-        Titres=lambda etat: types.SimpleNamespace(lignes=lambda cle: np.array([0])), Fiches=lambda: types.SimpleNamespace(lire=lambda L: {0: {'titre': titre}}),
+        Titres=lambda etat: types.SimpleNamespace(lignes=lambda cle: array.array('q', [0])), Fiches=lambda: types.SimpleNamespace(lire=lambda L: {0: {'titre': titre}}),
         cles_textes=lambda T: T, titre_normal=lambda t: t)
     vrai = builtins.__import__
 
@@ -3717,7 +4139,8 @@ def test_un_robots_txt_range_ailleurs_fait_attendre_les_deux_sites(tmp_path, mon
     assert 'laissée jusqu' in lire('https://b.org/y') and 'laissée jusqu' in lire('https://a.org/x') and len(vus) == n
     malade.clear()
     attendu()
-    assert lire('https://a.org/x') == 200 and not liste()                 # le fichier a répondu : plus rien à garder, pour aucun des deux
+    assert lire('https://a.org/x') == 200 and set(liste()) == ({'b.org'} if code == 503 else set())       # le fichier a répondu, et une page de a.org : la trace d'une surcharge de b.org attend une vraie page de b.org
+    assert lire('https://b.org/y') == 200 and not liste()                 # elle ne retient rien, et cette page l'efface
 
 
 def test_un_robots_txt_renvoye_sur_le_meme_site_ne_compte_qu_une_fois(tmp_path, monkeypatch):
