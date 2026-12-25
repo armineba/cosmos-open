@@ -76,7 +76,7 @@ arrête tout, avant l'ouverture. **Sans réseau** : poser ces cinq fichiers dans
     rustc-demangle  0.1.26  56f7d92ca342cea22a06f2121d944b4fd82af56988c270852495420f961d4ace
 
 Empreinte de la bibliothèque faite avec rustc 1.93.0 (254b59607) sous Windows, la même quel que soit le dossier : `c68de8e0c3c7a60904e337e00cfd07729a1e2aa72844829d4fde6935bc42a938`.
-La même sous Linux (Ubuntu 24.04, 23/12/2026, livraison 18) : même empreinte, 38 programmes sur 38 rejoués avec les mêmes valeurs, les mêmes pas et le même module. Refait le 24/12/2026 (Ubuntu 24.04,
+La même sous Linux (Ubuntu 24.04, 23/12/2026) : même empreinte, 38 programmes sur 38 rejoués avec les mêmes valeurs, les mêmes pas et le même module. Refait le 24/12/2026 (Ubuntu 24.04,
 Python 3.13) avec le lecteur d'édition (`cosmos::Edition`) : ses essais passent, et les 38 programmes, dont deux lisent une édition, rendent la même chose.
 
 ## La règle, et ses limites

@@ -3,11 +3,8 @@
 
 Données d'essai (lecture seule) : brut/_cosmos/moteur_essai à côté du dépôt, ou le dossier donné par la variable
 d'environnement COSMOS_BRUT. Un test qui en a besoin prend la fixture « moteur_essai » : il est sauté, avec la raison,
-si elles n'existent pas sur cette machine.
-
-Défauts connus : un test « test_defaut_… » marqué xfail décrit le comportement CORRECT d'un défaut trouvé à la relecture, avec
-sa raison. Il compte « xfailed » tant que le défaut est là, « xpassed » une fois réparé : enlever alors sa marque, pour que
-le défaut ne puisse plus revenir. Les voir : pytest -rxX ; les juger comme des tests ordinaires : pytest --runxfail.
+si elles n'existent pas sur cette machine. Elles ne sont pas publiées, parce qu'elles sont trop grosses : onze essais de
+test_moteur.py et de test_liens.py sont donc sautés dans un clone.
 
 Réseau : garde_reseau/sitecustomize.py refuse et compte tout ce qui veut sortir de cette machine, ici et dans les programmes
 Python lancés par les essais ; sources_monde/garde_essais.js fait de même pour node. Un essai qui a voulu sortir échoue, même

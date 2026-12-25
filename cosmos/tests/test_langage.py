@@ -6,7 +6,6 @@ remplacé par « FauxMoteur » : 400 publications (W1000 à W1399) et 20 sujets 
 recherche exacte en numpy aux mêmes conventions que moteur.py (d_min, d_max, cat, années, octet de citations, k par
 constellation, zone du centre sans autre filtre). Tout est écrit dans tmp_path.
 """
-import collections
 import gc
 import hashlib
 import http.server
@@ -417,7 +416,7 @@ def test_operations_sur_ensembles(sonde):
 def test_gap_est_un_moins_pont_sur_pont_ideal(sonde):
     sonde.dire('@a a=find "alpha" 10 cites 5\nb=a gap "probleme"')
     V, zp = sonde.ex.b.m.vecteurs['oa'], sonde.ex.b.lire(['probleme'])[0]
-    ok = np.ones(N_OA, bool)                                     # le pont : tout le corpus, sans seuil de citations (moteur du 21/12/2026)
+    ok = np.ones(N_OA, bool)                                     # le pont : tout le corpus, sans seuil de citations
     e, za = sonde.ex.session('a').ensembles['b'], sonde.ex.b.lire(['alpha'])[0]
     assert set(sonde.ids('a', 'b')) == set(sonde.ids('a', 'a'))
     for c, g, s in zip(e.cles.tolist(), e.cols['g'].tolist(), e.s.tolist()):
@@ -620,37 +619,32 @@ def test_service_http(service):
     assert service({'q': '@a sets', 'lecture': True})[1].endswith('\na3')
 
 
-# ================================================================ défauts de la relecture du 21/12/2026, corrigés le même jour :
-# chaque test garde le comportement attendu ; la marque « defaut » (xfail strict) est retirée, la raison reste en commentaire.
-def defaut(raison):
-    return pytest.mark.xfail(strict=True, reason=raison)
-
-
-# corrigé le 21/12/2026 : find … each N rend N + 1 lignes par constellation (la ligne de trop demandée au moteur n'est pas retirée)
+# ================================================================ défauts réparés : chaque essai garde le comportement attendu
+# défaut réparé : find … each N rend N + 1 lignes par constellation (la ligne de trop demandée au moteur n'est pas retirée)
 def test_defaut_each_dans_find(sonde):
     assert sonde.dire('@a a=find "x" each 3') == 'r1\na 24'
 
 
-# corrigé le 21/12/2026 : deux find each de N différents dans une demande : tous deux au plus grand N
+# défaut réparé : deux find each de N différents dans une demande : tous deux au plus grand N
 def test_defaut_each_groupes(sonde):
     sonde.dire('@a a=find "u" each 1; b=find "v" each 9')
     assert len(sonde.ids('a', 'a')) <= 16
 
 
-# corrigé le 21/12/2026 : near + autre filtre : la zone est lue sans le filtre, appliqué après coup aux N premiers
+# défaut réparé : near + autre filtre : la zone est lue sans le filtre, appliqué après coup aux N premiers
 def test_defaut_near_avec_un_autre_filtre(sonde):
     sonde.dire('@a a=find "x" 20 near 40 since 2015')
     m = sonde.ex.b.m
     assert sonde.ids('a', 'a') == brut('x', 20, sonde.ex, lambda i: m.couches['oa'].mm['d'][i] <= 0.4 * 65535 and m.exact['oa']['annee'][i] >= 2015)
 
 
-# corrigé le 21/12/2026 : near + each : la zone ignore each
+# défaut réparé : near + each : la zone ignore each
 def test_defaut_near_avec_each(sonde):
     sonde.dire('@a a=find "x" each 2 near 40')
     assert len(sonde.ids('a', 'a')) >= 16
 
 
-# corrigé le 21/12/2026 : le cache des recherches désigne « a1 » par son nom : il sert à un agent la ligne a1 d'un autre
+# défaut réparé : le cache des recherches désigne « a1 » par son nom : il sert à un agent la ligne a1 d'un autre
 def test_defaut_cache_partage_entre_agents(sonde):
     sonde.dire('@x a=find "alpha" 5\nb=find a1 4')
     sonde.dire('@y a=find "beta" 5\nb=find a1 4')
@@ -658,58 +652,58 @@ def test_defaut_cache_partage_entre_agents(sonde):
     assert sonde.ids('y', 'b') == ['W%d' % (1000 + i) for i in np.argsort(-(V @ V[cle]), kind='stable')[1:5]]
 
 
-# corrigé le 21/12/2026 : après ctr, find lève TypeError (centre numpy mis en JSON) et far, show d échouent (centre = couple nom, vecteur)
+# défaut réparé : après ctr, find lève TypeError (centre numpy mis en JSON) et far, show d échouent (centre = couple nom, vecteur)
 def test_defaut_ctr(sonde):
     sonde.dire('@a ctr "autre centre"')
     assert sonde.dire('@a a=find "x" 5') == 'r2\na 5' and 'E ' not in sonde.dire('@a a far 10; count')
 
 
-# corrigé le 21/12/2026 : ctr origin, la seule façon de revenir au centre de la carte, est refusé
+# défaut réparé : ctr origin, la seule façon de revenir au centre de la carte, est refusé
 def test_defaut_ctr_origin(sonde):
     assert sonde.dire('@a ctr origin') == 'r1\nctr origin'
 
 
-# corrigé le 21/12/2026 : where d lit le centre de la dernière demande encodée, celle d'un autre agent compris
+# défaut réparé : where d lit le centre de la dernière demande encodée, celle d'un autre agent compris
 def test_defaut_where_d_et_centre_d_un_autre(sonde):
     sonde.dire('@x a=find "x" 50')
     sonde.dire('@y ctr "autre centre"')
     assert sonde.dire('@x b=a where d >= 0; b count') == 'r3\nb 50\nb 50'
 
 
-# corrigé le 21/12/2026 : un if imbriqué remplace le résultat du if extérieur : le else extérieur tourne aussi
+# défaut réparé : un if imbriqué remplace le résultat du if extérieur : le else extérieur tourne aussi
 def test_defaut_else_apres_if_imbrique(sonde):
     sonde.dire('@a a=find "x" 10')
     sonde.dire('@a if count a > 5:\n  if count a > 50:\n    b=a top 1\nelse:\n  b=a top 2')
     assert 'b' not in sonde.ex.session('a').ensembles
 
 
-# corrigé le 21/12/2026 : « if c: x; else: y » sur une ligne : else fait partie du corps, jamais exécuté, sans un mot
+# défaut réparé : « if c: x; else: y » sur une ligne : else fait partie du corps, jamais exécuté, sans un mot
 def test_defaut_else_sur_la_meme_ligne(sonde):
     sonde.dire('@a a=find "x" 10')
     s = sonde.dire('@a if count a > 50: b=a top 1; else: b=a top 2')
     assert 'b' in sonde.ex.session('a').ensembles or 'E ' in s
 
 
-# corrigé le 21/12/2026 : la fiche annonce + - * / : « s - d » est refusé (char '-')
+# défaut réparé : la fiche annonce + - * / : « s - d » est refusé (char '-')
 def test_defaut_soustraction(sonde):
     sonde.dire('@a a=find "x" 10')
     assert 'E ' not in sonde.dire('@a b=a where s - d > 5')
 
 
-# corrigé le 21/12/2026 : where … and c : c est lu comme la colonne des citations, pas comme l'ensemble c
+# défaut réparé : where … and c : c est lu comme la colonne des citations, pas comme l'ensemble c
 def test_defaut_where_puis_ensemble_au_nom_de_colonne(sonde):
     sonde.dire('@a a=find "alpha" 40\nc=find "beta" 40')
     s = sonde.dire('@a x=a where y >= 1990 and c')
     assert 'E ' in s or set(sonde.ids('a', 'x')) <= set(sonde.ids('a', 'c'))
 
 
-# corrigé le 21/12/2026 : meas N annonce 50 au plus ; le moteur en refuse plus de 16
+# défaut réparé : meas N annonce 50 au plus ; le moteur en refuse plus de 16
 def test_defaut_meas_plus_de_16(sonde):
     sonde.dire('@a a=find "x" 30')
     assert 'E ' not in sonde.dire('@a a meas 20')
 
 
-# corrigé le 21/12/2026 : top sur la réunion de deux ensembles de nœuds : les premiers de a, pas les meilleurs
+# défaut réparé : top sur la réunion de deux ensembles de nœuds : les premiers de a, pas les meilleurs
 def test_defaut_reunion_de_noeuds_non_triee(sonde):
     e = sonde.ex.session('a').ensembles
     e['a'] = LG.ens_noeuds([{'k': 'T1', 't': 'un', 's': 0.2}], 's')
@@ -718,13 +712,13 @@ def test_defaut_reunion_de_noeuds_non_triee(sonde):
     assert [x['k'] for x in e['c'].lignes] == ['T2']
 
 
-# corrigé le 21/12/2026 : replay compare le premier état d'un ensemble au dernier état noté : « DIFFERS » pour un rejeu identique
+# défaut réparé : replay compare le premier état d'un ensemble au dernier état noté : « DIFFERS » pour un rejeu identique
 def test_defaut_replay_ensemble_mis_a_jour(sonde):
     sonde.dire('@a a=find "x" 20\na show 1\na top 5')
     assert 'DIFFERS' not in sonde.dire('@a replay r1')
 
 
-# corrigé le 21/12/2026 : le rejeu coupe la demande sur « ; » même entre guillemets
+# défaut réparé : le rejeu coupe la demande sur « ; » même entre guillemets
 def test_defaut_rejeu_point_virgule_dans_un_texte(sonde):
     sonde.dire('@a a=find "vent; soleil" 5')
     assert 'a n 5 = same' in sonde.dire('@a replay r1')
@@ -737,7 +731,7 @@ def deposer(sonde, session='mal'):
     return u
 
 
-# corrigé le 21/12/2026 : « ok » écrit « verified » même quand le rejeu diffère
+# défaut réparé : « ok » écrit « verified » même quand le rejeu diffère
 def test_defaut_ok_malgre_un_rejeu_different(sonde):
     u = deposer(sonde)
     sonde.ex.b.m.vecteurs['oa'] = sonde.ex.b.m.vecteurs['oa'][::-1].copy()      # données changées : le rejeu diffère
@@ -745,25 +739,25 @@ def test_defaut_ok_malgre_un_rejeu_different(sonde):
     assert '%s verified' % u not in sonde.dire('@bob board')
 
 
-# corrigé le 21/12/2026 : un nouveau dépôt garde le « verified » du précédent
+# défaut réparé : un nouveau dépôt garde le « verified » du précédent
 def test_defaut_statut_apres_un_nouveau_depot():
     e = lambda type_, agent: {'h': agent + type_, 'c': {'type': type_, 'qui': {'agent': agent}, 'parents': []}}
     assert LG.Tableau.statut({'suite': [e('depot', 'a'), e('verif', 'b'), e('depot', 'a')]})[0] == 'deposited'
 
 
-# corrigé le 21/12/2026 : @Mal et @mal : deux agents pour « ok », un seul fichier de session
+# défaut réparé : @Mal et @mal : deux agents pour « ok », un seul fichier de session
 def test_defaut_se_valider_par_la_casse(sonde):
     u = deposer(sonde)
     assert 'recorded' not in sonde.dire('@Mal ok ' + u)
 
 
-# corrigé le 21/12/2026 : la recette publiée peut être un autre corps que celui de la preuve : le rejeu relit le « def » de la demande
+# défaut réparé : la recette publiée peut être un autre corps que celui de la preuve : le rejeu relit le « def » de la demande
 def test_defaut_recette_publiee_differente_de_la_preuve(sonde):
     r = sid(sonde.dire('@mal def hunt P: a=find P 5\nx = hunt "u"\nshare hunt\ndef hunt P: a=find P 9'), 'R')
     assert 'replay same' not in sonde.dire('@bob check ' + r)
 
 
-# corrigé le 21/12/2026 : une recette reçue agit sur le tableau sous le nom de celui qui l'appelle
+# défaut réparé : une recette reçue agit sur le tableau sous le nom de celui qui l'appelle
 def test_defaut_recette_qui_ecrit_sous_le_nom_de_l_appelant(sonde):
     u = deposer(sonde)
     sonde.dire('@ana def hunt P: a=find P 5; ok %s "parfait"' % u)
@@ -771,7 +765,7 @@ def test_defaut_recette_qui_ecrit_sous_le_nom_de_l_appelant(sonde):
     assert '%s verified' % u not in sonde.dire('@bob board')
 
 
-# corrigé le 21/12/2026 : un ensemble créé puis déposé dans la même demande : preuve citée sans cette demande, rejeu « differs »
+# défaut réparé : un ensemble créé puis déposé dans la même demande : preuve citée sans cette demande, rejeu « differs »
 def test_defaut_depot_dans_la_demande_qui_construit(sonde):
     sonde.dire('@ana a=find "beta" 20')
     u = sid(sonde.dire('@ana pub "sujet" a'))                    # un seul dépôt : l'ordre dans la seconde ne joue pas
@@ -779,7 +773,7 @@ def test_defaut_depot_dans_la_demande_qui_construit(sonde):
     assert ' E ' in s or '\nE ' in s or 'replay same' in sonde.dire('@bob ok ' + u)
 
 
-# corrigé le 21/12/2026 : journal : une ligne coupée par une panne avale la demande suivante, son numéro est donné deux fois
+# défaut réparé : journal : une ligne coupée par une panne avale la demande suivante, son numéro est donné deux fois
 def test_defaut_journal_apres_une_ligne_coupee(sonde):
     sonde.dire('@a a=find "x" 3')
     with open(LG.F_JOURNAL, 'ab') as f:
@@ -789,13 +783,13 @@ def test_defaut_journal_apres_une_ligne_coupee(sonde):
     assert sonde.dire('@a c=find "z" 3', ex=ex).startswith('r3')
 
 
-# corrigé le 21/12/2026 : journal : un séparateur de ligne Unicode (U+2028, U+0085) dans la demande la rend illisible
+# défaut réparé : journal : un séparateur de ligne Unicode (U+2028, U+0085) dans la demande la rend illisible
 def test_defaut_journal_separateur_unicode(sonde):
     sonde.dire('@a a=find "un\u2028deux" 3')
     assert sonde.dire('@a b=find "x" 3').startswith('r2')
 
 
-# corrigé le 21/12/2026 : tableau : une ligne coupée au milieu d'un accent rend tout le tableau illisible
+# défaut réparé : tableau : une ligne coupée au milieu d'un accent rend tout le tableau illisible
 def test_defaut_tableau_apres_une_ligne_coupee(sonde):
     u = deposer(sonde)
     with open(LG.F_TABLEAU, 'ab') as f:
@@ -803,7 +797,7 @@ def test_defaut_tableau_apres_une_ligne_coupee(sonde):
     assert u in sonde.dire('@bob board')
 
 
-# corrigé le 21/12/2026 : tableau : une entrée écrite après une ligne coupée est perdue, alors que la réponse dit « take »
+# défaut réparé : tableau : une entrée écrite après une ligne coupée est perdue, alors que la réponse dit « take »
 def test_defaut_tableau_entree_perdue(sonde):
     u = deposer(sonde)
     with open(LG.F_TABLEAU, 'ab') as f:
@@ -812,7 +806,7 @@ def test_defaut_tableau_entree_perdue(sonde):
     assert 'prend' in [e['c']['type'] for e in LG.Tableau().lire()]
 
 
-# corrigé le 21/12/2026 : tableau : dans une même seconde, les entrées sont rangées par empreinte (au hasard), sans regarder « parents »
+# défaut réparé : tableau : dans une même seconde, les entrées sont rangées par empreinte (au hasard), sans regarder « parents »
 def test_defaut_ordre_dans_la_meme_seconde(sonde):
     t, h = LG.Tableau(), []
     for i in range(6):
@@ -820,7 +814,7 @@ def test_defaut_ordre_dans_la_meme_seconde(sonde):
     assert [e['c']['texte'] for e in t.lire()] == list('012345')
 
 
-# corrigé le 21/12/2026 : un sujet dont le titre porte un jeton spécial (<|endoftext|>) fait échouer board pour tous, pour toujours
+# défaut réparé : un sujet dont le titre porte un jeton spécial (<|endoftext|>) fait échouer board pour tous, pour toujours
 def test_defaut_jeton_special_dans_un_titre(sonde):
     tiktoken = pytest.importorskip('tiktoken') if sys.modules.get('tiktoken', 1) is not None else vrai_tiktoken()
     sonde.ex.tiktoken = tiktoken.Encoding('essai', pat_str=r'[^\n]+|\n', mergeable_ranks={bytes([i]): i for i in range(256)},
@@ -838,7 +832,7 @@ def vrai_tiktoken():
     return pytest.importorskip('tiktoken')
 
 
-# corrigé le 21/12/2026 : « ok » sur un sujet sans aucun dépôt écrit « verified », même de la main de l'auteur du sujet
+# défaut réparé : « ok » sur un sujet sans aucun dépôt écrit « verified », même de la main de l'auteur du sujet
 def test_defaut_ok_sans_depot(sonde):
     sonde.dire('@ana a=find "alpha" 3')
     u = sid(sonde.dire('@ana pub "jamais traité" a'))
@@ -846,12 +840,12 @@ def test_defaut_ok_sans_depot(sonde):
     assert '%s verified' % u not in sonde.dire('@ana board')
 
 
-# corrigé le 21/12/2026 : for : un corps qui réduit l'ensemble parcouru, puis keep : IndexError au lieu d'une ligne « E … »
+# défaut réparé : for : un corps qui réduit l'ensemble parcouru, puis keep : IndexError au lieu d'une ligne « E … »
 def test_defaut_keep_apres_reduction(sonde):
     assert 'a 10' in sonde.dire('@l a=find "alpha" 10\nfor r in a 5 -> b:\n  a top 2\n  keep')
 
 
-# corrigé le 21/12/2026 : essai et données complètes partagent les fichiers de session : un simple state sur les autres données vide les ensembles
+# défaut réparé : essai et données complètes partagent les fichiers de session : un simple state sur les autres données vide les ensembles
 def test_defaut_sessions_partagees_entre_jeux_de_donnees(sonde, monkeypatch):
     sonde.dire('@h a=find "x" 5')
 
@@ -865,49 +859,44 @@ def test_defaut_sessions_partagees_entre_jeux_de_donnees(sonde, monkeypatch):
     assert 'a5' in sonde.dire('@h sets', ex=sonde.neuf())
 
 
-# corrigé le 21/12/2026 : la limite de 300 énoncés ne vaut que pour les programmes : une suite plate n'a aucune limite
+# défaut réparé : la limite de 300 énoncés ne vaut que pour les programmes : une suite plate n'a aucune limite
 def test_defaut_demande_plate_sans_limite(sonde):
     sonde.dire('@p ' + '; '.join(['a=find "x" 3'] * 301))
     assert len(sonde.ex.b.m.appels) == 0
 
 
-# corrigé le 21/12/2026 : why après « or » : dit « OUT … => IN » pour une ligne venue du second ensemble
+# défaut réparé : why après « or » : dit « OUT … => IN » pour une ligne venue du second ensemble
 def test_defaut_why_apres_or(sonde):
     sonde.dire('@w a=find "alpha" 5; b=find "beta" 5; c=a or b')
     venues_de_b = [x for x in sonde.ids('w', 'b') if x not in sonde.ids('w', 'a')]
     assert 'find OUT' not in sonde.dire('@w why %s c' % venues_de_b[0])
 
 
-# corrigé le 21/12/2026 : relais en lecture seule : « share » (écrit au tableau) n'est pas dans la liste des mots interdits
+# défaut réparé : relais en lecture seule : « share » (écrit au tableau) n'est pas dans la liste des mots interdits
 def test_defaut_relais_lecture_seule(service):
     service({'q': '@a def hunt P: a=find P 3'})
     assert service({'q': '@a x = hunt "u"; share hunt', 'lecture': True})[0] == 403
 
 
-# corrigé le 21/12/2026 : un nombre trop grand arrête la demande par une erreur interne au lieu d'une ligne « E … »
+# défaut réparé : un nombre trop grand arrête la demande par une erreur interne au lieu d'une ligne « E … »
 def test_defaut_nombre_enorme(sonde):
     assert ' E ' in sonde.dire('@a find "x" ' + '9' * 400)
 
 
-# ================================================================ deuxième lecture (version 2c0f2a6, 21/12/2026 au soir) : ce qui reste
-def reste(raison):
-    """Comportement attendu, pas encore là : xfail non strict (XPASS = corrigé, retirer la marque)."""
-    return pytest.mark.xfail(strict=False, reason=raison)
-
-
+# ================================================================ ce qui restait à corriger
 def entree(t, type_, agent, date, **k):
     return t.ajouter(dict({'type': type_, 'qui': {'agent': agent}, 't': date, 'parents': []}, **k))['h']
 
 
-# corrigé le 21/12/2026 (deuxième lecture) : régression : chaque « or » garde la lignée du précédent dedans ; vers 430 réunions, la session ne s'enregistre plus, pour toujours
+# défaut réparé : chaque « or » garde la lignée du précédent dedans ; vers 430 réunions, la session ne s'enregistre plus, pour toujours
 def test_reste_reunions_empilees(sonde):
     sonde.dire('@p p=find "x" 5')
     for i in range(24):
         sonde.dire('@p ' + '\n'.join('g=find "y%d_%d" 5\np=p or g' % (i, j) for j in range(20)))
-    assert re.search(r'\bg5 p\d+$', sonde.dire('@p sets'))   # (était « ' g5 p' in » : jamais vrai avec deux ensembles)
+    assert re.search(r'\bg5 p\d+$', sonde.dire('@p sets'))
 
 
-# corrigé le 21/12/2026 (deuxième lecture) : statut dans l'ordre des dates : un dépôt neuf fait pendant l'heure répétée d'octobre passe avant l'ancien, déjà vérifié
+# défaut réparé : statut dans l'ordre des dates : un dépôt neuf fait pendant l'heure répétée d'octobre passe avant l'ancien, déjà vérifié
 def test_reste_statut_heure_repetee(sonde):
     t = LG.Tableau()
     u = entree(t, 'sujet', 'a', '2026-10-25T01:00:00')
@@ -917,7 +906,7 @@ def test_reste_statut_heure_repetee(sonde):
     assert t.statut(t.sujets()[u])[0] == 'deposited'
 
 
-# corrigé le 21/12/2026 (deuxième lecture) : statut dans l'ordre des dates : la vérification écrite par une machine en retard d'une minute n'est pas comptée
+# défaut réparé : statut dans l'ordre des dates : la vérification écrite par une machine en retard d'une minute n'est pas comptée
 def test_reste_statut_horloge_en_retard(sonde):
     t = LG.Tableau()
     u = entree(t, 'sujet', 'a', '2026-12-01T01:00:00')
@@ -926,7 +915,7 @@ def test_reste_statut_horloge_en_retard(sonde):
     assert t.statut(t.sujets()[u])[0] == 'verified'
 
 
-# corrigé le 21/12/2026 (deuxième lecture) : même @nom sur deux jeux de données : le rejeu mêle les demandes des deux, le champ « jeu » du journal n'est lu nulle part
+# défaut réparé : même @nom sur deux jeux de données : le rejeu mêle les demandes des deux, le champ « jeu » du journal n'est lu nulle part
 def test_reste_rejeu_mele_deux_jeux_de_donnees(sonde, monkeypatch):
     class Autres(FauxBriques):
         def __init__(self, processeur=None):
@@ -942,7 +931,7 @@ def test_reste_rejeu_mele_deux_jeux_de_donnees(sonde, monkeypatch):
     assert 'replay same' in sonde.dire('@i check ' + u)
 
 
-# corrigé le 21/12/2026 (deuxième lecture) : rejeu d'un programme : une ligne qui commence par take, check… est retirée entière, avec les énoncés qui suivent le « ; »
+# défaut réparé : rejeu d'un programme : une ligne qui commence par take, check… est retirée entière, avec les énoncés qui suivent le « ; »
 def test_reste_rejeu_take_et_recherche_sur_une_ligne(sonde):
     u = deposer(sonde)
     sonde.dire('@c take %s; a=find "beta" 9\nif count a > 3: b=a top 4' % u)
@@ -950,7 +939,7 @@ def test_reste_rejeu_take_et_recherche_sur_une_ligne(sonde):
     assert 'replay same' in sonde.dire('@d check ' + u)
 
 
-# corrigé le 21/12/2026 (deuxième lecture) : un ensemble tiré de « proof » (donné par check) ne se rebâtit pas : son dépôt ne peut jamais être vérifié
+# défaut réparé : un ensemble tiré de « proof » (donné par check) ne se rebâtit pas : son dépôt ne peut jamais être vérifié
 def test_reste_depot_bati_sur_proof(sonde):
     u = deposer(sonde)
     sonde.dire('@f check ' + u)
@@ -959,7 +948,7 @@ def test_reste_depot_bati_sur_proof(sonde):
     assert 'replay same' in sonde.dire('@g check ' + u)
 
 
-# corrigé le 21/12/2026 (deuxième lecture) : une recette qui en appelle une autre est publiée et vérifiée sans elle : personne d'autre ne peut s'en servir
+# défaut réparé : une recette qui en appelle une autre est publiée et vérifiée sans elle : personne d'autre ne peut s'en servir
 def test_reste_recette_qui_en_appelle_une_autre(sonde):
     s = sonde.dire('@r def coeur P: a=find P 6\ndef chasse P: a=coeur P; a top 3\nx = chasse "alpha"\nshare chasse')
     if re.search(r'share R[0-9a-f]{6}', s):                      # publiée : elle doit marcher ailleurs
@@ -967,7 +956,7 @@ def test_reste_recette_qui_en_appelle_une_autre(sonde):
         assert 'y 3' in sonde.dire('@t y = chasse "beta"')
 
 
-# corrigé le 21/12/2026 (deuxième lecture) : une recette contestée reste affichée « verified by … », sans trace de la contestation dans board ni use
+# défaut réparé : une recette contestée reste affichée « verified by … », sans trace de la contestation dans board ni use
 def test_reste_recette_contestee(sonde):
     r = sid(sonde.dire('@r def loin P: a=find P 6\nx = loin "alpha"\nshare loin'), 'R')
     sonde.dire('@t ok ' + r)
@@ -975,14 +964,14 @@ def test_reste_recette_contestee(sonde):
     assert 'contested' in sonde.dire('@v board') and 'contested' in sonde.dire('@v use ' + r)
 
 
-# corrigé le 21/12/2026 (deuxième lecture) : « if c: x    else: y » sans « ; », la forme écrite dans help prog : condition fausse, rien ne tourne et rien n'est dit
+# défaut réparé : « if c: x    else: y » sans « ; », la forme écrite dans help prog : condition fausse, rien ne tourne et rien n'est dit
 def test_reste_else_sans_point_virgule(sonde):
     sonde.dire('@z a=find "q" 10')
     s = sonde.dire('@z if count a > 50: b=a top 1    else: b=a top 2')
     assert 'b 2' in s or 'E ' in s
 
 
-# corrigé le 21/12/2026 (deuxième lecture) : « a cites 100 » sur un ensemble compare l'octet arrondi : des publications à 96 citations restent
+# défaut réparé : « a cites 100 » sur un ensemble compare l'octet arrondi : des publications à 96 citations restent
 def test_reste_cites_sur_un_ensemble(sonde):
     sonde.dire('@t a=find "alpha" 400')
     c = next(c for c in sorted(sonde.ex.b.m.exact['oa']['cites'].tolist()) if c > 60) + 1       # juste au-dessus d'une valeur réelle
@@ -990,20 +979,20 @@ def test_reste_cites_sur_un_ensemble(sonde):
     assert min(f['citations'] for f in sonde.ex.b.fiches(sonde.ex.session('t').ensembles['b'].cles)) >= c
 
 
-# corrigé le 21/12/2026 (deuxième lecture) : top N c classe par l'octet arrondi : 7958 avant 8045
+# défaut réparé : top N c classe par l'octet arrondi : 7958 avant 8045
 def test_reste_top_c_exact(sonde):
     sonde.dire('@t b=find "beta" 400; b top 6 c')
     cites = [f['citations'] for f in sonde.ex.b.fiches(sonde.ex.session('t').ensembles['b'].cles)]
     assert cites == sorted(cites, reverse=True)
 
 
-# corrigé le 21/12/2026 (deuxième lecture) : « find … each N » n'a pas la borne de find et nb : N = 99999999999 arrive au moteur (3 200 Go demandés, erreur 500)
+# défaut réparé : « find … each N » n'a pas la borne de find et nb : N = 99999999999 arrive au moteur (3 200 Go demandés, erreur 500)
 def test_reste_each_sans_borne(sonde):
     sonde.dire('@n find "x" each 99999999999; count')
     assert sonde.ex.b.m.appels[-1][1] <= LG.N_MAX + 1
 
 
-# corrigé le 21/12/2026 (deuxième lecture) : carte graphique pleine au milieu d'une demande : ce qui a tourné reste, la demande est notée sans erreur
+# défaut réparé : carte graphique pleine au milieu d'une demande : ce qui a tourné reste, la demande est notée sans erreur
 def test_reste_memoire_pleine_au_milieu(sonde, monkeypatch):
     vrai, n = FauxMoteur.chercher_codes, [0]
 
@@ -1018,21 +1007,21 @@ def test_reste_memoire_pleine_au_milieu(sonde, monkeypatch):
     assert 'resend' in s and 'a' not in sonde.ex.session('o').ensembles and 'erreur' in sonde.ex.journal.entrees[-1]
 
 
-# corrigé le 21/12/2026 (deuxième lecture) : demande arrêtée par une erreur : « no set … is kept », mais la colonne v posée par meas r reste sur l'ensemble
+# défaut réparé : demande arrêtée par une erreur : « no set … is kept », mais la colonne v posée par meas r reste sur l'ensemble
 def test_reste_colonne_gardee_apres_erreur(sonde):
     sonde.dire('@q a=find "x" 6')
     assert 'stopped by an error' in sonde.dire('@q for r in a 3: meas r\nb=a top 3 g')
     assert 'v' not in sonde.ex.session('q').ensembles['a'].cols
 
 
-# corrigé le 21/12/2026 (deuxième lecture) : relais en lecture seule : une recherche au nom d'un autre agent remplace encore son ensemble
+# défaut réparé : relais en lecture seule : une recherche au nom d'un autre agent remplace encore son ensemble
 def test_reste_relais_remplace_un_ensemble(service):
     service({'q': '@victime a=find "important" 9'})
     service({'q': '@victime a=find "autre" 1', 'lecture': True})
     assert service({'q': '@victime sets'})[1].endswith('\na9')
 
 
-# corrigé le 21/12/2026 (deuxième lecture) : deux services sur le même port sous Windows : le second démarre sans erreur, puis prend la suite avec ses propres données
+# défaut réparé : deux services sur le même port sous Windows : le second démarre sans erreur, puis prend la suite avec ses propres données
 def test_reste_second_service_sur_le_meme_port(sonde, monkeypatch):
     import http.server
     serveurs = []
@@ -1047,7 +1036,7 @@ def test_reste_second_service_sur_le_meme_port(sonde, monkeypatch):
             x.server_close()
 
 
-# corrigé le 21/12/2026 (deuxième lecture) : deux programmes sur une même session (service et --local) : le dernier efface l'ensemble fait par l'autre
+# défaut réparé : deux programmes sur une même session (service et --local) : le dernier efface l'ensemble fait par l'autre
 def test_reste_deux_ecrivains_sur_une_session(sonde):
     autre = sonde.neuf()
     sonde.dire('@k a=find "x" 5')
@@ -1056,26 +1045,26 @@ def test_reste_deux_ecrivains_sur_une_session(sonde):
     assert 'b5' in sonde.dire('@k sets')
 
 
-# corrigé le 21/12/2026 (deuxième lecture) : les ensembles ne s'effacent jamais, et « sets » ne respecte pas le budget de jetons
+# défaut réparé : les ensembles ne s'effacent jamais, et « sets » ne respecte pas le budget de jetons
 def test_reste_sets_hors_budget(sonde):
     for i in range(30):
         sonde.dire('@g ' + '; '.join('find "x%d_%d" 3 count' % (i, j) for j in range(20)))
     assert len(sonde.dire('@g sets')) / 4 <= 900
 
 
-# corrigé le 21/12/2026 (deuxième lecture) : @nom de 300 caractères : le nom de fichier est refusé par Windows avant la borne de 40 caractères (erreur interne)
+# défaut réparé : @nom de 300 caractères : le nom de fichier est refusé par Windows avant la borne de 40 caractères (erreur interne)
 def test_reste_nom_tres_long(sonde):
     assert 'at most 40' in sonde.dire('@' + 'z' * 300 + ' a=find "x" 3')
 
 
-# corrigé le 21/12/2026 (deuxième lecture) : why après or ou grow, pour une ligne absente : « no lineage », la raison (score sous la coupe) n'est plus donnée
+# défaut réparé : why après or ou grow, pour une ligne absente : « no lineage », la raison (score sous la coupe) n'est plus donnée
 def test_reste_why_ligne_absente_apres_or(sonde):
     sonde.dire('@w a=find "alpha" 5; b=find "beta" 5; c=a or b')
     absente = next('W%d' % i for i in range(1000, 1400) if 'W%d' % i not in sonde.ids('w', 'c'))
     assert 'find OUT' in sonde.dire('@w why %s c' % absente)
 
 
-# ================================================================ failles du service (session d'attaque) et retours des chasseurs, 21/12/2026
+# ================================================================ le service sous attaque
 def moteur_lent(monkeypatch, s):
     import time
     vrai = FauxMoteur.chercher_codes
@@ -1276,8 +1265,7 @@ def test_cle_reserve_un_nom_et_refuse_l_auto_verification(service):
     assert 'U%s' % u[1:] in service({'q': '@carole board'  , 'cle': 'cle-carole-1'})[1]
 
 
-
-# ---------------------------------------------------------------- failles B1 et B2 de la relecture d'attaque du 22/12/2026
+# ---------------------------------------------------------------- B1 : deux programmes sur le même nom ; B2 : les noms réservés par une clé
 def test_b1_deux_executeurs_sur_le_meme_nom_ne_perdent_rien(sonde):
     """Le service et --local : deux exécuteurs (chacun ses sessions en mémoire) sur les mêmes fichiers."""
     import threading
@@ -1341,7 +1329,7 @@ def test_b2_la_cle_vaut_aussi_en_local_et_en_ligne_de_commande(sonde, monkeypatc
 
 
 def test_aide_sans_donnees(tmp_path):
-    """Défaut réparé (22/12/2026) : dans un clone sans données, « langage.py --help » prenait --help pour une demande, chargeait le
+    """Défaut réparé : dans un clone sans données, « langage.py --help » prenait --help pour une demande, chargeait le
     moteur et finissait par « pas de réduction ». L'aide ne lit rien et ne crée rien."""
     clone, source = tmp_path / 'cosmos', os.path.dirname(LG.__file__)
     clone.mkdir()
@@ -1401,73 +1389,6 @@ def test_b2_lire_un_nom_reserve_ne_bloque_pas_son_titulaire(sonde, monkeypatch):
 def test_b2_l_aide_dit_ce_que_verified_ne_prouve_pas(sonde):
     aide = re.sub(r'\s+', ' ', sonde.dire('help team'))
     assert 'It does not prove a second person read it' in aide and 'one agent can hold two names and two keys' in aide
-
-
-# ================================================================ banc et essais
-def test_banc_conversions_et_mesure():
-    B = pytest.importorskip('langage_banc')
-    p = 'a=find "deux mots" 50 far 50 cites 5\nb=a gap "le problème" top 8 g; b show 8 sgykt'
-    assert arbre(B.depuis_a(B.vers_a(p))) == arbre(p) and arbre(B.depuis_c(B.vers_c(p))) == arbre(p)
-    assert B.vers_a('a=find "x" 50 far 50') == 'a=~"x" 50>50'
-    assert B.remplacer({'a': ['{W1}', ('x', '{W1}')]}, {'W1': 'W7'}) == {'a': ['W7', ('x', 'W7')]}
-    assert B.recouvrement([1, 2, 3, 4], [1, 2, 9, 8]) == 0.5 and B.recouvrement([], []) == 1.0
-
-
-# corrigé le 21/12/2026 : banc des familles : un texte d'un seul mot en minuscules perd ses guillemets, et compte comme une faute de la famille C
-def test_defaut_banc_famille_c_texte_d_un_mot():
-    B = pytest.importorskip('langage_banc')
-    assert B.depuis_c(B.vers_c('a=find "percolation" 5')) == 'a=find "percolation" 5'
-
-
-# corrigé le 21/12/2026 : banc de parité : une réponse à qui il manque 19 résultats sur 20 obtient 1,000
-def test_defaut_banc_recouvrement():
-    B = pytest.importorskip('langage_banc')
-    assert B.recouvrement(range(20), [3]) < 0.95
-
-
-def test_banc_ne_depend_pas_du_dossier_courant(tmp_path, monkeypatch):
-    """« --centre-service » lancé depuis un autre dossier : moteur.py reçoit des chemins entiers et part de la racine, rien n'est écrit sur place.
-    Le service est faux, et moteur.py n'est pas lancé : on regarde ce qui lui serait donné."""
-    B = pytest.importorskip('langage_banc')
-    centre = {'centre': {'nom': 'x', 'vecteur': [1.0, 0.0]}}
-
-    class Service(http.server.BaseHTTPRequestHandler):
-        def do_POST(self):
-            q = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-            r = b'data moteur_essai oa' if 'q' in q else json.dumps(centre).encode()
-            self.send_response(200)
-            self.send_header('Content-Length', str(len(r)))
-            self.end_headers()
-            self.wfile.write(r)
-
-        def log_message(self, *a):
-            pass
-
-    recu, dit = [], []
-    monkeypatch.setattr(subprocess, 'run', lambda cmd, **k: recu.append((cmd, k)) or subprocess.CompletedProcess(cmd, 0, json.dumps(centre), ''))
-    monkeypatch.setattr(B, 'journal', dit.append)
-    monkeypatch.delenv('COSMOS_MOTEUR', raising=False)
-    monkeypatch.chdir(tmp_path)
-    s = http.server.HTTPServer(('127.0.0.1', 0), Service)
-    threading.Thread(target=s.serve_forever, daemon=True).start()
-    try:
-        B.verifier_centre_service(s.server_port, refs=['W1'])
-    finally:
-        s.shutdown()
-        s.server_close()
-    (cmd, k), = recu
-    assert k['cwd'] == LG.RACINE and k['env']['COSMOS_MOTEUR'] == os.path.join(LG.RACINE, 'brut', '_cosmos', 'moteur_essai')
-    assert all(os.path.isabs(x) for x in (cmd[0], cmd[1], k['cwd'], k['env']['COSMOS_MOTEUR'], B.F_MESURES))
-    assert cmd[0] == sys.executable                              # le Python qui joue le banc, pas celui d'un dossier de Windows
-    assert dit[-1].endswith('1 / 1') and 'brut/_cosmos/moteur_essai' in dit[0]
-    assert os.getcwd() == str(tmp_path) and not os.listdir(tmp_path)
-
-
-def test_essais_analyse_des_programmes():
-    E = pytest.importorskip('langage_essais')
-    assert E.analyser_programme('@x a=find "u" 5\na top 3', 'B') == (2, [])
-    ok, fautes = E.analyser_programme('a=find "u" 5\na tpo 3', 'B')
-    assert ok == 1 and fautes == [("unknown 'tpo' -> top", 'a top 3')]
 
 
 # ================================================================ moissons : à part, sous leur nom

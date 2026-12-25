@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Les gardes du contrôle en ligne, un essai par protection qu'on pouvait abîmer sans qu'aucun autre essai n'échoue. Trouvées le 24/12/2026 en remettant 281 fautes dans la livraison 16.
+"""Les gardes du contrôle en ligne, un essai par protection qu'on pouvait abîmer sans qu'aucun autre essai n'échoue. Trouvées en remettant 281 fautes dans l'outil.
 Hors ligne : les sites sont inventés. Les outils viennent de test_nouveaute.py."""
 import contextlib
 import json
@@ -373,10 +373,10 @@ def test_les_deux_listes_doivent_pouvoir_s_ecrire(monkeypatch, tmp_path, ou):
 def test_la_fermeture_ne_garde_ni_la_recherche_ni_une_adresse_sans_fin(tmp_path):
     """La liste est relue et montrée par tous : elle dit la page refusée, pas ce qu'on y cherchait."""
     longue = 'https://ex.org/' + 'x' * 500
-    r, _, ferme = repond(tmp_path, {'https://un.org/a?q=mon+secret': (403, b'', {}), 'https://deux.org/a#mon-secret': (403, b'', {}), longue: (403, b'', {})})
-    for a in ('https://un.org/a?q=mon+secret', 'https://deux.org/a#mon-secret', longue):
+    r, _, ferme = repond(tmp_path, {'https://un.test/a?q=mon+secret': (403, b'', {}), 'https://deux.org/a#mon-secret': (403, b'', {}), longue: (403, b'', {})})
+    for a in ('https://un.test/a?q=mon+secret', 'https://deux.org/a#mon-secret', longue):
         r.lire(a)
-    assert [ferme()[x]['adresse'] for x in ('un.org', 'deux.org', 'ex.org')] == ['https://un.org/a', 'https://deux.org/a', longue[:200]] and 'secret' not in json.dumps(ferme())
+    assert [ferme()[x]['adresse'] for x in ('un.test', 'deux.org', 'ex.org')] == ['https://un.test/a', 'https://deux.org/a', longue[:200]] and 'secret' not in json.dumps(ferme())
 
 
 def test_il_faut_la_place_de_reecrire_toute_la_liste(tmp_path, monkeypatch):

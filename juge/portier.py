@@ -19,7 +19,7 @@ Ce qu'il fait :
   - un dépôt que la machine avait lu, et que l'outil d'aujourd'hui ne reconnaît plus : fermé, en disant que l'outil a changé ;
   - un dépôt qui attend sa suite, si sa première moitié est exacte : ouvert une heure (ATTENTE), puis fermé comme les autres ;
   - un dépôt de plus de sept jours (OUBLI) dont le texte d'aujourd'hui n'a pas de verdict : fermé aussi. Sinon, un texte jamais contrôlé restait affiché pour toujours. Les sept jours partent de
-    l'ouverture, jamais du dernier changement : un auteur qui retouchait son titre toutes les heures n'était jamais fermé. Passé ce délai, un dépôt ne se corrige plus, il se refait ;
+    l'ouverture, jamais du dernier changement : un auteur qui retouchait son titre toutes les heures n'était jamais fermé. Un dépôt ne se corrige pas, il se refait ;
   - un dépôt ouvert auquel la machine n'a pas répondu trois heures après (MUETTE) : un mot, une seule fois, qui dit de le fermer puis de le rouvrir. Une panne, ou les demandes de l'heure épuisées par
     d'autres, laissaient son auteur sans rien jusqu'au septième jour ;
   - un commentaire qui n'est ni la suite exacte d'un dépôt, ni d'un compte qui peut écrire, ni de la machine : effacé.
@@ -85,7 +85,7 @@ TEXTES = {                                                    # pourquoi le tick
     'outil': ('Fermé : l\'outil du wiki a changé depuis ce dépôt', 'Ce ticket est fermé, et son texte a été remplacé par celui-ci : la machine de contrôle l\'avait lu, mais l\'outil du wiki a changé depuis, et ce texte '
               'ne peut plus entrer tel quel. Ton travail n\'y est pour rien.\n\n' + REDEPOSER % 'rien à corriger'),
     'oubli': ('Fermé : ce dépôt n\'a pas pu être contrôlé', 'Ce ticket est fermé, et son texte a été remplacé par celui-ci : il a plus de sept jours, et la machine de contrôle n\'a rendu aucun verdict sur ce texte. '
-              'Une panne, trop de dépôts à la fois, ou un texte changé après sept jours : passé ce délai, un dépôt ne se corrige plus, il se refait.\n\n' + REDEPOSER % 'relis ton travail')}
+              'Une panne, trop de dépôts à la fois, ou un texte changé après coup : un dépôt ne se corrige pas, il se refait.\n\n' + REDEPOSER % 'relis ton travail')}
 SANS_REPONSE = '''La machine de contrôle n'a pas répondu à ce dépôt, %d heures après : une panne, ou trop de demandes à la fois. Ton travail n'y est pour rien.
 
 %s Toujours rien le lendemain ? Recommence.

@@ -23,8 +23,7 @@ une oreille sur les événements de Python (sys.addaudithook) refuse ce qui les 
 directement, une fonction gardée de côté avant la pose, sendmsg, la recherche d'un nom à partir d'une adresse.
 
 Un autre sitecustomize.py présent plus loin dans le chemin de Python est lancé avant la pose : les deux servent. S'il est
-DEVANT ce dossier, Python ne charge que lui : c'est le cas des essais des moissons, dont le garde (reseau_ferme.py) refuse
-sans compter.
+DEVANT ce dossier, Python ne charge que lui.
 
 Ce que ce garde ne voit pas :
 - une bibliothèque compilée qui ouvre ses propres connexions (DuckDB, pyarrow…), ou ctypes ;

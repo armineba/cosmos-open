@@ -4,7 +4,6 @@
 # Une seule à la fois ; « queue: max » garde les suivantes au lieu de les annuler, cent au plus. Un commentaire qui n'est pas un accord a donc sa file à lui, et n'y fait rien : une rafale de
 # commentaires n'y prend pas la place d'un accord. Chaque passage traite d'abord le ticket qui l'a lancé, puis les autres tickets acceptés : une foule de tickets vides ne cache pas celui qu'on vient
 # d'accepter, et un accord dont l'exécution s'est perdue est repris par le passage suivant, six heures plus tard au plus. Plus vite : à la main, avec « numero ».
-# Essayé sur GitHub le 24/12/2026, dépôt privé : une réservation acceptée et inscrite.
 name: inscrire
 on:
   push:

@@ -89,7 +89,7 @@
   for (const r of etiquettes) if (r.code) r.code = Float32Array.from(r.code);
   const coucheDe = (cle) => couches.find((c) => c.cle === cle);
 
-  // ------------------------------------------------------------------ centre réglable (méthode : espace.js, tuiles.py)
+  // ------------------------------------------------------------------ centre réglable (méthode : espace.js)
   // La table ressemblance -> distance est calée sur la plus grande couche qui porte des codes ; les quantiles des
   // distances d'origine sont pris une fois pour toutes sur ses points de base (pondérés par les points qu'ils représentent).
   const ORIGINE = { origine: true };
@@ -229,7 +229,7 @@
   // Rien n'est relu : chaque point porte son code, la carte graphique recalcule sa distance à l'image suivante.
   // garderVue : la caméra ne tourne pas (vue donnée par l'adresse).
   function centrer(c, garderVue) {
-    if (c && !qOrigine) { messageCentre('Ces tuiles n\'ont pas de codes de sens : le centre ne peut pas changer (lancer cosmos/tuiles.py codes).'); return; }
+    if (c && !qOrigine) { messageCentre('Ces tuiles n\'ont pas de codes de sens : le centre ne peut pas changer.'); return; }
     centre.tour++;
     const t0 = performance.now(), nouveau = c ? preparerCentre(c.code) : ORIGINE;
     centre.ms = Math.round(performance.now() - t0);              // temps de calcul (mesuré par verifier.js)
@@ -279,7 +279,7 @@
     } finally { q.enCours = false; centre.attente--; suivreCible(); sale = true; }
   }
 
-  // Liste des centres qu'on peut choisir (tuiles.py : centres.json, centres_sujets.json), lue à la première demande.
+  // Liste des centres qu'on peut choisir (centres.json, centres_sujets.json), lue à la première demande.
   let listePromesse = null;
   const simplifier = (t) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   function listeCentres() {

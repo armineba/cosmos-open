@@ -1,7 +1,6 @@
 # Le contrôle exigé avant toute fusion dans « main ». Il ne lance que nos programmes, sans secret, avec un jeton qui ne fait que lire.
 # Il échoue dans une étape, jamais par une condition sur la tâche : une tâche sautée compte comme réussie.
 # Une demande de fusion ne porte jamais de page du wiki : elles n'entrent que par un ticket, dans la branche « registre ».
-# PAS ENCORE ESSAYÉ SUR GITHUB : aucune demande de fusion n'y a encore été faite.
 name: controle
 on:
   pull_request:

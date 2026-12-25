@@ -266,7 +266,7 @@ def test_une_machine_qui_manque_n_est_pas_un_programme_faux(faux, dit, code, phr
 
 @pytest.mark.parametrize('systeme, processeur, va', [('Linux', 'x86_64', True), ('Windows', 'AMD64', True), ('Linux', 'aarch64', False), ('Darwin', 'x86_64', False), ('', '', False)])
 def test_un_bac_d_avant_ne_calcule_pas_sur_une_machine_jamais_eprouvee(faux, monkeypatch, systeme, processeur, va):
-    """Un bac d'avant la livraison 21 ne regarde pas la machine : c'est l'outil qui s'en charge, avant tout calcul."""
+    """Un bac plus ancien ne regarde pas la machine : c'est l'outil qui s'en charge, avant tout calcul."""
     monkeypatch.setattr(W.platform, 'system', lambda: systeme)
     monkeypatch.setattr(W.platform, 'machine', lambda: processeur)
     monkeypatch.delattr(FauxBac, 'MachineRefusee')

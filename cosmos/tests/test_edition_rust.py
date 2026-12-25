@@ -362,8 +362,6 @@ def test_forme_du_format():
     """Le texte du lecteur Rust est celui de FORMAT.md, dans le même ordre. Il peut connaître en plus des tables facultatives, venues après."""
     with open(os.path.join(COSMOS, 'FORMAT.md'), encoding='utf-8') as f:
         format_ = f.read()
-    if 'socle notions_nombres ' not in format_:
-        pytest.skip("FORMAT.md n'a pas encore sa partie 9")
     voulues = format_[format_.index('\nsocle notions notions '):].split('\n```')[0].split('\n')[1:]
     ici = [' '.join([lot, table, lignes, *champs]) for lot, table, lignes, champs in forme()]
     assert [l for l in ici if l in voulues] == voulues and all(l.split(' ')[1].endswith('?') for l in ici if l not in voulues)
@@ -637,7 +635,7 @@ def test_lien_comme_portable(lien, tmp_path, monkeypatch):
             voulu = json.loads(json.dumps(LR.lien(a, b, G=G), default=lambda o: o.item()))
             voulu.pop('preuve')
             if 'lecture' in voulu:
-                voulu['lecture'] = voulu['lecture'].replace(' : les plus citées, puis les plus anciennes (', ' : les 5 plus citées, puis les 3 plus anciennes (')   # la phrase d'avant sa livraison 4
+                voulu['lecture'] = voulu['lecture'].replace(' : les plus citées, puis les plus anciennes (', ' : les 5 plus citées, puis les 3 plus anciennes (')   # un liens_reels.py plus ancien le dit sans les nombres
             r = lien.appeler('lien', [a, b], hote=h)
             v = json.loads(r.valeur[0])
             assert v == voulu and list(v) == list(voulu) and r.valeur[1].encode() == P.liste_lectures(G.racine, G.lecteur.lectures())

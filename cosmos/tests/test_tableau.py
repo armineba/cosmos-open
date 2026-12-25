@@ -228,7 +228,7 @@ def sujet(r):
     return next(iter(W.Wiki(r.wiki).prob))
 
 
-# ------------------------------------------------------------------------------------------------- la triche, une ligne par essai
+# ------------------------------------------------------------------------------------------------- la fraude, une ligne par essai
 
 @pytest.mark.parametrize('comment, change', [
     ('l\'auteur confirme : question connue posée exprès, puis démentie par un complice', {'confirme': ANNA}),

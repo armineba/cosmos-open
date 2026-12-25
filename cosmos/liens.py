@@ -23,7 +23,7 @@ MÉTHODE
      super-groupe (les codes du voisinage sont montés une fois). Au passage, le nombre de liens point à point
      qui vont de chaque groupe vers chacun de ses groupes voisins.
   4. Mesures (« mesures ») : rappel du graphe et de l'index par rapport au balayage complet, tailles, temps.
-  Garde-fous (relecture du 21/12/2026) : une étape refuse de partir si celle dont elle dépend n'est pas finie dans
+  Garde-fous : une étape refuse de partir si celle dont elle dépend n'est pas finie dans
   CET état, donc pour ces codes (ranger ← kmeans ; graphe, graphe2, richesse ← ranger ; mesures, mesures2, manifeste
   ← graphe). etat.json : chaque étape relit l'état du disque et n'y remplace que sa partie (verrou court, écriture
   atomique) : deux étapes lancées ensemble ne s'effacent plus l'avancement. Richesse, étalon d et couches gardent
@@ -109,7 +109,7 @@ _EN_COURS = {'parties': None}
 
 def seul(nom):
     """Une étape qui écrit de gros fichiers ne tourne qu'une fois à la fois : fichier verrouillé par le système, rendu même
-    si le programme est coupé (relecture du 21/12/2026 : lancée deux fois, graphe2 tronquait graphe2.bin sous le premier)."""
+    si le programme est coupé."""
     os.makedirs(DOSSIER, exist_ok=True)
     f = open(os.path.join(DOSSIER, '_%s.verrou' % nom), 'a+')
     try:
@@ -1119,7 +1119,7 @@ SONDES_MAX_CAT = 2048      # mesuré (32 requêtes, k=10, d ≥ 0,5, citées ≥
 
 
 def d_avant(chemin, *couches):
-    """Fichier sans signature (d'avant le 21/12/2026 au soir) : est-il plus vieux que les codes de ces couches, donc fait pour d'autres ?"""
+    """Fichier sans signature (d'avant le 21/12/2026) : est-il plus vieux que les codes de ces couches, donc fait pour d'autres ?"""
     for nom in couches:
         f = os.path.join(M.MOTEUR, nom, 'index.json')
         t = json.load(open(f, encoding='utf-8')).get('date') if os.path.exists(f) else None
@@ -1689,7 +1689,7 @@ def etape_richesse(torch, etat, red, mm, a):
 
     def ecrire_etat(_):                                         # état propre (l'étape tourne à côté des autres)
         M.ecrire_json(fichier('etat_richesse', '.json'), st)
-    if st.get('fini') and 'rangement' not in st:                # état d'avant le 21/12/2026 au soir : contrôlé, puis seulement signé
+    if st.get('fini') and 'rangement' not in st:                # état d'avant le 21/12/2026 : contrôlé, puis seulement signé
         o = np.asarray(ouvrir('ordre')[::4097])
         if np.array_equal(ouvrir('tri_richesse')[::4097], ouvrir('richesse_lignes')[o]):
             st['rangement'] = emp
@@ -1758,7 +1758,7 @@ def etape_richesse(torch, etat, red, mm, a):
 
 
 # ---------------------------------------------------------------- titres exacts : retrouver une publication par son titre
-# La recherche par le sens ne retrouve pas à coup sûr une publication par son titre (enquête du 22/12/2026, liens.log).
+# La recherche par le sens ne retrouve pas à coup sûr une publication par son titre.
 # Ici, une table : titre normalisé -> publications. Titre normalisé (titre_normal) = entités HTML décodées, balises
 # courantes retirées (<i>, <sub>…), Unicode NFKD sans les signes combinants (accents), minuscules, puis seulement les
 # lettres et les chiffres : ni espaces ni ponctuation. « Long‐Term Care: A Review » et « long term care – a review » ont
@@ -1950,7 +1950,7 @@ class Titres:
 
 # ---------------------------------------------------------------- mots des titres : retrouver une publication par ses mots
 # La recherche par le sens manque l'article dont le titre partage pourtant les mots rares de l'idée (« critical slowing down …
-# financial crises » : au-delà du 1 000e). Mesuré le 22/12/2026 (_revue/_par_mots.py, un titre sur dix, rangs estimés), à 100 titres
+# financial crises » : au-delà du 1 000e). Mesuré le 22/12/2026 (un titre sur dix, rangs estimés), à 100 titres
 # lus : 50 par le sens + 50 par les mots retrouvent 30 publications visées sur 95 reformulations libres, 100 par le sens 15.
 # Index inversé : case de mot (mots_titres, 2^26 cases) -> lignes de oa dont le titre porte ce mot, sans les MOTS_VIDES plus
 # fréquents (0 bit). Deux mots rares peuvent partager une case : le lecteur relit les titres qu'il rend.

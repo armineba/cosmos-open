@@ -33,12 +33,6 @@ def etapes(j):
     return [(tache, e) for tache, t in j['jobs'].items() for e in t['steps']]
 
 
-@pytest.fixture(autouse=True)
-def la():
-    if not os.path.isdir(DOSSIER):
-        pytest.skip('pas encore posés dans le dépôt')
-
-
 def test_rien_d_autre_ne_se_lance():
     assert sorted(os.listdir(DOSSIER)) == FICHIERS
 
@@ -110,7 +104,7 @@ def test_le_jeton_ne_touche_jamais_le_disque(nom):
 
 
 def test_la_tache_qui_juge_n_a_qu_un_jeton_de_lecture_et_dans_sa_premiere_etape():
-    """Lire un dépôt public n'est un secret pour personne ; il ne sert qu'à prendre le code tant que le dépôt est privé."""
+    """Il ne sert qu'à prendre le code, ce qu'un dépôt privé demande ; lire un dépôt public n'est un secret pour personne."""
     e, calcul = du_juge()
     j = lire('juger.yml')[1]['jobs']
     assert j['juger']['permissions'] == {'contents': 'read'} and not re.search('(?i)token|secret', str(j['juger'].get('env')))
