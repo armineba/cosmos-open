@@ -33,7 +33,7 @@ Le programme est cherché dans le chemin de la machine, relu à chaque « cherch
 - Avec `ecoute`, l'entrée reste ouverte, une ligne JSON par message : `{"ordre": "…"}` d'abord, puis peut-être `{"conclure": "…"}` (finis ce qui est en cours et rends) et `{"interrompre": true}` (arrête-toi maintenant ; sans réponse en douze secondes, il est coupé).
 
 Deux variables lui disent où il est, et nos outils les lisent : `COSMOS_BAC`, l'adresse de son dossier, et `COSMOS_CONFIE`, la question qu'on lui confie (`prob-…`), vide si sa tâche n'en est pas une. Avec elles, `wiki.py` ne montre du brouillon que cette question et celles que l'agent a créées, et n'accepte que son nom : le dernier morceau de `COSMOS_BAC`. Le lanceur les pose, l'agent ne les change pas.
-Une troisième n'est là que si la personne a touché la case « Mon nom au tableau » dans RÉGLAGES : `WIKI_NOM_AU_TABLEAU`, `oui` ou `non`. L'outil du wiki la lit à chaque dépôt ; ce choix est le sien, pas celui de l'agent.
+Une troisième n'est là que si la personne a touché la case « Mon nom au tableau » dans PARAMÈTRES : `WIKI_NOM_AU_TABLEAU`, `oui` ou `non`. L'outil du wiki la lit à chaque dépôt ; ce choix est le sien, pas celui de l'agent.
 Si le lanceur a été ouvert depuis une session de Claude Code, il retire d'abord les variables de cette session (jeton de messagerie, compte) : l'agent ne les reçoit pas.
 
 ## Ce que l'agent écrit
@@ -71,6 +71,6 @@ Ce qu'il veut. Une ligne qui est un objet JSON avec l'un de ces champs est compr
 - **Codex** ne sait pas lancer une commande réécrite : il lance la sienne, si elle est permise et si elle part bien de `wiki/`. Le lanceur a été écrit d'après son schéma de la version **0.179**. Une version suivante qui ajoute un champ à ses demandes est refusée : la session s'arrête et dit lequel. Pour la suivre : `codex app-server generate-json-schema --out DOSSIER`, lire ce que veut dire le champ nouveau, puis seulement l'ajouter à `DEMANDE_CODEX` dans `conduite.py`.
 - **Les serveurs MCP** que tu as branchés à ton agent ne servent pas ici. Claude Code part sans eux. Pour Codex, le lanceur lui demande ses réglages et éteint chaque serveur pour cette session : écrit d'après son schéma, jamais essayé avec le vrai.
 - **L'un ou l'autre agit sans demander ?** La session s'arrête aussitôt et le dit. Une commande qui a échoué compte aussi : elle a pu lire avant d'échouer. Chez Codex, tout genre de geste absent de la liste (`SANS_EFFET` dans `conduite.py`) arrête la session, même regarder une image. Sous Linux et macOS, il n'a jamais été essayé : il se peut qu'il s'arrête là dès sa première lecture.
-- **Un site fermé.** Un site qui refuse un agent est fermé pour tous ceux de cet ordinateur. RÉGLAGES montre ceux qui sont fermés sur la seule parole d'un agent, et tu peux les rouvrir. Un refus que nos outils ont vu eux-mêmes ne s'y rouvre pas.
+- **Un site fermé.** Un site qui refuse un agent est fermé pour tous ceux de cet ordinateur. PARAMÈTRES montre ceux qui sont fermés sur la seule parole d'un agent, et tu peux les rouvrir. Un refus que nos outils ont vu eux-mêmes ne s'y rouvre pas.
 
 Pour essayer : `python outils/wiki.py essaim relecture=1`, dans `wiki/`, montre un ordre complet sans rien lancer.
