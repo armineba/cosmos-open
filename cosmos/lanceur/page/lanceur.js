@@ -64,7 +64,7 @@
       const a = el('div', 'avance'), i = el('i'); i.style.width = Math.min(100, 100 * s.fait / s.total) + '%'; a.append(i);
       a.setAttribute('role', 'progressbar'); a.setAttribute('aria-valuenow', Math.round(100 * s.fait / s.total)); a.setAttribute('aria-label', phrase); corps.append(a);
     }
-    if (cle === 'github' && montre && !zip(cle) && E.session.phase === 'aucune') corps.append(bouton(M.envoi.voir, () => envoyer()));
+    if (cle === 'github' && montre && !zip(cle) && E.session.phase === 'aucune') corps.append(voirEnvoi());
     if (s.detail) corps.append(el('details', '', el('summary', '', M.detail), el('code', '', s.detail)));
     const ancien = li.querySelector(':scope > button');
     if (avoir && ancien && ancien.textContent === texte && li.dataset.phase === s.phase) return li.firstChild.replaceWith(corps);      // le même bouton reste : un clic en cours n'est pas perdu
@@ -198,7 +198,7 @@
     const fermes = E.sites.liste.length;
     if (depuis[0] !== s.fait + s.numero) { depuis = [s.fait + s.numero, Date.now()]; if (s.fait === 'prend') setTimeout(() => { if (E) peindreSession(); }, 6100); }
     const patiente = !finie && s.fait === 'prend' && Date.now() - depuis[1] > 6000;                      // un agent coupé pendant qu'il réservait laisse son verrou une minute
-    if (!change('session', s.phase, s.titre, s.fait, s.sur, s.deposes, s.raison, s.code, finie && fermes, patiente)) return;
+    if (!change('session', s.phase, s.titre, s.fait, s.sur, s.deposes, s.raison, s.code, finie && fermes, patiente, E.maj.phase === 'cours')) return;
     $('s-sujet').textContent = vit ? s.titre || '' : '';
     $('s-fait').textContent = refus ? S.refus[s.code] || S.refus.inconnue : finie ? S.raisons[s.raison] || '' : patiente ? S.patiente : (S.faits[s.fait] || '') + (s.sur ? M.deuxPoints + s.sur : '');
     const l = s.deposes || [];
@@ -208,6 +208,7 @@
     const garde = $('s-boutons').contains(document.activeElement);
     $('s-boutons').replaceChildren(...(vit ? [bouton(S.arreter, () => agir('arreter'), 'fort')] : [bouton(S.retour, () => agir('ranger')), finie && fermes ? bouton(S.sites(fermes), reglages) : '', finie && l.length ? bouton(S.envoyer, () => envoyer(), 'fort') : '']).filter(Boolean));
     if (s.phase === 'arrete') $('s-boutons').firstChild.disabled = true;
+    if (finie && l.length) $('s-boutons').lastChild.disabled = E.maj.phase === 'cours';
     if (garde) $('s-boutons').lastChild.focus();
   }
   setInterval(() => { if (E && enCours() && E.session.genre === 'minutes') peindreSession(); }, 1000);
@@ -218,6 +219,7 @@
   });
 
   // ---------------------------------------------------------------- envoyer au wiki : la personne lit, puis décide, un colis à la fois
+  const voirEnvoi = () => { const b = bouton(M.envoi.voir, () => envoyer()); b.disabled = E.maj.phase === 'cours'; return b; };      // les outils changent : on envoie après
   function envoyer() { agir('preparer_envoi'); delete peints.envoi; peindreEnvoi(true); $('envoi').showModal(); }
   const copier = (t, b) => navigator.clipboard.writeText(t).then(() => { b.textContent = M.envoi.copie; });
   function peindreEnvoi(debut) {
@@ -333,6 +335,28 @@
   const mettreAJour = () => { reglages(); $('maj').focus(); agir('maj'); };
   $('reglages').addEventListener('cancel', (e) => { if (E.maj.phase === 'cours') e.preventDefault(); });      // on ne travaille pas pendant que les fichiers changent
 
+  // ---------------------------------------------------------------- une version plus récente est là : un bouton au bout de la ligne d'état, à l'accueil comme pendant une session
+  const N = M.maj.neuf, occupe = () => !!E.agent.essai && E.agent.essai.phase === 'cours' || ['prepare', 'envoie'].includes(E.envoi.phase);
+  { const b = bouton('', () => (enCours() ? agir('armer', { oui: !E.neuf.armee }) : mettreAJour()), 'fort'), l = el('div', 'ligne'), dit = el('p', 'lu'); b.id = 'maj-neuf'; l.id = 'ligne-neuf'; dit.id = 'dit-neuf'; b.hidden = l.hidden = true; $('puces').append(b); $('lignes').append(l, dit); }
+  function peindreNeuf() {                                      // pendant une session, un clic ne touche à rien : il demande la mise à jour pour la fin, un second l'annule
+    const n = E.neuf, m = E.maj, b = $('maj-neuf'), l = $('ligne-neuf'), cours = m.phase === 'cours', vit = enCours(), refus = n.la && m.phase === 'refus', retour = n.retour && E.session.phase === 'aucune';
+    b.hidden = !n.la || ['sans', 'zip'].includes(m.phase);
+    b.textContent = cours ? N.cours : n.armee ? N.armee : N.mettre; b.classList.toggle('armee', n.armee); b.disabled = cours || (!vit && occupe());
+    const dit = b.hidden || cours ? '' : n.armee ? N.prevue : N.la;
+    b.title = dit && vit ? N.prevue : dit; if ($('dit-neuf').textContent !== dit) $('dit-neuf').textContent = dit;      // le second est pour qui écoute l'écran au lieu de le regarder
+    l.hidden = !refus && !retour;
+    l.replaceChildren(...(refus ? [el('div', 'attention', M.maj.refus[m.code] || M.maj.refus.inconnue), bouton(N.pourquoi, reglages)] : retour ? [el('div', '', N.retour(n.retour.session)), n.retour.session ? voirEnvoi() : ''] : []));
+  }
+  async function reprendre(m) {                                 // les outils ont changé : le lanceur s'en va, et ouvre le nouveau à la même adresse. Cette page l'attend : sa demande reste à la porte jusqu'à ce qu'il réponde ; l'abandonner en route userait le billet. Un autre programme répond ? Il ne connaît pas le mot
+    coupe(N.relance, true);
+    for (const fin = Date.now() + 45000; Date.now() < fin;) {
+      await new Promise((ok) => setTimeout(ok, 500));
+      const r = await fetch('/api/entrer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ billet: m.suite.billet }), signal: AbortSignal.timeout(Math.max(1000, fin - Date.now())) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+      if (r && r.mot === m.suite.mot) { sessionStorage.setItem('jeton', r.jeton); location.reload(); return; }
+    }
+    coupe(M.maj.outils(m), true);
+  }
+
   // ---------------------------------------------------------------- VOIR : la carte, dans sa fenêtre à elle, sans lien avec celle-ci
   $('voir').onclick = () => window.open(E.carte, '_blank', 'noopener,width=' + Math.min(1500, screen.availWidth) + ',height=' + Math.min(950, screen.availHeight));
 
@@ -349,6 +373,7 @@
     if (change('theme', E.reglages.theme)) { if (E.reglages.theme === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = E.reglages.theme; }
     if (change('depart', E.agent, E.limites, E.cosmos.phase, E.wiki, E.session.phase, E.maj.phase)) peindreDepart();
     peindreSession();
+    if (change('neuf', E.neuf, E.maj, E.session.phase, occupe())) peindreNeuf();
     if (change('envoi', E.envoi, E.github, E.reglages.depot) && $('envoi').open) peindreEnvoi();
     if (change('communaute', E.communaute, E.actifs, E.session.phase) && $('communaute').open) peindreCommunaute();
     const ciel = E.cosmos.phase === 'pret' && E.cosmos.ciel ? E.cosmos.empreinte : null;
@@ -362,6 +387,6 @@
     if (!r || !r.ok) { if (++rates > 4) { coupe(M.coupe); return; } await new Promise((ok) => setTimeout(ok, 700)); continue; }
     rates = 0; E = await r.json(); vu = E.version; peindre();
     L.etat = E;                                                // pour les essais, en lecture
-    if (E.maj.phase === 'faite' && E.maj.outils) { coupe(M.maj.outils(E.maj), true); return; }      // ce lanceur-ci est l'ancien : il s'arrête
+    if (E.maj.phase === 'faite' && E.maj.outils) { if (E.maj.suite) reprendre(E.maj); else coupe(M.maj.outils(E.maj), true); return; }      // ce lanceur-ci est l'ancien : il s'arrête
   }
 })(window.Lanceur);

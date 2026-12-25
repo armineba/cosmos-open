@@ -91,6 +91,10 @@ RETOURNE = re.compile('[\u202a-\u202e\u2066-\u2069]')           # des signes qui
 RANG = {'non': 0, 'peut_etre': 1, 'oui': 2}                      # est-ce que ça peut coûter de l'argent ?
 DEHORS = re.compile(r"https?://([A-Za-z0-9._-]{1,253})(?::[0-9]{1,5})?(?:[/?#][A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]{0,2000})?")      # ni compte devant une arobase, ni espace, ni guillemet
 CORPS_MAX, PLAGES_MAX, REPONSE_MAX = 64 << 10, 1 << 20, 64 << 20
+TROIS_HEURES = 3 * 3600                                        # secondes entre deux questions à GitHub, « y a-t-il une version plus récente ? », tant que le lanceur est ouvert
+EN_COURS = ('prepare', 'travaille', 'arrete')                  # une session qui n'est pas finie
+PRETE = ('prete', 'refus', 'faite')                            # une mise à jour peut partir
+RATEE = ('panne', 'erreur')                                    # ces raisons-là, l'écran de fin les détaille, et lui seul
 AU_PLUS = 40                                                   # secondes, du signal d'arrêt à la sortie, quoi qu'il arrive
 PASSAGER = ('reseau', 'certificat', 'relais', 'attendre', 'depot', 'ferme')             # des pannes du chemin, pas de l'édition ; « ferme » : elle se rouvre
 ENTETES = {'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'same-origin', 'Cross-Origin-Opener-Policy': 'same-origin',
@@ -145,6 +149,8 @@ class Lanceur:
         self.ciel, self.vu, self.pages, self.fini = None, time.monotonic(), 0, threading.Event()
         self.choisi, self.session, self.colis, self.fil, self.stop, self.stop_essai = None, None, {}, None, threading.Event(), threading.Event()
         self.relectures, self.age, self.verrou_maj = 0, 900, os.path.join(self.a_moi, 'maj.verrou')
+        self.question, self.refusee, self.tour_maj = threading.Lock(), False, 0      # la question à GitHub : une à la fois ; plus aucune après un refus ; combien de mises à jour depuis l'ouverture
+        self.relance, self.suite, self.mot = False, None, None      # relance : ce programme sait ouvrir le nouveau après une mise à jour ; suite : de quoi le nouveau reprendra cette page ; mot : ce qu'il lui dira pour qu'elle le reconnaisse
         self.essais, self.essaye = lire_json(os.path.join(self.a_moi, 'essais.json'), {}), None      # l'examen de chaque modèle local ; celui qui est en cours
         self.essais = {k: r for k, r in self.essais.items() if EMPREINTE.fullmatch(k)} if isinstance(self.essais, dict) else {}      # rangé sous l'empreinte du modèle : sous son nom, un autre pourrait prendre sa place
         self.memoire = communaute.Memoire(os.path.join(self.a_moi, 'communaute.json'))
@@ -152,6 +158,7 @@ class Lanceur:
                      'wiki': self.lire_wiki(), 'reglages': self.reglages, 'carte': '/carte/%s/' % self.cle_carte,
                      'equivalences': lire_json(os.path.join(ICI, 'equivalences.json'), {}), 'don': self.lire_recus(), 'session': {'phase': 'aucune'}, 'envoi': {'phase': 'aucun'},
                      'preuves': processeur.peut_prouver(), 'sites': {'liste': [], 'faute': None, 'site': None, 'reste': None}, 'maj': {'phase': 'sans'},
+                     'neuf': {'la': False, 'armee': False, 'retour': None},      # la : une version plus récente existe ; armee : la personne l'a demandée pour la fin de la session ; retour : ce lanceur-ci s'est ouvert après une mise à jour
                      'communaute': {'phase': 'aucune'}, 'actifs': {}}
 
     # ------------------------------------------------------------ l'état
@@ -250,10 +257,13 @@ class Lanceur:
             r = edition.refus(e)
             self.poser({self.regarder_agents: 'agent', self.regarder_github: 'github', self.donner: 'session', self.preparer_envoi: 'envoi', self.envoyer: 'envoi', self.regarder_sites: 'sites', self.rouvrir: 'sites', self.regarder_maj: 'maj', self.mettre_a_jour: 'maj', self.regarder_communaute: 'communaute', self.regarder_actifs: 'actifs'}.get(travail, 'cosmos'),
                        phase='refus', code=r.code, detail=r.detail)
+        if travail == self.donner:
+            self.apres_la_session()
 
     def demarrer(self):
-        for t in (self.preparer, self.regarder_agents, self.regarder_github, self.regarder_sites, self.regarder_maj):
+        for t in (self.preparer, self.regarder_agents, self.regarder_github, self.regarder_sites, self.regarder_maj, self.chercher_du_neuf):
             self.lancer(t)
+        threading.Thread(target=self.guetter, daemon=True).start()
 
     def regarder_agents(self, age=900):
         """Ce qui peut travailler ici : les outils officiels, les modèles locaux, les commandes de la personne. Puis ce qu'il reste à celui qui est choisi ;
@@ -443,6 +453,60 @@ class Lanceur:
             return self.poser('maj', True, **maj.regarder(DEPOT, self.source))
         self.mise_a_jour(maj.venu(DEPOT, avant, apres), sujets)
 
+    def guetter(self):
+        while not self.fini.wait(TROIS_HEURES):
+            self.chercher_du_neuf()
+
+    def chercher_du_neuf(self):
+        """Y a-t-il une version plus récente ? Demandé à l'ouverture, toutes les trois heures, et à la fin de chaque session ; jamais plus souvent. Ce n'est qu'une question : aucun fichier ne change, et
+        une réponse qui manque ne se voit pas. Si GitHub refuse, plus rien avant la prochaine ouverture."""
+        if self.refusee or not self.question.acquire(blocking=False):
+            return
+        try:
+            sait, numero = maj.du_neuf(DEPOT, self.source, self.vide)
+            self.refusee = sait == 'refus'
+            if sait not in ('dit', 'ailleurs'):                # rien appris : l'écran reste comme il est, et la prochaine fois viendra
+                return
+            while not self.fini.is_set():
+                tour = self.tour_maj
+                deja = sait != 'dit' or maj.deja_la(DEPOT, numero)
+                if deja is None:
+                    return
+                with self.cond:
+                    if tour == self.tour_maj:                  # sinon une mise à jour a fini pendant qu'on comparait : comparer encore, à ce qui est là maintenant
+                        if deja == self.etat['neuf']['la']:
+                            self.poser('neuf', la=not deja, armee=not deja and self.etat['neuf']['armee'])
+                        return
+        except Exception:                                      # personne n'a rien demandé : une panne d'ici ne s'affiche pas
+            pass
+        finally:
+            self.question.release()
+
+    def armer(self, oui):
+        """Un clic pendant une session : la mise à jour partira quand elle sera bien finie, et pas avant ; un second clic l'annule. L'accord ne vaut que pour cette session, et n'est écrit nulle part."""
+        with self.cond:
+            if not isinstance(oui, bool) or oui and not (self.etat['neuf']['la'] and self.etat['session']['phase'] in EN_COURS and self.etat['maj']['phase'] in PRETE):
+                raise ValueError('pas maintenant')
+            self.poser('neuf', armee=oui)
+
+    def apres_la_session(self):
+        """Dans le fil de la session, une fois qu'elle est finie : tant qu'il vit, aucune autre ne s'ouvre. La mise à jour demandée pendant qu'elle travaillait ; sinon, la question à GitHub.
+        Refusée ou en panne, rien ne part : le lanceur qui se rouvre emporterait l'écran qui dit pourquoi. Le bouton revient, et la personne décide."""
+        with self.cond:
+            s = self.etat['session']                           # maintenant : pendant l'attente, la personne peut quitter cet écran
+            bien = s['phase'] == 'finie' and s.get('raison') not in RATEE
+            while bien and self.etat['neuf']['armee'] and not self.fini.is_set() and (self.essaye or self.etat['envoi']['phase'] in ('prepare', 'envoie')):      # un examen, un envoi : eux aussi se servent des outils
+                self.cond.wait(0.5)
+            part = bien and self.etat['neuf']['armee'] and not self.fini.is_set() and self.etat['maj']['phase'] in PRETE
+            if self.etat['neuf']['armee']:
+                self.poser('neuf', armee=False)
+            if part:
+                self.poser('maj', phase='cours')
+        if part:
+            self._proteger(self.mettre_a_jour)
+        elif self.etat['session']['phase'] == 'finie' and not self.fini.is_set():
+            self.lancer(self.chercher_du_neuf)
+
     def mettre_a_jour(self):
         avant = {s['id'] for s in self.lire_wiki()['sujets']}
         try:
@@ -452,11 +516,17 @@ class Lanceur:
         self.mise_a_jour(r, avant)
 
     def mise_a_jour(self, r, avant):
-        wiki = self.lire_wiki()
-        self.poser('wiki', True, **wiki)
-        self.poser('maj', True, **dict(maj.regarder(DEPOT, self.source), phase='faite', neufs=len({s['id'] for s in wiki['sujets']} - avant), **r))
+        wiki, dit = self.lire_wiki(), maj.regarder(DEPOT, self.source)
+        suite = {'billet': secrets.token_urlsafe(32), 'mot': secrets.token_urlsafe(32)} if r['outils'] and self.relance else None
+        with self.cond:
+            self.tour_maj += 1
+            self.poser('wiki', True, **wiki)
+            self.poser('neuf', True, la=False, armee=False, retour=None)
+            self.poser('maj', True, **dict(dit, phase='faite', neufs=len({s['id'] for s in wiki['sujets']} - avant), **r, **({'suite': suite} if suite else {})))
         if r['outils']:                                        # ce programme-ci est l'ancien : il s'en va, sinon le raccourci rouvrirait sa fenêtre à la place du nouveau
-            self.fini.wait(3)                                  # le temps que la page lise la nouvelle
+            s = self.etat['session']
+            if not self.fini.wait(3):                          # le temps que la page lise la nouvelle ; arrêté entre-temps par la personne, il ne rouvre rien
+                self.suite = suite and dict(suite, session=len(s.get('deposes') or []) if s['phase'] == 'finie' else None)
             self.arreter()
 
     def installee(self):
@@ -564,11 +634,13 @@ class Lanceur:
             self.lancer(self.rouvrir, o['site'])
         elif action == 'maj':
             with self.cond:                                    # le même fil que les sessions : l'un ou l'autre, jamais les deux
-                if maj.en_cours(self.verrou_maj) or self.fil and self.fil.is_alive() or self.essaye or self.etat['envoi']['phase'] in ('prepare', 'envoie') or self.etat['maj']['phase'] not in ('prete', 'refus', 'faite'):
+                if maj.en_cours(self.verrou_maj) or self.fil and self.fil.is_alive() or self.essaye or self.etat['envoi']['phase'] in ('prepare', 'envoie') or self.etat['maj']['phase'] not in PRETE:
                     raise ValueError('pas maintenant')
                 self.fil = threading.Thread(target=self._proteger, args=(self.mettre_a_jour,), daemon=True)
                 self.poser('maj', phase='cours')
                 self.fil.start()
+        elif action == 'armer':
+            self.armer(o.get('oui'))
         elif action == 'regler':
             self.regler(o.get('cle'), o.get('valeur'))
         elif action == 'partir':
@@ -634,6 +706,7 @@ class Lanceur:
             self.stop.clear()
             self.fil = threading.Thread(target=self._proteger, args=(self.donner, o['travail'], sujets, metier, genre, float(v), argent, a, choisi), daemon=True)
             self.poser('envoi', True, phase='aucun')
+            self.poser('neuf', armee=False, retour=None)
             self.poser('session', True, phase='prepare', travail=o['travail'], genre=genre, valeur=v)
             self.fil.start()                                   # avant de rendre le verrou : sinon une seconde demande, au même instant, ouvrirait une seconde session
 
@@ -878,7 +951,7 @@ class Reponse(BaseHTTPRequestHandler):
                 raise ValueError
             if chemin == 'api/entrer':
                 j = L.entrer(o.get('billet'))
-                return self.rendre(200 if j else 401, json.dumps({'jeton': j}).encode())
+                return self.rendre(200 if j else 401, json.dumps({'jeton': j, **({'mot': L.mot} if j and L.mot else {})}).encode())
             if o.get('action') == 'regler' and not L._permis(o.get('cle'), o.get('valeur')):
                 return self.rendre(200, b'{"refuse":true}')    # une faute de frappe de la personne : la page le lui dit
             if o.get('action') == 'quitter':                   # répondre d'abord : le programme s'arrête aussitôt, et la réponse restait parfois en route
@@ -986,12 +1059,31 @@ def navigateur():
     return next((x for x in lieux if x and os.path.isfile(x)), None)
 
 
+class DejaLa:
+    """Sous Windows : la fenêtre ouverte par le lanceur d'avant. Ce programme-ci ne l'a pas lancée ; il ne peut que voir si elle tourne encore."""
+    def __init__(self, pid):
+        import ctypes
+        from ctypes import wintypes as w
+        k = ctypes.WinDLL('kernel32')
+        k.OpenProcess.restype, k.OpenProcess.argtypes = w.HANDLE, (w.DWORD, w.BOOL, w.DWORD)
+        k.WaitForSingleObject.restype, k.WaitForSingleObject.argtypes = w.DWORD, (w.HANDLE, w.DWORD)
+        self.pid, self.k, self.lien = pid, k, k.OpenProcess(0x100000, False, pid)      # SYNCHRONIZE, et rien d'autre : ni la lire, ni l'arrêter
+
+    def poll(self):
+        return None if self.lien and self.k.WaitForSingleObject(self.lien, 0) == 0x102 else 0
+
+
 class Serveur(ThreadingHTTPServer):
     daemon_threads, allow_reuse_address = True, False
 
-    def __init__(self, lanceur, fenetre=True):
-        super().__init__(('127.0.0.1', 0), Reponse)
-        self.lanceur, self.fenetre, self.programme = lanceur, fenetre, None
+    def __init__(self, lanceur, fenetre=True, prise=None):
+        """prise : celle du lanceur d'avant, encore ouverte (prendre_la_suite). Sa page attend à cette adresse, qui n'a jamais été libre : personne n'a pu s'y mettre entre-temps, ni recevoir le billet."""
+        super().__init__(('127.0.0.1', 0), Reponse, prise is None)
+        if prise:
+            self.socket.close()
+            self.socket, self.server_address = prise, prise.getsockname()
+            self.server_name, self.server_port = self.server_address
+        self.lanceur, self.fenetre, self.programme, self.heritee = lanceur, fenetre, None, prise is not None
 
     def handle_error(self, demande, adresse):                  # une page fermée au milieu d'une réponse n'est pas une panne
         if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
@@ -1021,6 +1113,20 @@ class Serveur(ThreadingHTTPServer):
         if not webbrowser.open(a):
             print(deux('Aucun navigateur ne s\'est ouvert. Ouvre cette adresse dans le tien : ' + a, 'No browser opened. Open the address above in yours.'), flush=True)
 
+    def reprendre(self, suite, secondes=30):
+        """Après une mise à jour : la page de l'ancien lanceur est encore à l'écran, et revient d'elle-même avec le billet qu'il lui avait laissé. Vrai si elle est revenue, ou si la personne a fermé la fenêtre
+        entre-temps : comme d'habitude, tout s'arrête alors."""
+        L, fin = self.lanceur, time.monotonic() + secondes
+        L.poser('neuf', retour={'session': suite['session']})
+        self.programme = DejaLa(suite['fenetre']) if suite['fenetre'] else None
+        if self.heritee:                                       # sinon son adresse a été libre : un autre programme a pu s'y mettre et recevoir ce billet, qui ne vaut alors plus rien
+            L.mot, L.billets[suite['billet']] = suite['mot'], fin
+            while not L.entre and time.monotonic() < fin and not L.fini.wait(0.1):
+                if self.programme and self.programme.poll() is not None:
+                    L.fini.set()
+            L.billets.pop(suite['billet'], None)
+        return L.entre or L.fini.is_set()
+
     def veiller(self):
         """Rend la main quand il n'y a plus de fenêtre : le navigateur s'est fermé, ou plus rien n'a été demandé depuis longtemps."""
         while not self.lanceur.fini.wait(0.5):
@@ -1048,6 +1154,94 @@ def deja_ouvert(f):
         return r.status == 200 and hmac.compare_digest(str(json.loads(r.read(1000))['preuve']).encode('utf-8', 'replace'), preuve(o['cle'], 'ouvert').encode())
     except (OSError, http.client.HTTPException, KeyError, ValueError, TypeError, RecursionError):
         return False
+
+
+def prendre_place(f, patience=10):
+    """La place de ce dossier, tenue jusqu'à la fin ; None : un autre lanceur l'a, et il a rouvert sa fenêtre. Deux départs au même instant (un double-clic pendant qu'une mise à jour rouvre le lanceur) : le
+    second attend que le premier réponde. Un lanceur qui la tient sans jamais répondre est bloqué : on ouvre quand même."""
+    fin = time.monotonic() + patience
+    while not deja_ouvert(f):
+        place = maj._tenir(f + '.verrou')
+        if place or time.monotonic() > fin:
+            return place or open(os.devnull, 'rb')
+        time.sleep(0.2)
+
+
+def rendre_place(place):
+    place.close()
+    if place.name != os.devnull:
+        try:
+            os.remove(place.name)
+        except OSError:                                        # un autre lanceur vient de la prendre
+            pass
+
+
+def laisser_la_place(suite):
+    """Après une mise à jour : ouvre le nouveau lanceur, puis ce programme-ci s'arrête aussitôt. La commande est celle du raccourci (demarrer.ps1), avec les mots que la personne avait elle-même donnés à celui-ci :
+    rien n'y vient de la page ni du réseau. Le reste passe par un tuyau : les autres comptes de l'ordinateur lisent une ligne de commande, pas lui. Il reste ouvert tant que nous vivons, et le nouveau attend qu'il se ferme.
+    La prise où la page nous parle est donnée au nouveau encore ouverte, à lui seul : relâchée, un autre programme de l'ordinateur prendrait sa place un instant, et la page lui donnerait le billet."""
+    for prise in dict.fromkeys((suite['prise'], None)):        # elle ne se donne pas (un pare-feu qui remplace les prises de Windows) : sans elle, le nouveau ouvre une fenêtre à une autre adresse
+        try:
+            p = _ouvrir_le_nouveau(prise)
+        except OSError:
+            continue
+        try:
+            p.stdin.write(json.dumps(dict(suite, prise=prise)).encode())
+            p.stdin.flush()
+            return p                                           # à garder : oublié, son tuyau se fermerait avant nous
+        except OSError:                                        # déjà mort
+            return None
+    return None                                                # la page, elle, dit au bout d'un moment de fermer et de rouvrir
+
+
+def _ouvrir_le_nouveau(prise):
+    avec = {'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL} if sys.stdout is None else {}
+    if prise is not None:
+        os.set_handle_inheritable(prise, True)
+        avec['startupinfo'] = subprocess.STARTUPINFO(lpAttributeList={'handle_list': [prise]})      # elle, et rien d'autre de ce que nous avons d'ouvert
+    try:
+        return subprocess.Popen([sys.executable, '-E', '-s', '-B', os.path.join(ICI, 'lanceur.py'), *sys.argv[1:]], stdin=subprocess.PIPE, env=dict(os.environ, COSMOS_SUITE='1'), **avec)
+    finally:
+        if prise is not None:
+            _a_nous_seuls(prise)
+
+
+def _a_nous_seuls(prise):
+    """Cette prise ne passe à aucun programme ouvert ensuite, ni l'agent, ni git, ni le navigateur : il garderait l'adresse après nous, et recevrait ce que la page nous dit. Faux : ce n'est pas une prise à nous."""
+    try:
+        os.set_handle_inheritable(prise, False)
+        return True
+    except (OSError, TypeError, ValueError, OverflowError):
+        return False
+
+
+def _prise(n):
+    """La prise que le lanceur d'avant nous a donnée, encore ouverte ; None : elle n'est pas arrivée."""
+    if not _a_nous_seuls(n):
+        return None
+    try:
+        s = socket.socket(fileno=n)
+    except (OSError, ValueError):                              # un numéro qui désigne autre chose ici
+        return None
+    try:
+        if s.getsockname()[0] == '127.0.0.1' and s.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN):
+            return s
+    except OSError:
+        pass
+    s.close()
+    return None
+
+
+def prendre_la_suite():
+    """Ce que le lanceur d'avant a laissé (laisser_la_place), ou None : c'est la personne qui ouvre. Lire jusqu'au bout, c'est attendre qu'il soit fini : jamais deux lanceurs à la fois sur le même dossier."""
+    if not os.environ.pop('COSMOS_SUITE', None) or sys.platform != 'win32':
+        return None
+    try:
+        o = json.loads(sys.stdin.buffer.read(10_000))
+        juste = len(o['billet']) == len(o['mot']) == 43 and isinstance(o['fenetre'], (int, type(None))) and isinstance(o['session'], (int, type(None)))
+        return dict(o, prise=_prise(o['prise'])) if juste else None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
 
 
 def une_seule_fin(faire=None):
@@ -1085,6 +1279,7 @@ def principal(argv):
         p.error('une empreinte a 32 signes, de 0 à 9 et de a à f')
     if '://' in (a.edition or '') and not a.empreinte:
         p.error('une édition en ligne se donne avec son empreinte : --empreinte')
+    suite = prendre_la_suite()
     try:
         L = Lanceur(a.donnees, a.edition, a.empreinte)
     except OSError as e:
@@ -1096,9 +1291,11 @@ def principal(argv):
                       '%s, then start again. Cannot write to %s (%s).' % ('Move the cosmos folder to your Documents' if ici else 'Give another folder with --donnees', a.donnees, e.strerror)))      # le chemin à la fin : la boîte le cache, et ce qui le suit avec
     edition.P.note = lambda *a: None                           # portable.py raconte chaque fichier en console ; ici, c'est l'écran qui parle
     f = os.path.join(L.a_moi, 'ouvert.json')
-    if deja_ouvert(f):
+    place = prendre_place(f)
+    if not place:
         return
-    s = Serveur(L, not a.sans_fenetre)
+    L.relance = __name__ == '__main__' and sys.platform == 'win32'      # ailleurs, l'écran dit de fermer et de rouvrir : un programme rouvert là-bas quitterait son terminal, et Ctrl-C ne l'arrêterait plus
+    s = Serveur(L, not a.sans_fenetre, suite['prise'] if suite else None)
     threading.Thread(target=s.serve_forever, daemon=True).start()
 
     def arreter():
@@ -1128,7 +1325,8 @@ def principal(argv):
             json.dump({'port': s.server_address[1], 'cle': L.cle_ici}, x)
         os.replace(neuf, f)
         L.demarrer()
-        s.ouvrir()
+        if not suite or not s.reprendre(suite):
+            s.ouvrir()
         if s.fenetre and os.name == 'posix' and sys.stdout and sys.stdout.isatty():
             print(deux('Pour arrêter : ferme la fenêtre du lanceur, ou Ctrl-C ici. Fermer ce terminal ne l\'arrête pas.', 'To stop: close the launcher window, or press Ctrl-C here. Closing this terminal does not stop it.'), flush=True)
         s.veiller()
@@ -1141,14 +1339,18 @@ def principal(argv):
         if lire_json(f, {}).get('cle') == L.cle_ici:
             os.remove(f)
         s.shutdown()
+        rendre_place(place)
         if __name__ != '__main__':                             # le programme, lui, sort aussitôt : un signal de plus ne doit rien y lever
             for signe, faire in avant.items():
                 signal.signal(signe, faire)
+    if L.suite and not (s.programme and s.programme.poll() is not None):      # la fenêtre s'est fermée : la personne est partie, rien ne se rouvre
+        return dict(L.suite, prise=s.socket.detach(), fenetre=s.programme.pid if s.programme else None)      # detach : encore ouverte quand « s » n'est plus là
 
 
 if __name__ == '__main__':
     try:
-        principal(sys.argv[1:])
+        suite = principal(sys.argv[1:])
+        nouveau = suite and laisser_la_place(suite)
     except KeyboardInterrupt:                                  # avant même l'ouverture : rien à ranger
         sys.exit(130)
     except (Exception, SystemExit) as e:

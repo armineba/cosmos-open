@@ -64,7 +64,7 @@ const EXEMPLES = {
   'session.rienLocal': [[1], [3]], 'session.sites': [[1], [3]], 'envoi.public': [['X/X']], 'envoi.fichiers': [[1], [3]], 'envoi.poids': [[1], [999], [12345]], 'envoi.restent': [[1], [3]],
   'avertir.points': agents.map((a) => [a, '5']), 'avertir.suite': agents.map((a) => [a]), 'avertir.payer': agents.map((a) => [a, '5']),
   'reg.aide': [[null], ['X']], 'reg.reste': [[{ site: 'x.org' }], [{ site: 'x.org', fin: T0 }]], 'reg.site': [[{ raison: 'X' }], [{ raison: 'X', fin: T0 }], [{ raison: 'X', quand: T0 }]],
-  'maj.du': [[T0]], 'maj.faite': [[{ neufs: 1 }], [{ neufs: 3 }], [{ fichiers: 2 }], [{}]], 'maj.outils': [[{}], [{ neufs: 1 }], [{ neufs: 3 }]],
+  'maj.du': [[T0]], 'maj.neuf.retour': [[null], [0], [1], [3]], 'maj.faite': [[{ neufs: 1 }], [{ neufs: 3 }], [{ fichiers: 2 }], [{}]], 'maj.outils': [[{}], [{ neufs: 1 }], [{ neufs: 3 }]],
   'communaute.combien': [[{ genre: 'moins', nombre: 40 }], [{ genre: 'plus', nombre: 1000 }], [{ genre: 'juste', nombre: 1 }]], 'communaute.lu': [[T0]], 'communaute.etapes.1': [[]], 'communaute.porte': [['X']], 'communaute.cases': [[1], [2]],
   'communaute.tableau.comptes': [[{ mois: 1, semaine: 1 }, '2026-12-25'], [{ mois: 1234, semaine: 9 }, '2026-12-24']], 'communaute.tableau.activite': [[1, 1], [2, 9]], 'communaute.tableau.barres': [[[1, 2, 3]]], 'communaute.tableau.mois': [[null], ['2026-12-24'], ['2025-12-24']],
   'communaute.tableau.quand': [[['2026-12-24', null]], [['2026-12-25', T0 - 300]], [['2026-12-25', T0 - 7200]], [['X', null]]], 'communaute.tableau.trier': [['X']], 'communaute.tableau.entreLe': [[['2026-12-24', null]], [['2026-12-25', T0 - 7200]]],
