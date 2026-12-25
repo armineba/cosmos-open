@@ -27,7 +27,8 @@ svg.pixels { display: block; shape-rendering: crispEdges; flex: none; }
 
 /* ---------------------------------------------------------------- le bandeau : toujours la nuit, c'est une fenêtre sur le ciel */
 #bandeau { position: relative; height: clamp(158px, calc(100vh - 430px), 360px); background: #020308; color: #e8ebf3; --soleil: #ffdfae; --bon: #3fd0ae; overflow: hidden; }
-main:has(#sujets:not([hidden])) #bandeau { height: 158px; }                                      /* la liste des sujets a besoin de la place */
+main:has(#s-agents li:nth-child(3)) #bandeau { height: clamp(158px, calc(100vh - 640px), 360px); }
+main:has(#sujets:not([hidden]), #s-agents li:nth-child(7)) #bandeau { height: 158px; }           /* la liste des sujets a besoin de la place, une longue liste d'agents aussi */
 #ciel { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
 h1, #ouvrir-reglages, #portes { position: absolute; }
 h1 { left: 20px; right: 172px; top: 14px; line-height: 0; }      /* à droite, la place du bouton des paramètres, dans sa langue la plus longue */
@@ -86,9 +87,11 @@ h2 { font-size: 15px; letter-spacing: .08em; }
 #session { padding: 13px 18px 16px; display: grid; grid-template-columns: 1fr auto; gap: 0 16px; }
 #session > :not(#s-titre, #s-reste) { grid-column: 1 / -1; }
 #s-titre { text-transform: uppercase; outline: 0; } #s-reste { font-weight: 700; color: var(--soleil); }
-#s-jauge { height: 26px; margin: 9px 0 12px; }
+#s-jauge { height: 26px; margin: 9px 0 12px; } #s-place { margin-bottom: 4px; } #s-place:not(.attention) { color: var(--encre2); } #s-place:empty { display: none; }
 #s-sujet { overflow-wrap: anywhere; } #s-fait { color: var(--encre2); overflow-wrap: anywhere; min-height: 1.5em; }
 .vit #s-fait::before { content: "▮ "; color: var(--soleil); animation: vit 1.2s steps(2, jump-none) infinite; }
+#s-agents { list-style: none; } #s-agents li { display: grid; grid-template-columns: 14ch minmax(0, 1fr) 19ch; gap: 0 2ch; padding: 4px 0; } #s-agents span { overflow-wrap: anywhere; } #s-agents b { font-weight: 400; } #s-agents b::before { content: "▮ "; color: var(--soleil); white-space: pre; }
+#s-agents:not([hidden]) ~ #s-boutons { position: sticky; bottom: 0; margin: 4px -18px -16px; padding: 10px 21px 19px; background: var(--panneau); }      /* beaucoup d'agents : ARRÊTER reste sous les yeux */
 @keyframes vit { from { opacity: 1; } to { opacity: 0; } }
 #s-deposes { list-style: none; } #s-deposes:not(:empty) { margin-top: 10px; } #s-deposes li { padding: 3px 0 3px 2ch; text-indent: -2ch; overflow-wrap: anywhere; } #s-deposes li::before { content: "■ "; color: var(--bon); white-space: pre; }
 #s-deposes li.neant::before { content: ""; } #s-deposes li.neant { padding-left: 0; text-indent: 0; }
@@ -131,11 +134,11 @@ dialog fieldset { border: 0; } dialog legend, dialog .rubrique { color: var(--en
 dialog fieldset label, dialog .oui { display: grid; grid-template-columns: 18px 1fr; gap: 10px; padding: 4px 0; cursor: pointer; }
 #reglages fieldset > code, #envoi > code { display: block; font: inherit; overflow-wrap: anywhere; margin-bottom: 8px; }
 summary { cursor: pointer; width: max-content; max-width: 100%; } dialog summary { color: var(--encre2); } dialog details { margin: 6px 0 14px; } dialog details > :not(summary) { margin: 8px 0 0; }
-#reglages fieldset label { grid-template-columns: 18px 1fr auto; align-items: center; min-height: 34px; } #reglages small { font-size: inherit; color: var(--encre2); }
+#reglages fieldset label { grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; min-height: 34px; } #reglages small { font-size: inherit; color: var(--encre2); }
 .site { display: flex; justify-content: space-between; align-items: start; gap: 16px; padding: 4px 3px 6px 0; } .site > span { overflow-wrap: anywhere; } .site small, .site .attention { display: block; }
 .enligne { display: flex; flex-wrap: wrap; gap: 0 32px; } .enligne legend { float: left; width: 100%; } #reglages .enligne label { grid-template-columns: 18px auto; }
 #reglages .absent { color: var(--encre2); cursor: default; } #reglages .absent input { cursor: default; }
-select { font: inherit; color: inherit; background: var(--fond); border: var(--p) solid var(--trait); border-radius: 0; padding: 2px 6px; margin-left: 14px; max-width: 100%; }
+select { font: inherit; color: inherit; background: var(--fond); border: var(--p) solid var(--trait); border-radius: 0; padding: 2px 6px; margin-left: 14px; max-width: calc(100% - 14px); }
 /* ---------------------------------------------------------------- la communauté */
 #communaute { width: min(720px, calc(100vw - 32px)); }
 .panneau { box-shadow: none; border-top: var(--p) dotted var(--creux); padding: 11px 0 12px; } .panneau h3 { text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; } .panneau p, .panneau ul { margin: 0; }
@@ -151,12 +154,13 @@ select { font: inherit; color: inherit; background: var(--fond); border: var(--p
 .tableau th button { display: inline; text-align: inherit; } .tableau th button:hover, .tableau th[aria-sort$="cending"] button { color: var(--encre); text-decoration: underline; text-underline-offset: 4px; }
 .tableau tbody + tbody td { border-top: var(--p) dotted var(--creux); } .tableau tbody + tbody tr + tr td { border-top: 0; } .tableau .toi { color: var(--soleil); font-weight: 700; }
 .panneau ul.relais li { padding: 0; margin: 0 0 8px; text-indent: 0; overflow-wrap: anywhere; } .panneau ul.relais li::before { content: none; } .relais span, .relais b { display: block; } .relais .passe { color: var(--encre2); } .relais b { color: var(--soleil); }
-#reglages .dit { margin: 0; color: var(--encre2); }
+#reglages .dit { margin: 0; color: var(--encre2); overflow-wrap: anywhere; } #puissance .dit { margin-top: 4px; }
 
 dialog > .boutons { position: sticky; bottom: -22px; margin: 8px -24px -22px; padding: 10px 27px 25px; background: var(--panneau); }      /* toujours visible, même quand la boîte défile */
 #coupe { position: fixed; z-index: 2; inset: auto 0 0; padding: 14px 20px; background: var(--faux); color: var(--fond); font-weight: 700; text-align: center; } #coupe.bien { background: var(--bon); }
 
 @media (max-width: 620px) {
+  #s-agents li { grid-template-columns: max-content minmax(0, 1fr); } #s-agents small { text-align: right; } #s-agents span { grid-column: 1 / -1; grid-row: 2; padding-left: 2ch; }
   main { padding: 12px 12px 20px; gap: 16px; }
   .ligne { flex-direction: column; } #puces { gap: 4px 20px; }
   #choix { grid-template-columns: 1fr; } #depart { flex-direction: column; align-items: stretch; } #depart button { justify-content: center; }

@@ -20,11 +20,20 @@ Dans le dossier de données du lanceur (`brut/_cosmos/lanceur/agents/`), copie `
 | `nom` | ce que montre l'écran | le nom du fichier |
 | `ecoute` | `true` : on peut parler à l'agent pendant qu'il travaille | on le coupe à la fin du don |
 | `payant` | `false` : rien à payer ; `true` : c'est payant | l'écran dit « je ne sais pas », et demande un oui à chaque départ |
+| `plusieurs` | `true` : plusieurs exemplaires de ta commande peuvent travailler en même temps, chacun dans son `{dossier}` ; leur nombre se règle dans PARAMÈTRES. **Ne vaut que pour une commande qui ne coûte rien, avec `"payant": false`** : sinon, tu paierais le temps donné une fois par agent | un seul agent à la fois, quel que soit le réglage |
 | `lire` | où sont les jetons, si l'outil a sa propre forme ; `total: true` si chaque ligne donne le total, pas un ajout | l'agent écrit les lignes d'ici |
 
 Dans `lancer`, ces mots sont remplacés : `{ordre}` (le fichier de l'ordre), `{metier}`, `{vise}` (l'identifiant de la tâche), `{dossier}` (son dossier de travail), `{python}`.
 
 Le programme est cherché dans le chemin de la machine, relu à chaque « chercher encore », et là où les installeurs de Claude Code et de Codex rangent le leur ; jamais dans le dossier courant ni dans le wiki. Une adresse entière marche aussi. Sous Windows, un agent installé dans WSL ne se voit pas d'ici : installe-le sous Windows.
+
+Ta commande peut tourner à plusieurs, et ne coûte rien ? Ajoute `"plusieurs": true` et `"payant": false` à son fichier, puis « chercher encore » :
+
+```json
+{"nom": "Mon agent", "lancer": ["mon-agent", "--fichier", "{ordre}"], "payant": false, "plusieurs": true}
+```
+
+Ne l'écris pas si deux exemplaires se gêneraient : un même fichier de travail hors de `{dossier}`, un même port, une même carte graphique. Le lanceur compte deux Go de mémoire et un cœur par exemplaire ; il ne mesure pas le tien.
 
 ## Ce que l'agent reçoit
 

@@ -5,6 +5,7 @@
 // Chaque scène lance un vrai lanceur, avec de faux « claude », « codex » et « gh » (faux.py) : ni compte, ni réseau, ni jeton. --travail : où écrire
 // (données, profils du navigateur, réutilisés d'une fois à l'autre, captures). CHROME=chemin : le navigateur. Une scène est en erreur si la page signale une erreur, si une règle de sécurité
 // de la page a été enfreinte, si le texte déborde, ou si un geste n'a pas l'effet attendu. Code de sortie 1 dans ce cas.
+// L'ordinateur est faux lui aussi, toujours le même : 16 cœurs, 32 Go dont 24 libres (machine: [cœurs, Go, Go libres], ou null s'il ne se mesure pas). puissance : le réglage de départ ; un seul agent, sauf si la scène en veut plus.
 'use strict';
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn, spawnSync } = require('child_process');
 const option = (n) => (process.argv.find((a) => a.startsWith('--' + n + '=')) || '').slice(n.length + 3);
@@ -103,8 +104,8 @@ const SCENES = {
     p.attendre(await p.dire(`[...document.querySelectorAll('#communaute .panneau')].map((x) => x.textContent).slice(0, 2).join(' | ')`), 'actifs dans l\'heure2 | le plus utile maintenant12 questions attendent un second contrôleJ\'Y VAIS67 pistes ▸ 12 à vérifier ▸ 3 sujets ▸ 1 réponse qui tient');
     p.attendre(await p.dire(`document.querySelectorAll('#communaute .panneau').length + ' ' + document.querySelectorAll('#communaute img').length + ' ' + document.querySelectorAll('#communaute .voix li').length + ' ' + ` + TIENT), '4 0 5 true true');
     await p.dire(`[...document.querySelectorAll('#communaute button')].find((x) => x.textContent === 'J\\'Y VAIS').click()`); await pause(300); await p.capture('communaute_j_y_vais');
-    p.attendre(await p.dire(`document.querySelector('#communaute').open + ' ' + document.querySelector('#phrase').textContent + ' ' + document.activeElement.id + ' ' + Lanceur.etat.session.phase + ' ' + document.querySelector('#lancer').disabled`), 'false Chercher · vérification d\'une question · 5 % de ta semaine chercher aucune false');      // rien n'est parti : LANCER attend
-    await p.dire(`document.querySelector('#chercher').click()`); p.attendre(await p.dire(`document.querySelector('#phrase').textContent`), 'Chercher · 5 % de ta semaine');
+    p.attendre(await p.dire(`document.querySelector('#communaute').open + ' ' + document.querySelector('#phrase').textContent + ' ' + document.activeElement.id + ' ' + Lanceur.etat.session.phase + ' ' + document.querySelector('#lancer').disabled`), 'false Chercher · vérification d\'une question · 5 % de ta semaine · 1 agent chercher aucune false');      // rien n'est parti : LANCER attend
+    await p.dire(`document.querySelector('#chercher').click()`); p.attendre(await p.dire(`document.querySelector('#phrase').textContent`), 'Chercher · 5 % de ta semaine · 1 agent');
   } },
   communaute_telephone: { roles: { claude: claude(), gh: { compte: 'une-personne', tickets: TICKETS } }, python: COMMUNAUTE, clair: true, largeur: 360, hauteur: 900, sansEdition: true, gestes: async (p) => {
     await p.capture('communaute_portes'); await p.dire(OUVRIR); await p.jusqua(`Lanceur.etat.communaute.phase === 'pret' && Lanceur.etat.actifs.nombre`, 15000); await pause(200); await p.capture('communaute_telephone');
@@ -112,7 +113,7 @@ const SCENES = {
   } },
   tableau: { roles: { claude: claude(), gh: { compte: 'une-personne', tickets: TICKETS } }, python: TABLEAU, hauteur: 1500, gestes: async (p) => {      // ce que chacun a fait avancer, et la case où l'on demande à y mettre son nom
     const jour = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(5, 10).split('-').reverse().join('/');
-    await p.dire(OUVRIR); await p.jusqua(`Lanceur.etat.communaute.phase === 'pret' && document.querySelector('.tableau')`, 15000); await pause(200); await p.capture('tableau');
+    await p.dire(OUVRIR); await p.jusqua(`Lanceur.etat.communaute.phase === 'pret' && Lanceur.etat.actifs.nombre && document.querySelector('.tableau')`, 15000); await pause(200); await p.capture('tableau');
     p.attendre(await p.dire(`[...document.querySelectorAll('#communaute h3')].map((x) => x.textContent).join(', ') + ' | ' + document.querySelectorAll('#communaute img').length + ' ' + ` + TIENT), 'actifs dans l\'heure, le plus utile maintenant, le tableau, le relais, les voix qui manquent, depuis ta dernière visite | 0 true true');
     p.attendre(await p.dire(RANGS), '1 2 3 4 5 6 7 8 9 10');
     p.attendre(await p.dire(`[...document.querySelectorAll('.tableau th')].filter((x) => { const g = document.createElement('canvas').getContext('2d'), s = getComputedStyle(x); g.font = s.fontWeight + ' ' + s.fontSize + ' ' + s.fontFamily; return x.textContent.split(' ').some((m) => g.measureText(m).width > x.getBoundingClientRect().width); }).length`), 0);      // aucun mot d'en-tête n'est coupé
@@ -186,7 +187,7 @@ const SCENES = {
     await p.dire(`document.querySelector('#resoudre').click()`);
     p.attendre(await p.dire(`document.querySelector('#lancer').textContent + ' ' + document.querySelector('#phrase').textContent`), 'CHANGER D\'AGENT Résoudre est trop difficile pour un modèle local.');
     await p.dire(`document.querySelector('#chercher').click()`);
-    p.attendre(await p.dire(`document.querySelector('#don-valeur').textContent + ' ' + document.querySelector('#phrase').textContent`), '30 minutes au plus Chercher · 30 minutes');
+    p.attendre(await p.dire(`document.querySelector('#don-valeur').textContent + ' ' + document.querySelector('#phrase').textContent`), '30 minutes au plus Chercher · 30 minutes · 1 agent');
     await p.capture('local');
     await p.dire(`document.querySelector('#lancer').click()`); await pause(200); await p.capture('avertir_local');
   } },
@@ -196,7 +197,7 @@ const SCENES = {
     await p.dire(`document.querySelector('#lancer').click()`); p.attendre(await p.dire(`document.querySelector('#reglages').open`), true);
   } },
   gestes: { roles: { claude: claude({ seance: { tours: 500, pause: 0.1 } }), ...RELIE }, gestes: async (p) => {
-    p.attendre(await p.dire(`document.querySelector('#phrase').textContent`), 'Chercher · 5 % de ta semaine');
+    p.attendre(await p.dire(`document.querySelector('#phrase').textContent`), 'Chercher · 5 % de ta semaine · 1 agent');
     await p.dire(`(() => { const c = document.querySelector('#curseur'); c.value = 60; c.dispatchEvent(new Event('input')); })()`);
     p.attendre(await p.dire(`document.querySelector('#don-valeur').textContent`), '19 % de ta semaine');
     await p.dire(`(() => { const c = document.querySelector('#curseur'); c.value = 3; c.dispatchEvent(new Event('input')); })()`);
@@ -207,7 +208,7 @@ const SCENES = {
     p.attendre(await p.dire(`document.querySelector('#lancer').disabled + document.querySelector('#phrase').textContent + document.querySelector('#sujets').hidden`), 'trueAucun sujet vérifié pour l\'instant.true');
     await p.dire(`document.querySelector('#chercher').click(); document.querySelector('#lancer').click()`);
     p.attendre(await p.dire(`document.querySelector('#avertir').open`), true);
-    p.attendre(await p.dire(`document.querySelectorAll('#avertir > ul li').length + ' ' + /De tes brouillons, seulement la question que je lui confie/.test(document.querySelector('#avertir > ul').innerText)`), '3 true');
+    p.attendre(await p.dire(`document.querySelectorAll('#avertir > ul li').length + ' ' + /De tes brouillons, seulement la question que je lui confie/.test(document.querySelector('#avertir > ul').innerText)`), '4 true');
     await p.capture('avertir');
     await p.dire(`[...document.querySelectorAll('#avertir button')].pop().click()`); await pause(400);
     p.attendre(await p.dire(`document.querySelector('#avertir').open + ' ' + Lanceur.etat.reglages.averti`), 'false claude');
@@ -239,6 +240,7 @@ const SCENES = {
     p.attendre(await p.dire(`[...document.querySelectorAll('#s-boutons button')].map((x) => x.textContent).join()`), 'revenir,7 sites fermés à tes agents');
     await p.dire(`document.querySelectorAll('#s-boutons button')[1].click()`); await pause(300); await p.capture('sites');
     p.attendre(await p.dire(`document.querySelector('#reglages').open + ' ' + ` + vu), 'true 7 ');
+    p.attendre(await p.dire(`(() => { const r = document.querySelector('#reglages .site').getBoundingClientRect(); return r.top > 0 && r.bottom < document.querySelector('#reglages > .boutons').getBoundingClientRect().top; })()`), true);      // le bouton des sites mène aux sites
     p.attendre(await p.dire(`(() => { const d = document.querySelector('#reglages'); return d.scrollWidth > d.clientWidth; })()`), false);
     p.attendre(await p.dire(`[...document.querySelectorAll('#reglages .site small')].map((x) => /, se rouvre seul .+ à \\d+ h/.test(x.textContent)).join()`), 'true,false,true,true,true,true,true');
     await p.dire(`document.querySelectorAll('#reglages .site button')[0].click()`); await p.jusqua(`Lanceur.etat.sites.faute`, 5000); await pause(200);
@@ -292,7 +294,7 @@ const SCENES = {
     await p.dire(`document.querySelector('#resoudre').click(); (() => { const q = document.querySelector('#sujet-q'); q.value = 'epidemie reseau'; q.dispatchEvent(new Event('input')); })()`);
     p.attendre(await p.dire(`document.querySelectorAll('#sujet-liste li').length + document.querySelector('#sujet-note').textContent`), '40et 60 autres');
     await p.dire(`[...document.querySelectorAll('#sujet-liste input')].slice(0, 2).forEach((c) => c.click())`);
-    p.attendre(await p.dire(`document.querySelector('#phrase').textContent`), 'Résoudre · 2 sujets · 5 % de ta semaine');
+    p.attendre(await p.dire(`document.querySelector('#phrase').textContent`), 'Résoudre · 2 sujets · 5 % de ta semaine · 1 agent');
     await p.jusqua(`((c) => c.height === Math.round(c.clientHeight / 4) && c.clientHeight < 200)(document.querySelector('#ciel'))`, 2000);      // le ciel a rétréci, et s'est redessiné même sans animation
     p.attendre(await p.dire(`[...document.querySelectorAll('#sujet-liste li')].filter((l) => l.getBoundingClientRect().bottom < document.querySelector('#depart').getBoundingClientRect().top).length >= 5`), true);      // cinq sujets au moins se voient sans défiler
     await p.capture('sujets');
@@ -327,12 +329,12 @@ const OU = `([...document.querySelectorAll('dialog[open]')].pop() || document.qu
     if (document.documentElement.scrollWidth > innerWidth || d.scrollWidth > d.clientWidth) l.push('la fenêtre');
     for (const x of d.querySelectorAll('button, p, span, td, th, label, legend, summary, h1, h2, h3, li, strong, small, code, select, input')) { const r = x.getBoundingClientRect(); if (x.classList.contains('lu') || x.closest('pre') || !r.width || !x.checkVisibility()) continue;
       if (r.right > b.right + 1 || r.left < b.left - 1 || (x.tagName === 'BUTTON' && x.scrollWidth > x.clientWidth + 1)) l.push(x.textContent.slice(0, 40) || x.id); } return l.join(' | '); })()`;
-const FRANCAIS = `(() => { const d = ${OU}.cloneNode(true); d.querySelectorAll('.colis h3, .colis pre, .colis ul, .voix li > span, .relais li > span:first-child, .site small, [lang=fr], #s-sujet, #s-deposes').forEach((x) => x.remove());
+const FRANCAIS = `(() => { const d = ${OU}.cloneNode(true); d.querySelectorAll('.colis h3, .colis pre, .colis ul, .voix li > span, .relais li > span:first-child, .site small, [lang=fr], #s-sujet, #s-agents span, #s-deposes').forEach((x) => x.remove());
     return (d.textContent.match(/\\S*[À-ÿœ«»]\\S*|\\b(?:le|la|les|des|pas|ton|tes|pour|avec|dans|qui|rien|sujets?|heures?|fermer|envoyer)\\b/gi) || []).join(' '); })()`;
 const anglais = (largeur, hauteur) => ({ roles: { claude: claude({ seance: { tours: 60, pause: 0.1, monte: 0.025, depose: true } }), gh: { compte: 'une-personne', tickets: TICKETS } }, langue: 'en-US', largeur, hauteur, python: TABLEAU + MAJ, nouveaute: FERMES,
   avant: ENVOI.replace(`'aucun contrôle'`, `'aucune base n\\'a répondu', code: 'bases', mots: []`), gestes: async (p) => {
     const voir = async (quoi) => { await pause(250); await p.capture('en_' + largeur + '_' + quoi); p.attendre(quoi + ' : ' + await p.dire(DEBORDE), quoi + ' : '); p.attendre(quoi + ' : ' + await p.dire(FRANCAIS), quoi + ' : '); }, fermer = `document.querySelector('dialog[open]').close()`;
-    p.attendre(await p.dire(`document.documentElement.lang + ' ' + document.querySelector('#ouvrir-reglages').textContent + ' ' + document.querySelector('#lancer').textContent + ' ' + document.querySelector('#phrase').textContent`), 'en SETTINGS START Search · 5% of your week'); await voir('accueil');
+    p.attendre(await p.dire(`document.documentElement.lang + ' ' + document.querySelector('#ouvrir-reglages').textContent + ' ' + document.querySelector('#lancer').textContent + ' ' + document.querySelector('#phrase').textContent`), 'en SETTINGS START Search · 5% of your week · 1 agent'); await voir('accueil');
     await p.dire(`document.querySelector('#don-legende').click(); document.querySelector('#puce-cosmos').click()`); await voir('details'); await p.dire(`document.querySelector('#don-legende').click(); document.querySelector('#puce-cosmos').click()`);
     await p.dire(`document.querySelector('#ouvrir-reglages').click()`); await p.jusqua(`Lanceur.etat.sites.liste.length === 7`, 5000); await voir('reglages');
     await p.dire(`document.querySelector('#reglages summary').click(); document.querySelector('#reglages input[name=langue]').scrollIntoView({ block: 'center' })`); await voir('reglages_langue');
@@ -357,6 +359,45 @@ SCENES.langue = { roles: { claude: claude(), ...RELIE }, gestes: async (p) => {
   await p.dire(`document.querySelector('#ouvrir-reglages').click()`); await choisir(0, 'fr'); p.attendre(await p.dire(`document.querySelector('#ouvrir-reglages').textContent`), 'PARAMÈTRES');
 } };
 
+// La part de l'ordinateur, dans PARAMÈTRES : un clic la change, l'écran dit aussitôt combien d'agents cela fait, et le lanceur la garde.
+const PART = `[...document.querySelectorAll('#puissance input')].map((x) => x.checked ? x.parentElement.textContent : '').join('') + ' | ' + document.querySelector('#phrase').textContent + ' | ' + JSON.stringify(Lanceur.etat.reglages.puissance)`, CHOISIR = (n) => `document.querySelectorAll('#puissance input')[${n}].click()`;
+SCENES.puissance = { roles: { claude: claude(), ...RELIE }, puissance: { mode: 'adaptatif' }, carte: { nom: 'Une carte <img src=x onerror=alert(1)>', memoire: 8, libre: 7 }, gestes: async (p) => {
+  const vu = async (quoi, voulu) => { await p.jusqua(`JSON.stringify(Lanceur.etat.reglages.puissance) === ${JSON.stringify(voulu.split(' | ').pop())}`, 5000); await pause(150); p.attendre(await p.dire(PART), voulu); await p.capture('puissance_' + quoi); };
+  await p.dire(`document.querySelector('#ouvrir-reglages').click()`); await vu('adaptatif', 'adaptatifjusqu\'à 14 agents | Chercher · 5 % de ta semaine · jusqu\'à 14 agents | {"mode":"adaptatif"}');
+  p.attendre(await p.dire(`[...document.querySelectorAll('#puissance label')].map((x) => x.textContent).join(' ') + ' ' + document.querySelectorAll('#puissance img').length + ' ' + [...document.querySelectorAll('#puissance p')].map((x) => x.textContent).slice(1).join(' ')`),
+    'un seul agent1 agent 50 %jusqu\'à 8 agents 80 %jusqu\'à 12 agents 100 %jusqu\'à 16 agents adaptatifjusqu\'à 14 agents 0 16 cœurs · 32 Go, 24 Go libres · limité par le processeur Carte graphique : Une carte <img src=x onerror=alert(1)>, 8 Go. Elle ne sert pas à un agent en ligne.');
+  await p.dire(CHOISIR(2)); await vu('80', '80 %jusqu\'à 12 agents | Chercher · 5 % de ta semaine · jusqu\'à 12 agents | {"mode":"part","part":0.8}');
+  await p.dire(CHOISIR(0)); await vu('un', 'un seul agent1 agent | Chercher · 5 % de ta semaine · 1 agent | {"mode":"un"}');
+  await p.dire(CHOISIR(4)); await vu('retour', 'adaptatifjusqu\'à 14 agents | Chercher · 5 % de ta semaine · jusqu\'à 14 agents | {"mode":"adaptatif"}');
+} };
+// Un modèle local, puis un ordinateur qui ne se laisse pas mesurer : pas de choix, et l'écran dit pourquoi.
+const SEUL = `document.querySelectorAll('#puissance input').length + ' ' + document.querySelector('#puissance p').textContent + ' ' + document.querySelector('#phrase').textContent`;
+SCENES.puissance_locale = { roles: {}, modele: 'bon', puissance: { mode: 'part', part: 1 }, gestes: async (p) => {
+  await p.dire(`document.querySelector('#lancer').click()`); await p.jusqua(`Lanceur.etat.agent.essai && Lanceur.etat.agent.essai.sait && Lanceur.etat.machine.un_seul`, 20000); await p.dire(`document.querySelector('#ouvrir-reglages').click()`); await pause(200); await p.capture('puissance_locale');
+  p.attendre(await p.dire(SEUL), '0 Avec un modèle local, un seul agent à la fois. Chercher · 30 minutes · 1 agent');
+} };
+SCENES.puissance_inconnue = { roles: { claude: claude(), ...RELIE }, machine: null, puissance: { mode: 'part', part: 1 }, gestes: async (p) => {
+  await p.dire(`document.querySelector('#ouvrir-reglages').click()`); await pause(200); await p.capture('puissance_inconnue'); p.attendre(await p.dire(SEUL), '0 Cet ordinateur ne se mesure pas : un seul agent à la fois. Chercher · 5 % de ta semaine · 1 agent');
+} };
+// Une vraie session à quatre agents (faux, comme toujours) : une ligne chacun ; puis la mémoire manque, et la raison se dit. PEU : ce que la scène change en route ; le prix d'une tâche est déjà connu, pour que le don suffise à quatre.
+const EQUIPE = `import os
+lire, L, PEU = lanceur.Lanceur.lire_recus, lanceur.Lanceur, os.path.join(os.path.dirname(lanceur.DEPOT), 'peu')
+def lire_recus(self):
+    r = lire(self)
+    self.couts = {'jetons': {'controle': 10, 'relecture': 10}}
+    return r
+L.lire_recus, L.par_point, lanceur.ressources.RELIRE = lire_recus, lambda *a: 10_000_000, 1
+mesurer = lanceur.ressources.Machine.mesurer
+lanceur.ressources.Machine.mesurer = lambda self: dict(mesurer(self), **({'libre': 2 * lanceur.ressources.GO} if os.path.exists(PEU) else {}))
+`;
+SCENES.equipe = { roles: { claude: claude({ seance: { tours: 3000, pause: 0.1 } }), ...RELIE }, python: EQUIPE, machine: [4, 32, 24], puissance: { mode: 'part', part: 1 }, gestes: async (p) => {
+  await p.dire(PARTIR); await p.jusqua(`(Lanceur.etat.session.agents || []).length === 4 && Lanceur.etat.session.agents.every((x) => x.fait === 'cherche')`, 30000); await pause(300); await p.capture('equipe');
+  const vu = `document.querySelector('#s-titre').textContent + ' | ' + document.querySelectorAll('#s-agents li').length + ' ' + document.querySelector('#s-fait').checkVisibility() + ' | ' + document.querySelector('#s-place').textContent`;
+  p.attendre((await p.dire(vu)).replace(/(sur 4) · .+/, '$1, et pourquoi'), '4 agents au travail | 4 false | 4 agents sur 4, et pourquoi'); fs.writeFileSync(path.join(p.dossier, 'peu'), ''); await p.jusqua(`Lanceur.etat.session.limite === 'memoire'`, 10000); await pause(200); await p.capture('equipe_serree');
+  p.attendre(await p.dire(vu), '4 agents au travail | 4 false | 4 agents sur 4 · 2 au plus pour l\'instant · limité par la mémoire');
+  await p.dire(`document.querySelector('#s-boutons button').click()`); await p.jusqua(`Lanceur.etat.session.phase === 'finie'`, 20000); await pause(200); p.attendre(await p.dire(vu), 'fini | 0 true | ');
+} };
+
 let rang = 0;
 const LENT = /^\[\.WebGL-\w+\]GL Driver Message \(OpenGL, Performance,/;               // sans carte graphique, le pilote prévient que c'est lent : ce n'est pas une faute de la page
 async function scene(nom, s, place) {
@@ -367,6 +408,8 @@ async function scene(nom, s, place) {
   const modele = s.modele && spawn(PYTHON, ['-B', FAUX, 'modele', '0', s.modele]);
   env.COSMOS_LOCAUX = modele ? 'Ollama:' + await new Promise((ok) => modele.stdout.once('data', (x) => ok(String(x).trim()))) : '';                  // jamais un vrai serveur de la machine
   if (s.autre) { const a = path.join(d, 'donnees', 'lanceur', 'agents'); fs.mkdirSync(a, { recursive: true }); fs.writeFileSync(path.join(a, 'mon-agent.json'), JSON.stringify({ nom: 'mon-agent', lancer: ['mon-agent', '--json'] })); }
+  fs.mkdirSync(path.join(d, 'donnees', 'lanceur'), { recursive: true }); fs.writeFileSync(path.join(d, 'donnees', 'lanceur', 'reglages.json'), JSON.stringify({ puissance: s.puissance || { mode: 'un' } }));
+  const [coeurs, memoire, libre] = s.machine || [16, 32, 24], ordinateur = s.machine === null ? 'None' : `{'coeurs': ${coeurs}, 'memoire': ${memoire} * 2 ** 30, 'libre': ${libre} * 2 ** 30, 'oisif': 1.0}`;
   for (const k of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'OPENAI_API_KEY', 'CODEX_API_KEY', 'Path']) delete env[k];
   if (process.platform !== 'win32' && !Object.keys(s.roles).length) env.PATH = bac;
   const python = spawnSync(PYTHON, ['-c', 'import sys; print(sys.executable)'], { encoding: 'utf8' }).stdout.trim();
@@ -375,10 +418,10 @@ async function scene(nom, s, place) {
   if (s.python) fs.writeFileSync(path.join(d, 'avant.py'), s.python);
   // Le vrai lanceur, sans l'édition publiée : une scène irait la chercher en ligne.
   const programme = ['-c', ['import sys', 'sys.path.insert(0, ' + JSON.stringify(path.dirname(LANCEUR)) + ')', 'import lanceur', 'lanceur.EPINGLE = ""', ...(s.grande ? ['lanceur.ciel.POINTS_MAX = 500'] : []),
-    'lanceur.DEPOT = ' + JSON.stringify(path.join(d, 'depot')), 'lanceur.maj.regarder = lambda d, v: {"phase": "sans"}', ...(s.python ? ['exec(open(' + JSON.stringify(path.join(d, 'avant.py')) + ', encoding="utf-8").read())'] : []), ...(s.arm ? ['lanceur.processeur.peut_prouver = lambda: False'] : []), 'lanceur.principal(sys.argv[1:])'].join('; ')];
+    'lanceur.DEPOT = ' + JSON.stringify(path.join(d, 'depot')), 'lanceur.maj.regarder = lambda d, v: {"phase": "sans"}', 'lanceur.ressources.Machine.mesurer = lambda self: ' + ordinateur, 'lanceur.ressources.carte = lambda *a: ' + (s.carte ? 'lanceur.json.loads(' + JSON.stringify(JSON.stringify(s.carte)) + ')' : 'None'), 'lanceur.ressources.nvidia = lambda: ' + (s.carte ? '["carte-de-scene"]' : '[]'), ...(s.python ? ['exec(open(' + JSON.stringify(path.join(d, 'avant.py')) + ', encoding="utf-8").read())'] : []), ...(s.arm ? ['lanceur.processeur.peut_prouver = lambda: False'] : []), 'lanceur.principal(sys.argv[1:])'].join('; ')];
   const l = spawn(python, ['-B', ...programme, '--sans-fenetre', '--donnees', path.join(d, 'donnees'), ...(s.sansEdition ? [] : ['--edition', EDITION, ...(s.sansEmpreinte || !EMPREINTE ? [] : ['--empreinte', EMPREINTE])])], { env });
   const sortie = await new Promise((ok, non) => { let t = ''; l.stdout.on('data', (x) => { t += x; if (t.includes('\n')) ok(t.trim()); }); l.stderr.on('data', (x) => fautes.push('lanceur : ' + x)); l.on('exit', () => non(new Error('le lanceur est sorti : ' + fautes))); });
-  const c = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + path.join(TRAVAIL, 'profil_' + place), '--no-first-run', '--hide-scrollbars', '--ignore-gpu-blocklist', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const c = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + path.join(TRAVAIL, 'profil_' + place), '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-component-update', '--disable-default-apps', '--disable-extensions', '--disable-sync', '--hide-scrollbars', '--ignore-gpu-blocklist', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const ws = await new Promise((ok) => { let t = ''; c.stderr.on('data', (x) => { t += x; const m = t.match(/ws:\/\/[^\s]+/); if (m) ok(m[0]); }); });
   const port = new URL(ws).port, cible = (await (await fetch('http://127.0.0.1:' + port + '/json')).json()).find((x) => x.type === 'page');
   const w = new WebSocket(cible.webSocketDebuggerUrl), attentes = new Map(); let n = 0;
@@ -391,7 +434,7 @@ async function scene(nom, s, place) {
     if (o.method === 'Log.entryAdded' && ['error', 'warning'].includes(o.params.entry.level) && !LENT.test(o.params.entry.text)) fautes.push(o.params.entry.source + ' : ' + o.params.entry.text + ' ' + (o.params.entry.url || '').replace(/carte\/[^/]+/, 'carte/…'));
   };
   const largeur = s.largeur || 940, hauteur = s.hauteur || 800;
-  const p = {
+  const p = { dossier: d,
     dire: async (e) => { const r = await cdp('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error((r.exceptionDetails.exception || {}).description || e); return r.result.value; },
     aller: (a) => cdp('Page.navigate', { url: new URL(a, sortie).href }),
     jusqua: async (e, ms) => { for (const fin = Date.now() + ms; Date.now() < fin; await pause(80)) if (await p.dire('!!(' + e + ')').catch(() => false)) return; fautes.push('jamais vrai : ' + e + '\n   état : ' + await p.dire(`JSON.stringify(Lanceur.etat && ['cosmos', 'agent', 'limites', 'github'].map((k) => Lanceur.etat[k].phase)) + document.querySelector('#coupe').textContent + document.readyState`).catch((x) => x.message)); },
@@ -405,7 +448,7 @@ async function scene(nom, s, place) {
     await cdp('Emulation.setDeviceMetricsOverride', { width: largeur, height: hauteur, deviceScaleFactor: 1, mobile: largeur < 500 });
     await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: s.clair ? 'light' : 'dark' }, { name: 'prefers-reduced-motion', value: s.calme ? 'reduce' : 'no-preference' }] });
     const t0 = Date.now(); await p.aller(sortie);
-    await p.jusqua(`window.Lanceur && Lanceur.etat && ['pret', 'refus', 'absent'].includes(Lanceur.etat.cosmos.phase) && Lanceur.etat.agent.phase !== 'cherche' && Lanceur.etat.limites.phase !== 'lecture' && Lanceur.etat.github.phase !== 'cherche'`, 20000);
+    await p.jusqua(`window.Lanceur && Lanceur.etat && ['pret', 'refus', 'absent'].includes(Lanceur.etat.cosmos.phase) && Lanceur.etat.agent.phase !== 'cherche' && Lanceur.etat.limites.phase !== 'lecture' && Lanceur.etat.github.phase !== 'cherche' && Lanceur.etat.machine.phase !== 'lecture'`, 20000);
     const ms = Date.now() - t0; await pause(1500);              // le ciel se remplit
     p.attendre(await p.dire('location.search + location.pathname'), '/'); p.attendre(await p.dire('navigator.language'), s.langue || 'fr-FR');
     const large = await p.dire('document.documentElement.scrollWidth'); if (large > largeur) fautes.push('la page déborde : ' + large + ' pour ' + largeur);

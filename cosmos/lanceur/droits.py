@@ -9,13 +9,17 @@ la redemande autrement, et rien n'est perdu.
   lisible(chemin, bac, wiki)             peut-il le lire ? le wiki, l'atelier, le code de nos outils et son dossier ; rien d'autre
   a_la_personne(wiki, vise, bac)         les questions de brouillon/ qui ne sont ni celle de sa tâche, ni les siennes : à donner aux deux d'avant (« fermees »)
   adresse(texte, vues)                   une adresse qu'il peut ouvrir ? vues : ce que chaque site a déjà reçu de lui pendant cette tâche
+  sites(wiki)                            le tour de chaque site et les refus, communs à tous les agents et à nouveaute.py : quand il peut l'ouvrir (Sites)
 
 Claude lance la commande refaite. Codex ne sait pas en changer : il lance la sienne, si elle est permise et si elle tourne dans wiki/ (conduite.py).
 bac : le dossier de l'agent dans wiki/, « essaim-…/métier-… ». Tout fichier joint à une page devient public : l'agent ne joint et n'écrit que ce qui est dans son dossier.
 """
+import importlib.util
 import os
 import re
 import shlex
+import threading
+import time
 import urllib.parse
 
 import agents
@@ -240,6 +244,103 @@ def adresse(t, vues=None):
             return None
         vues[s] = recues
     return t
+
+
+class Sites:
+    """Les pages que les agents ouvrent eux-mêmes. Un site n'est lu que par un seul à la fois, et un refus vaut pour tous, que la demande parte d'un agent ou de nouveaute.py. C'est cet outil qui
+    le tient, par sa seule porte vers le réseau (Reseau._demander) : le tour du site, un verrou du système ; la liste des sites fermés, relue juste avant de partir ; une seconde au moins après la
+    demande d'avant. Rien ne part d'ici : là où l'outil ouvrirait une connexion, on dit oui à l'agent, et le tour est gardé jusqu'à ce qu'il ait lu.
+    refus : les sites qui ont refusé un agent de ce lanceur. L'agent met des secondes à le déclarer, et l'outil à l'écrire : les autres le savent avant. Ce que le lanceur a vu lui-même
+    s'écrit aussi dans la liste (ecrire) : nouveaute.py et le lanceur suivant le savent."""
+
+    def __init__(self, outil):
+        self.outil, self.verrou, self.N, self.refus = outil, threading.Lock(), None, {}
+
+    def _charger(self):
+        with self.verrou:
+            if not self.N:
+                s = importlib.util.spec_from_file_location('cosmos_tour_des_sites', self.outil)
+                m = importlib.util.module_from_spec(s)
+                s.loader.exec_module(m)
+                for d in (m.TOURS, os.path.join(m.SORTIE, 'tours')):
+                    os.makedirs(d, exist_ok=True)              # d'avance : créé pendant qu'un autre fil le regarde, Windows lui donne un instant deux noms, et l'outil attend alors son propre verrou
+                self.N = m
+            return self.N
+
+    def refuse(self, adresse, vu=True):
+        """Ce site a refusé un agent : aucun autre n'y va, dès cet instant. vu : faux si ce n'est que la parole d'un agent (« fermer ») ; elle ne ferme pas ce que l'outil refuse lui-même de fermer
+        sur sa parole, une base ou une fin d'adresse commune à beaucoup de sites."""
+        try:
+            N = self._charger()
+            hote = urllib.parse.urlsplit(adresse if '://' in adresse else 'https://' + adresse).netloc.lower()
+            if vu or not (any(N.couvre(N.site(hote), b) for b in N.bases_interrogees()) or N.fin_commune(N.site(hote))):
+                self.refus[N.tour_de(hote)] = time.time()
+        except Exception:                                      # l'outil ne se charge pas : lire() ne laisse alors ouvrir aucune page
+            pass
+
+    def ecrire(self, adresse, code):
+        """Un refus vu dans le résultat d'une lecture, écrit dans la liste commune par l'outil lui-même, comme s'il l'avait reçu : sans terme pour un 401 ou un 403, 24 heures pour un 429. Écrit, c'est la
+        liste qui fait foi : le site rouvre quand elle le dit. Pas écrit : il reste refusé ici. Le site d'une base n'est pas écrit : une page lue là fermerait la base à l'outil, qui voit ses refus seul."""
+        try:
+            N = self._charger()
+            u = urllib.parse.urlsplit(adresse if '://' in adresse else 'https://' + adresse)
+            hote = u.netloc.lower()
+            if N.site_de_base(hote):
+                return
+            r = N.Reseau()
+            r.venue, r.demandee = 'une page ouverte par un agent', u._replace(query='', fragment='').geturl()[:200]
+            r.fermer(hote, 'trop sollicitée (code 429)' if code == 429 else 'code %d' % code, N.FERME_429 if code == 429 else None)
+            if r._fermeture(N.fermes(N.SORTIE), hote):
+                self.refus.pop(N.tour_de(hote), None)
+        except Exception:                                      # liste tenue, abîmée ou en lecture seule : le refus reste en mémoire
+            pass
+
+    def _a_refuse(self, N, hote):
+        """Sauf si la personne l'a rouvert depuis (le bouton du lanceur)."""
+        s = N.tour_de(hote)
+        return s in self.refus and not any(N.tour_de(x['site']) == s and N.instant(x['rouvert_le']) >= self.refus[s] for x in N.rouverts().values())
+
+    def lire(self, adresse, partir, arrete, dormir):
+        """Attend le tour de ce site, puis appelle partir(), qui ne revient qu'une fois la page lue. → None, ou la phrase qui dit pourquoi elle ne s'ouvre pas : le site est fermé, il demande d'attendre
+        plus d'une minute, son tour n'est pas venu en dix (TOUR_MAX), ou un fichier commun ne se lit pas. arrete() : l'agent est arrêté, rien ne part plus ;
+        dormir(secondes) : l'arrêt le réveille."""
+        try:
+            N = self._charger()
+            u = urllib.parse.urlsplit(adresse if '://' in adresse else 'https://' + adresse)
+            N.adresse_sure(u)
+            hote, entiere = u.netloc.lower(), urllib.parse.urlunsplit(u)
+
+            def avant():
+                if arrete():
+                    raise N.Refus('pas demandé : arrêté')
+                if self._a_refuse(N, hote):
+                    raise N.Refus('pas demandé : ce site vient de refuser un agent')
+            r = N.Reseau(ouvrir=lambda *_: partir() or (200, b'', {}), attendre=dormir)
+            avant()
+            r._ferme(N.canal(entiere))                         # déjà fermé : pas la peine d'attendre son tour pour l'apprendre
+            r._demander(entiere, {}, N.canal(entiere), avant)
+        except Exception as e:                                 # dans le doute, c'est non : jamais « on passe quand même »
+            return str(e) if type(e).__name__ == 'Refus' else 'pas demandé : %s' % type(e).__name__
+
+
+_SITES = {}
+
+
+def sites(wiki):
+    """Le même pour tous les agents de ce lanceur. None : ce dépôt n'a pas l'outil, donc ni liste ni tour."""
+    f = os.path.join(os.path.dirname(os.path.realpath(wiki)), 'cosmos', 'nouveaute.py')
+    return _SITES.setdefault(os.path.normcase(f), Sites(f)) if os.path.exists(f) else None
+
+
+def declare_ferme(commande):
+    """L'adresse que ferme cette commande, déjà refaite par juger(), ou None."""
+    try:
+        m = shlex.split(commande)
+    except ValueError:
+        return None
+    if len(m) < 4 or not m[1].endswith('/cosmos/nouveaute.py') or m[2] != 'fermer':
+        return None
+    return next((x for avant, x in zip(m[2:], m[3:]) if avant not in NOUVEAUTE['fermer'][1] and not x.startswith('-')), None)
 
 
 def chez_lui(nom, bac, wiki, lui_meme=False):

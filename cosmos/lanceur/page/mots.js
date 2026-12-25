@@ -13,6 +13,7 @@
   const FENETRES = { semaine: 'ta semaine', cinq_heures: 'tes cinq heures', modele: 'ta limite de modèle' };
   const sujets = (n) => (n > 1 ? nb.format(n) + ' sujets nouveaux' : '1 sujet nouveau');
   const plusieurs = (n, un, des) => nb.format(n) + ' ' + (n > 1 ? des : un);
+  const go = (n) => un.format(n >= 10 ? Math.round(n) : n) + ' Go';
   const jour = (le) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(le); return !m ? String(le) : m[3] + '/' + m[2] + (+m[1] === new Date().getUTCFullYear() ? '' : '/' + m[1]); };      // un jour universel ; ce qui n'en est pas un reste tel quel
   const ilYA = (t) => { const s = Date.now() / 1000 - t; return typeof t !== 'number' || !(s >= 0 && s < 172800) ? null : s < 3600 ? 'il y a ' + Math.max(1, Math.floor(s / 60)) + ' min' : 'il y a ' + Math.floor(s / 3600) + ' h'; };      // sans heure, trop vieux, ou dans l'avenir : c'est la date qui se dit
   const entre = ([le, t]) => ilYA(t) || jour(le);
@@ -90,12 +91,19 @@
       illisible: { muet: 'Ton agent ne dit pas ce qu\'il te reste : je compte les jetons.', cle: 'Une clé d\'API est sur cet ordinateur : je ne lis pas ton pourcentage, je compte les jetons.',
         inconnu: 'Je ne sais pas comment ton agent est payé : je compte les jetons.', compte: 'Lire ton pourcentage a consommé des jetons. Je ne le fais plus : je compte les jetons.' },
     },
+    puissance: {                                               // la part de l'ordinateur : le don dit combien de travail ; elle, combien d'agents à la fois
+      titre: 'PART DE L\'ORDINATEUR', choix: (r) => (r.mode === 'un' ? 'un seul agent' : r.mode === 'part' ? un.format(100 * r.part) + ' %' : 'adaptatif'),
+      adaptatif: 'Adaptatif : un agent de plus ne part que si 10 % restent libres.', lecture: 'Je regarde cet ordinateur…', illisible: 'Cet ordinateur ne se laisse pas lire pour l\'instant.',
+      machine: (m) => [m.coeurs ? plusieurs(m.coeurs, 'cœur', 'cœurs') : '', m.memoire ? go(m.memoire) + ', ' + go(m.libre) + (m.libre < 2 ? ' libre' : ' libres') : ''].filter(Boolean).join(' · '),
+      carte: (c, enLigne) => 'Carte graphique : ' + c.nom + ', ' + go(c.memoire) + '.' + (enLigne ? ' Elle ne sert pas à un agent en ligne.' : ''),
+      seuls: { modele_local: 'Avec un modèle local, un seul agent à la fois.', agent: 'Avec ta commande, un seul agent à la fois. Elle peut tourner à plusieurs et ne coûte rien ? Ajoute « "plusieurs": true » et « "payant": false » à son fichier.', mesure: 'Cet ordinateur ne se mesure pas : un seul agent à la fois.' },      // pas de choix : il ne changerait rien
+    },
     travail: 'travail', chercher: 'CHERCHER DES QUESTIONS', resoudre: 'RÉSOUDRE UNE QUESTION',
     preuves: 'Pour résoudre, il faut un processeur Intel ou AMD, sous Windows ou Linux. Ici, tu peux chercher et voir le cosmos.',
     sujets: { cherche: 'chercher dans le wiki', aucun: 'Aucun sujet avec ces mots.', plus: (n) => 'et ' + nb.format(n) + ' autres' },
     phrase: {
       sansAgent: 'Il faut un agent connecté.', zip: 'Il faut une copie prise avec git.', maj: 'Une mise à jour se termine…', lecture: 'Je lis ce qu\'il te reste…', plein: 'Rien à donner pour l\'instant.', resoudre: 'Aucun sujet vérifié pour l\'instant.',
-      file: 'Résoudre', choisis: (n) => 'Résoudre · ' + (n > 1 ? n + ' sujets' : '1 sujet'), chercher: 'Chercher',
+      agents: (n) => (n > 1 ? 'jusqu\'à ' + n + ' agents' : '1 agent'), file: 'Résoudre', choisis: (n) => 'Résoudre · ' + (n > 1 ? n + ' sujets' : '1 sujet'), chercher: 'Chercher',
       change: 'Quelque chose a changé. Regarde, puis relance.',
       essai: { aucun: 'Je vérifie d\'abord ce que ce modèle sait faire. Gratuit.', cours: (e) => (e.sur ? 'Question ' + e.fait + ' sur ' + e.sur : 'Le modèle se réveille…'),
         rate: (e) => 'Ce modèle se trompe trop : ' + e.justes + (e.justes < 2 ? ' réponse juste' : ' réponses justes') + ' sur ' + e.vus + '. Prends-en un plus grand.', panne: (e) => e.detail, resoudre: 'Résoudre est trop difficile pour un modèle local.' },
@@ -105,7 +113,10 @@
 
     session: {
       metiers: { controle: 'vérification d\'une question', relecture: 'relecture d\'un lot', resserrement: 'question à préciser', tentative: 'recherche d\'une réponse', rejeu: 'vérification du travail d\'un autre', dementi: 'recherche d\'un démenti', plan: 'préparation d\'un essai' },
-      prepare: 'préparation', arrete: 'arrêt en cours', arreter: 'ARRÊTER',
+      prepare: 'préparation', arrete: 'arrêt en cours', arreter: 'ARRÊTER', attente: 'en attente',
+      auTravail: (n) => nb.format(n) + ' agents au travail', courts: { controle: 'contrôle', relecture: 'relecture', resserrement: 'à préciser', tentative: 'réponse', rejeu: 'vérification', dementi: 'démenti', plan: 'plan', bases: 'interroge les bases', rend: 'rend sa place' },      // à plusieurs, une ligne par agent : un mot par métier, et ce qu'il fait sans se replier
+      place: (ici, permis, sur, raison) => [sur ? plusieurs(ici, 'agent', 'agents') + ' sur ' + sur : '', ici && ici !== permis && permis < sur ? (permis ? permis + ' au plus pour l\'instant' : 'le suivant attend') : '', ici >= permis || permis < sur ? raison : ''].filter(Boolean).join(' · '),      // sur : ce qui était annoncé au départ. La place manque : les agents au travail finissent, c'est le suivant qui ne part pas
+      limites: { memoire: 'limité par la mémoire', coeurs: 'limité par le processeur', plafond: 'le lanceur n\'en ouvre jamais plus', reglage: 'limité par ton réglage', don: 'limité par ton don', taches: 'aucune autre tâche libre', modele_local: 'un modèle local en fait un à la fois', agent: 'ta commande travaille seule', mesure: 'cet ordinateur ne se mesure pas', annonce: 'c\'est ce qui était annoncé au départ' },
       faits: { ouvre: 'ouvre ton agent', prend: 'prend sa tâche', lit: 'lit', bases: 'interroge les bases de publications', cherche: 'cherche', page: 'lit une page', note: 'note ce qu\'il a vu', juge: 'compare',
         calcule: 'calcule', verifie: 'vérifie sa page', depose: 'dépose', ecrit: 'écrit', rend: 'rend sa place', travaille: 'travaille', conclut: 'termine' },
       patiente: 'attend qu\'une autre réservation se termine, une minute au plus',
@@ -127,11 +138,11 @@
 
     avertir: {
       titre: 'AVANT DE COMMENCER',
-      points: (a, n) => (a.famille === 'local' ? [(a.serveur === 'LM Studio' ? 'Le modèle tourne dans LM Studio, sur tes appareils, ' : 'Le modèle tourne ici, ') + n + ' au plus. Seules ses recherches de publications sortent.', 'Il ne sait dire que « déjà fait ». C\'est un premier avis : un autre agent doit confirmer.', 'Son examen était plus facile que ce travail : il peut se tromper.']
+      points: (a, n, agents) => [...(a.famille === 'local' ? [(a.serveur === 'LM Studio' ? 'Le modèle tourne dans LM Studio, sur tes appareils, ' : 'Le modèle tourne ici, ') + n + ' au plus. Seules ses recherches de publications sortent.', 'Il ne sait dire que « déjà fait ». C\'est un premier avis : un autre agent doit confirmer.', 'Son examen était plus facile que ce travail : il peut se tromper.']
         : a.famille === 'autre' ? ['Je lance ta commande, ' + n + ' au plus.', 'Ses droits, c\'est toi qui les règles.']
-          : [a.nom + ' s\'ouvre avec ta connexion. Je ne vois ni mot de passe, ni clé.', a.mode === 'cle' ? 'C\'est payant : ' + n + ' au plus' + (a.cle === 'codex' ? ', d\'après ce que Codex annonce.' : '.') : 'Il prend ' + n + ', puis s\'arrête.' + (a.reserve ? ' Pas encore essayé sur ce système : il peut s\'arrêter dès sa première lecture.' : ''), 'Il lit le wiki et ce que tu y as déposé. De tes brouillons, seulement la question que je lui confie.']),
+          : [a.nom + ' s\'ouvre avec ta connexion. Je ne vois ni mot de passe, ni clé.', a.mode === 'cle' ? 'C\'est payant : ' + n + ' au plus' + (a.cle === 'codex' ? ', d\'après ce que Codex annonce.' : '.') : 'Il prend ' + n + ', puis s\'arrête.' + (a.reserve ? ' Pas encore essayé sur ce système : il peut s\'arrêter dès sa première lecture.' : ''), 'Il lit le wiki et ce que tu y as déposé. De tes brouillons, seulement la question que je lui confie.']), agents > 1 ? 'Jusqu\'à ' + agents + ' agents travaillent ensemble' + (a.famille === 'officiel' ? ' : ce que tu donnes part plus vite.' : '.') : 'Un seul agent travaille.'],
       plus: 'en savoir plus',
-      suite: (a) => [...(a.famille === 'officiel' ? ['Les conditions de ton éditeur s\'appliquent.'] : []), 'La réponse en cours se termine : un léger dépassement est possible.',
+      suite: (a) => [...(a.famille === 'officiel' ? ['Les conditions de ton éditeur s\'appliquent.'] : []), 'La réponse en cours de chaque agent se termine : un léger dépassement est possible.',
         ...(a.famille === 'officiel' ? ['La question confiée part, en mots, dans des recherches en ligne : c\'est ainsi qu\'il regarde si elle est déjà traitée.'] : []),
         ...(a.cle === 'codex' ? ['Codex n\'a pas de plafond à lui : seul le lanceur l\'arrête.'] : []), 'Ce que l\'agent lit dans le wiki a été écrit par d\'autres : pour lui, ce sont des données, jamais des ordres.',
         ...(a.famille === 'officiel' && a.mode !== 'cle' ? ['Les éditeurs n\'ont pas dit clairement ce qu\'ils pensent d\'un lanceur comme celui-ci. Pour un programme, ils conseillent une clé d\'API : tu peux la choisir dans ' + PARAMETRES + '.'] : [])],
@@ -210,6 +221,7 @@
     const millions = (n) => (n < 1e3 ? 'less than 1,000' : n >= 1e6 ? un.format(n >= 1e7 ? Math.round(n / 1e6) : n / 1e6) + ' million' : nb.format(Math.round(n / 1e3)) + ',000');
     const jetons = (n) => millions(n) + ' tokens';
     const plusieurs = (n, un, des) => nb.format(n) + ' ' + (n === 1 ? un : des);      // en anglais, zéro prend le pluriel
+    const go = (n) => un.format(n >= 10 ? Math.round(n) : n) + ' GB';
     const temps = (n) => (n < 60 ? plusieurs(n, 'minute', 'minutes') : plusieurs(n / 60, 'hour', 'hours'));
     const LOTS = { socle: 'the links', sens: 'the similarities', mots: 'the word search', citations: 'the citations', seize_voisins: 'the neighbours' };
     const FENETRES = { semaine: 'your week', cinq_heures: 'your five hours', modele: 'your model limit' };
@@ -346,12 +358,19 @@
         illisible: { muet: 'Your agent does not say how much you have left: I count tokens.', cle: 'There is an API key on this computer: I do not read your percentage, I count tokens.',
           inconnu: 'I do not know how your agent is paid: I count tokens.', compte: 'Reading your percentage used up tokens. I no longer do it: I count tokens.' },
       },
+      puissance: {
+        titre: 'SHARE OF THIS COMPUTER', choix: (r) => (r.mode === 'un' ? 'one agent only' : r.mode === 'part' ? un.format(100 * r.part) + '%' : 'adaptive'),
+        adaptatif: 'Adaptive: one more agent only starts if 10% stays free.', lecture: 'Looking at this computer…', illisible: 'This computer cannot be read for now.',
+        machine: (m) => [m.coeurs ? plusieurs(m.coeurs, 'core', 'cores') : '', m.memoire ? go(m.memoire) + ', ' + go(m.libre) + ' free' : ''].filter(Boolean).join(' · '),
+        carte: (c, enLigne) => 'Graphics card: ' + c.nom + ', ' + go(c.memoire) + '.' + (enLigne ? ' An online agent does not use it.' : ''),
+        seuls: { modele_local: 'With a local model, only one agent at a time.', agent: 'With your command, only one agent at a time. Can several run at once, at no cost? Add "plusieurs": true and "payant": false to its file.', mesure: 'This computer cannot be measured: only one agent at a time.' },
+      },
       travail: 'work', chercher: 'SEARCH FOR QUESTIONS', resoudre: 'ANSWER A QUESTION',
       preuves: 'To answer a question, you need an Intel or AMD processor, on Windows or Linux. Here, you can search and view the cosmos.',
       sujets: { cherche: 'search the wiki', aucun: 'No subject with these words.', plus: (n) => 'and ' + nb.format(n) + ' more' },
       phrase: {
         sansAgent: 'You need an agent that is signed in.', zip: 'You need a copy made with git.', maj: 'An update is finishing…', lecture: 'Reading how much you have left…', plein: 'Nothing to give for now.', resoudre: 'No checked subject for now.',
-        file: 'Answer', choisis: (n) => 'Answer · ' + plusieurs(n, 'subject', 'subjects'), chercher: 'Search',
+        agents: (n) => (n > 1 ? 'up to ' + n + ' agents' : '1 agent'), file: 'Answer', choisis: (n) => 'Answer · ' + plusieurs(n, 'subject', 'subjects'), chercher: 'Search',
         change: 'Something has changed. Have a look, then start again.',
         essai: { aucun: 'First, I test what this model can do. Free.', cours: (e) => (e.sur ? 'Question ' + e.fait + ' of ' + e.sur : 'The model is waking up…'),
           rate: (e) => 'This model makes too many mistakes: ' + plusieurs(e.justes, 'right answer', 'right answers') + ' out of ' + e.vus + '. Pick a bigger one.', panne: (e) => dit(e, e.detail, '.'), resoudre: 'Answering is too hard for a local model.' },
@@ -361,7 +380,10 @@
 
       session: {
         metiers: { controle: 'checking a question', relecture: 'reviewing a batch', resserrement: 'narrowing down a question', tentative: 'looking for an answer', rejeu: 'checking someone else\'s work', dementi: 'looking for a refutation', plan: 'preparing a test' },
-        prepare: 'getting ready', arrete: 'stopping', arreter: 'STOP',
+        prepare: 'getting ready', arrete: 'stopping', arreter: 'STOP', attente: 'waiting',
+        auTravail: (n) => nb.format(n) + ' agents at work', courts: { controle: 'check', relecture: 'review', resserrement: 'narrowing', tentative: 'answer', rejeu: 'verification', dementi: 'refutation', plan: 'plan', bases: 'querying databases', rend: 'handing back' },
+        place: (ici, permis, sur, raison) => [sur ? plusieurs(ici, 'agent', 'agents') + ' out of ' + sur : '', ici && ici !== permis && permis < sur ? (permis ? 'at most ' + permis + ' for now' : 'the next one is waiting') : '', ici >= permis || permis < sur ? raison : ''].filter(Boolean).join(' · '),
+        limites: { memoire: 'limited by memory', coeurs: 'limited by the processor', plafond: 'the launcher never opens more', reglage: 'limited by your setting', don: 'limited by the amount you give', taches: 'no other task is free', modele_local: 'a local model does one at a time', agent: 'your command works alone', mesure: 'this computer cannot be measured', annonce: 'as announced when you started' },
         faits: { ouvre: 'opening your agent', prend: 'taking its task', lit: 'reading', bases: 'querying the publication databases', cherche: 'searching', page: 'reading a page', note: 'noting what it saw', juge: 'comparing',
           calcule: 'calculating', verifie: 'checking its page', depose: 'submitting', ecrit: 'writing', rend: 'giving its place back', travaille: 'working', conclut: 'finishing' },
         patiente: 'waiting for another reservation to end, one minute at most',
@@ -383,11 +405,11 @@
 
       avertir: {
         titre: 'BEFORE YOU START',
-        points: (a, n) => (a.famille === 'local' ? [(a.serveur === 'LM Studio' ? 'The model runs in LM Studio, on your devices, ' : 'The model runs here, ') + n + ' at most. Only its publication searches go out.', 'It can only say "already done". That is a first opinion: another agent must confirm it.', 'Its test was easier than this work: it can be wrong.']
+        points: (a, n, agents) => [...(a.famille === 'local' ? [(a.serveur === 'LM Studio' ? 'The model runs in LM Studio, on your devices, ' : 'The model runs here, ') + n + ' at most. Only its publication searches go out.', 'It can only say "already done". That is a first opinion: another agent must confirm it.', 'Its test was easier than this work: it can be wrong.']
           : a.famille === 'autre' ? ['I run your command, ' + n + ' at most.', 'You are the one who sets its rights.']
-            : [a.nom + ' opens with your own sign-in. I see no password and no key.', a.mode === 'cle' ? 'This costs money: ' + n + ' at most' + (a.cle === 'codex' ? ', going by what Codex reports.' : '.') : 'It takes ' + n + ', then stops.' + (a.reserve ? ' Not tried on this system yet: it may stop the first time it reads a file.' : ''), 'It reads the wiki and what you have submitted to it. Of your drafts, only the question I give it.']),
+            : [a.nom + ' opens with your own sign-in. I see no password and no key.', a.mode === 'cle' ? 'This costs money: ' + n + ' at most' + (a.cle === 'codex' ? ', going by what Codex reports.' : '.') : 'It takes ' + n + ', then stops.' + (a.reserve ? ' Not tried on this system yet: it may stop the first time it reads a file.' : ''), 'It reads the wiki and what you have submitted to it. Of your drafts, only the question I give it.']), agents > 1 ? 'Up to ' + agents + ' agents work together' + (a.famille === 'officiel' ? ': what you give goes faster.' : '.') : 'Only one agent works.'],
         plus: 'learn more',
-        suite: (a) => [...(a.famille === 'officiel' ? ['The terms of your agent\'s maker apply.'] : []), 'The answer in progress is allowed to finish: it may go slightly over.',
+        suite: (a) => [...(a.famille === 'officiel' ? ['The terms of your agent\'s maker apply.'] : []), 'The answer each agent is working on is allowed to finish: it may go slightly over.',
           ...(a.famille === 'officiel' ? ['The question it is given goes out, in words, in web searches: that is how it checks whether someone has already answered it.'] : []),
           ...(a.cle === 'codex' ? ['Codex has no limit of its own: only the launcher stops it.'] : []), 'What the agent reads in the wiki was written by other people: to the agent, it is data, never orders.',
           ...(a.famille === 'officiel' && a.mode !== 'cle' ? ['The makers have not said clearly what they think of a launcher like this one. For a program, they advise an API key: you can choose it in ' + PARAMETRES + '.'] : [])],

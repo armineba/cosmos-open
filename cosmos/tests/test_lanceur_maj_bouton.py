@@ -1063,7 +1063,7 @@ def test_les_promesses_ecrites():
     """[A] Le tableau du réseau dit la question, dans les deux langues, à côté de ce qui reste vrai."""
     with open(os.path.join(RACINE, 'README.md'), encoding='utf-8') as f:
         lisez = f.read()
-    fr, en = lisez.split('\n## In English\n')
+    fr, en = re.split(r'\n(?:## In English|# The cosmos)\n', lisez)   # le titre qui sépare les deux langues, selon le dépôt
     assert 'Aucune mise à jour ne se fait seule.' in fr and 'Nothing updates by itself.' in en
     ligne = lambda texte, *mots: [l for l in texte.split('\n') if l.startswith('| ') and all(m in l for m in mots)]
     assert len(ligne(fr, 'toutes les trois heures', 'à la fin de chaque session', 'sans clic', 'un seul numéro', 'METTRE À JOUR', '`cosmos/lanceur/edition.json`')) == 1

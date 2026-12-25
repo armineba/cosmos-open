@@ -44,6 +44,9 @@ REFUS_DE_CLAUDE = re.compile(r'<tool_use_error>.*</tool_use_error>|[^\n]+ is out
 LIGNE_MAX, JOURNAL_MAX = 8 << 20, 64 << 20                      # octets : une ligne plus longue arrête l'agent ; au-delà, le journal n'est plus écrit
 REFUS = 'Refusé. Une commande de ta consigne à la fois, seule : pas de « cd », pas de « && », pas de « | ». Tes fichiers sont dans %s/, nulle part ailleurs. Pour lire ou chercher, nomme le lieu : consignes, problematiques, lots, suivi, outils ou ../atelier. « --agent » : le nom de ton dossier. Un même site ne s\'ouvre qu\'un petit nombre de fois par tâche.'
 LIT_LE_WEB = ('relecture', 'tentative', 'plan', 'dementi')     # les autres métiers lisent les pages par nouveaute.py, qui respecte les refus des sites
+LECTURE_MAX = 120                                              # secondes : une page dont on n'a pas vu la fin rend son site. L'outil attend dix minutes qu'un tour se libère : bien moins
+PAGE = 'Page pas ouverte : %s. Pas de détour, pas d\'autre nom de client : continue sans elle, ou redemande-la plus tard si c\'est son tour qui n\'est pas venu.'
+SITE_REFUSE = re.compile(r'\b(?:status code|code|HTTP|error)\W{1,3}(401|403|429)\b|\b(401|403|429)\W{1,3}(?:unauthorized|forbidden|too many requests)\b', re.I)      # la lecture ratée d'un site qui a dit non, ou « trop de demandes »
 
 MOTS = {'prendre': 'prend', 'rendre': 'rend', 'verifier': 'verifie', 'lancer': 'calcule', **{x: 'depose' for x in ('nouvelle', 'controle', 'relecture', 'plan', 'tentative', 'rejeu', 'dementi')},
         **{x: 'bases' for x in ('controler', 'relancer', 'refaire', 'relire', 'bases', 'compter', 'second')}, **{x: 'page' for x in ('ajouter', 'site')}, 'web': 'note', **{x: 'juge' for x in ('juger', 'conclure', 'champs', 'court', 'retirer')}}
@@ -94,6 +97,19 @@ def hote(adresse):
         return court(urllib.parse.urlsplit(str(adresse)).hostname or '', 60)
     except ValueError:
         return ''
+
+
+def permission(demande, r, non):
+    """Notre réponse à Claude Code : ce qu'il lance ou ouvre (r), ou pourquoi c'est non."""
+    return {'type': 'control_response', 'response': {'subtype': 'success', 'request_id': demande, 'response': {'behavior': 'allow', 'updatedInput': r} if r else {'behavior': 'deny', 'message': non}}}
+
+
+def resultats(m):
+    """Les gestes finis que rapporte un message de Claude Code : (numéro, erreur ?, texte)."""
+    for b in m.get('content') if isinstance(m.get('content'), list) else ():
+        if isinstance(b, dict) and b.get('type') == 'tool_result' and b.get('tool_use_id') is not None:
+            c = b.get('content')
+            yield b['tool_use_id'], b.get('is_error'), c if isinstance(c, str) else '\n'.join(str(x.get('text') or '') for x in c if isinstance(x, dict)) if isinstance(c, list) else ''
 
 
 class SansFin(Exception):
@@ -199,10 +215,12 @@ class Claude(Conducteur):
     Un outil qui se servirait de quelque chose sans demander arrête la session (_sans_demander)."""
     REGLES = json.dumps({'permissions': {'ask': ['Bash', 'Read', 'Grep', 'Write', 'Edit', 'WebFetch']}})
     LIBRES = ('WebSearch',)
+    attendent = ()                                             # les pages qui attendent leur tour : à chaque agent les siennes, dès qu'il s'ouvre
 
     def __init__(self, agent, dossier, env, ordre, metier, vise, bac, dollars, journal=None, plus=()):
         self.metier, self.bac, self.dossier, self.fermees, self.calcul = metier, bac, dossier, droits.a_la_personne(dossier, vise, bac), not agent.get('relit')
         self.demandes, self.gestes, self.vues, self.prie = set(), {}, {}, False      # vues : les adresses ouvertes, site par site ; prie : on lui a demandé de s'arrêter
+        self.attendent, self.lectures, self.refusees = set(), {}, {}      # lectures : toutes les pages qu'on suit, celles qui attendent aussi : (demande, adresse, lue) ; refusees : le code reçu, pas encore écrit dans la liste
         # « --restricted » : ses outils ne sortent pas de ce dossier et de l'atelier, avant même notre réponse ; un « cd » ne dure pas : sinon il lancerait un programme à lui sous le nom du nôtre
         super().__init__([agent['chemin'], '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--no-session-persistence',
                           '--restricted', '--safe-mode', '--strict-mcp-config', '--permission-mode', 'default', '--permission-prompt-tool', 'stdio', '--settings', self.REGLES,
@@ -220,6 +238,9 @@ class Claude(Conducteur):
         self.demandes.add(q.get('tool_use_id'))
         if nom == 'Bash':
             c = droits.juger(str(i.get('command') or ''), self.metier, self.bac, self.dossier, self.fermees, self.vues, self.calcul)
+            ferme = droits.declare_ferme(c)
+            if ferme and droits.sites(self.dossier):           # il le déclare : c'est vrai pour tous dès maintenant, pas quand l'outil l'aura écrit
+                droits.sites(self.dossier).refuse(ferme, vu=False)
             r = c and dict({k: i[k] for k in ('description',) if k in i}, command='cd %s && %s' % (droits.refaire([os.path.abspath(self.dossier)]), c))      # le dossier et la patience, c'est nous qui les fixons
         elif nom in ('Write', 'Edit'):
             c = droits.chez_lui(str(i.get('file_path') or ''), self.bac, self.dossier)
@@ -230,18 +251,69 @@ class Claude(Conducteur):
             r = c and dict(i, **{k: c})
         elif nom == 'WebFetch' and self.metier in LIT_LE_WEB:
             r = droits.adresse(str(i.get('url') or ''), self.vues) and i
-        self.dire({'type': 'control_response', 'response': {'subtype': 'success', 'request_id': o.get('request_id'),
-                                                            'response': {'behavior': 'allow', 'updatedInput': r} if r else {'behavior': 'deny', 'message': REFUS % self.bac}}})
+            sites = r and droits.sites(self.dossier)
+            if sites:                                          # la réponse part d'un autre fil, quand c'est son tour
+                return self._a_son_tour(sites, o.get('request_id'), q.get('tool_use_id') or o.get('request_id'), i)
+        self.dire(permission(o.get('request_id'), r, REFUS % self.bac))
+
+    def _a_son_tour(self, sites, demande, geste, i):
+        """Une page qu'il ouvre lui-même. L'attente a son fil : pendant ce temps on écoute l'agent, car c'est lui qui dit qu'une page est lue. Elle finit quand le résultat du geste arrive (_lues),
+        quand l'agent est coupé, ou au bout de LECTURE_MAX."""
+        adresse, lue = str(i['url']), threading.Event()
+        self.attendent.add(demande)
+        self.lectures[geste] = demande, adresse, lue
+
+        def ecrire():
+            code = self.refusees.pop(geste, None)
+            if code:
+                sites.ecrire(adresse, code)
+
+        def partir():
+            if not lue.is_set() and self._ouvrir(demande, i):
+                lue.wait(LECTURE_MAX)
+                ecrire()                                       # le tour encore en main : l'outil qui l'attend lira la liste en le prenant
+
+        def attendre():
+            non = sites.lire(adresse, partir, lambda: self.prie or self.coupe.is_set(), self.coupe.wait)
+            if non:
+                self.lectures.pop(geste, None)                 # avant de répondre : notre refus n'est pas celui d'un site
+            self._ouvrir(demande, None, PAGE % court((non or 'arrêté').removeprefix('pas demandé : '), 400))      # sans effet si la réponse est partie
+            if not non:
+                lue.wait()                                     # la fin est venue après LECTURE_MAX : ce qu'elle dit s'écrit quand même
+                ecrire()
+        threading.Thread(target=attendre, daemon=True).start()
+
+    def _ouvrir(self, demande, r, non=''):
+        """Une seule réponse par demande, quel que soit le fil qui la donne. → est-ce celle-ci ?"""
+        try:
+            self.attendent.remove(demande)
+        except KeyError:
+            return False
+        self.dire(permission(demande, r, non))
+        return True
+
+    def _lues(self, m):
+        """Les pages dont ce message rapporte la fin : leur site est rendu. Il a refusé ? Les autres agents le savent avant d'avoir leur tour."""
+        for geste, erreur, texte in resultats(m):
+            _, adresse, lue = self.lectures.pop(geste, (None, None, None))
+            if lue:
+                dit = erreur and SITE_REFUSE.search(texte)
+                if dit:
+                    droits.sites(self.dossier).refuse(adresse)
+                    self.refusees[geste] = int(dit[1] or dit[2])
+                lue.set()
+
+    def _rendre(self, toutes=True):
+        for demande, _, lue in list(self.lectures.values()):
+            if toutes or demande not in self.attendent:
+                lue.set()
 
     def _sans_demander(self, m):
         """Le nom d'un outil qui a servi sans qu'on nous l'ait demandé, ou None. Une erreur aussi : « cat x; false » a lu x. Seul un refus de l'outil lui-même n'a rien fait."""
-        for b in m.get('content') if isinstance(m.get('content'), list) else ():
-            i = b.get('tool_use_id') if isinstance(b, dict) and b.get('type') == 'tool_result' else None
-            if i is None or i in self.demandes or self.gestes.get(i) in self.LIBRES:
+        for i, erreur, dit in resultats(m):
+            if i in self.demandes or self.gestes.get(i) in self.LIBRES:
                 continue
-            c = b.get('content')
-            dit = c if isinstance(c, str) else '\n'.join(str(x.get('text') or '') for x in c if isinstance(x, dict)) if isinstance(c, list) else ''
-            if not b.get('is_error') or not self.prie and not REFUS_DE_CLAUDE.fullmatch(dit.strip()):      # arrêté en plein geste, il le rend en erreur : c'est nous qui l'avons demandé
+            if not erreur or not self.prie and not REFUS_DE_CLAUDE.fullmatch(dit.strip()):      # arrêté en plein geste, il le rend en erreur : c'est nous qui l'avons demandé
                 return self.gestes.get(i) or 'inconnu'
 
     def conclure(self, texte):
@@ -250,12 +322,20 @@ class Claude(Conducteur):
     def interrompre(self):
         self.prie = True
         self.dire({'type': 'control_request', 'request_id': 'arret', 'request': {'subtype': 'interrupt'}})
+        for demande in list(self.attendent):                   # il n'attend plus son tour : il peut s'arrêter tout de suite
+            self._ouvrir(demande, None, PAGE % 'arrêté')
+
+    def couper(self):
+        super().couper()
+        self._rendre()                                         # après : tant que le programme vit, il lit peut-être encore
 
     def _suivre(self):
         tours, signes, pense = {}, {}, 0
         for o in self.lignes():
             genre = o.get('type')
             if genre == 'control_request':
+                if not self.gestes:                            # il n'annonce pas ses gestes, donc pas leur fin non plus : le suivant dit que celui d'avant est fini. Le vrai les annonce, et peut en faire plusieurs ensemble
+                    self._rendre(toutes=False)
                 self.repondre(o)
             elif genre == 'system' and o.get('subtype') == 'init':
                 yield {'cle': o.get('apiKeySource') not in (None, 'none')}
@@ -278,9 +358,12 @@ class Claude(Conducteur):
                 e = self.compte(*(sum(t[k] for t in tours.values()) for k in range(4)))
                 e['jetons']['ecrit_par_l_agent'] = pense + sum(max(t[3], int(signes.get(k, 0) / SIGNES_PAR_JETON)) for k, t in tours.items())
                 yield e
-            elif genre == 'user' and self._sans_demander(o.get('message') or {}):
-                yield {'fin': 'cette version de Claude Code se sert d\'un outil sans demander : ' + court(self._sans_demander(o['message']), 40), 'dollars': None, 'inconnu': True}
-                return
+            elif genre == 'user':
+                self._lues(o.get('message') or {})
+                sans = self._sans_demander(o.get('message') or {})
+                if sans:
+                    yield {'fin': 'cette version de Claude Code se sert d\'un outil sans demander : ' + court(sans, 40), 'dollars': None, 'inconnu': True}
+                    return
             elif genre == 'result':
                 t = [0, 0, 0, 0]
                 for m in (o.get('modelUsage') or {}).values():
@@ -480,7 +563,7 @@ def environnement(payer_avec_la_cle, a_moi, bac=None, vise='', nom=None):
         ici = os.path.join(a_moi, 'python')
         os.makedirs(ici, exist_ok=True)
         f = os.path.join(ici, 'python')
-        neuf = '%s.%d' % (f, os.getpid())
+        neuf = '%s.%d.%d' % (f, os.getpid(), threading.get_ident())      # le fil aussi : deux agents s'ouvrent parfois au même instant
         with open(neuf, 'w', encoding='utf-8') as x:
             x.write('#!/bin/sh\nexec %s "$@"\n' % shlex.quote(sys.executable))
         os.chmod(neuf, 0o700)
