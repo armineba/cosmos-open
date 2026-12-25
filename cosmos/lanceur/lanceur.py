@@ -130,6 +130,7 @@ class Lanceur:
         self.billets, self.entre = {}, False                   # entre : la page s'est déjà ouverte une fois
         for x in ('COSMOS_BAC', 'COSMOS_CONFIE'):              # elles disent à nos outils « un agent te lance » ; ici, c'est la personne
             os.environ.pop(x, None)
+        agents.oublier_la_session()                            # ici, avant toute ouverture : la recherche de l'agent, ses limites, sa session et l'envoi partent tous de os.environ
         self.cond, self.version, self.pause, self.travail = threading.Condition(), 1, threading.Event(), None
         self.ciel, self.vu, self.pages, self.fini = None, time.monotonic(), 0, threading.Event()
         self.choisi, self.session, self.colis, self.fil, self.stop, self.stop_essai = None, None, {}, None, threading.Event(), threading.Event()

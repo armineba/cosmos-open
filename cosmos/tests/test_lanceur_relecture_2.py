@@ -76,6 +76,79 @@ def test_le_lanceur_n_est_pas_un_agent(tmp_path, depot, monkeypatch):  # noqa: F
     assert 'COSMOS_BAC' not in os.environ and 'COSMOS_CONFIE' not in os.environ
 
 
+# ================================================================ ouvert depuis une session de Claude Code
+SESSION = ['CLAUDECODE', 'CLAUDE_PID', 'CLAUDE_EFFORT'] + ['CLAUDE_CODE_' + x for x in (
+    'BRIDGE_MCP_CARRIER', 'BRIDGE_OWNER_ACCOUNT_UUID', 'BRIDGE_OWNER_ORG_UUID', 'CHILD_NOTES_DIR', 'CHILD_SESSION', 'ENTRYPOINT', 'ENVIRONMENT_KIND', 'EXECPATH', 'MESSAGING_SOCKET', 'MESSAGING_TOKEN',
+    'SESSION_ATTENDED', 'SESSION_ID', 'STARTER_READS_FOLDER_SETTINGS', 'SUBAGENT_MODEL', 'WORKER_EPOCH')]      # relevé dans un vrai terminal
+RESTENT = ['CLAUDE_CODE_GIT_BASH_PATH', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CONFIG_DIR']
+AILLEURS = ['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'ANTHROPIC_BASE_URL']      # un autre service que celui de l'éditeur
+
+
+@pytest.fixture
+def terminal(monkeypatch):
+    """Un terminal où l'essai pose ce qu'il veut. Celui où tournent les essais est peut-être lui-même celui d'un agent : rien n'en reste."""
+    for k in [k for k in os.environ if k.upper().startswith('CLAUDE')]:
+        monkeypatch.delenv(k)
+    return lambda *noms: [monkeypatch.setenv(k, 'x') for k in noms]
+
+
+def presentes(noms, env=None):
+    return [k for k in noms if k in (os.environ if env is None else env)]
+
+
+@pytest.mark.parametrize('ouvert', ['le lanceur', 'agents.py'])
+def test_les_variables_d_une_session_sont_retirees(tmp_path, terminal, ouvert):
+    """Le lanceur, et « python agents.py » à la main, qui ouvre les mêmes programmes."""
+    terminal(*SESSION, *RESTENT, *AILLEURS)
+    agents.montrer() if ouvert == 'agents.py' else la.Lanceur(str(tmp_path / 'donnees'))
+    assert presentes(SESSION) == [] and presentes(RESTENT) == RESTENT and presentes(AILLEURS) == AILLEURS
+
+
+def test_sans_session_les_reglages_de_la_personne_restent(tmp_path, terminal):
+    """Posées dans Windows par la personne, pas par un agent."""
+    siennes = SESSION[1:] + RESTENT + AILLEURS
+    terminal(*siennes)
+    la.Lanceur(str(tmp_path / 'donnees'))
+    assert presentes(siennes) == siennes
+
+
+def test_les_noms_se_comparent_sans_les_majuscules(monkeypatch):
+    """Un simple dictionnaire à la place du vrai : sous Windows, le vrai met tout en majuscules, et l'essai ne prouverait rien."""
+    restent = {'claude_code_git_bash_path', 'Claude_Code_Oauth_Token', 'claude_code_use_vertex', 'Claude_Config_Dir', 'chemin'}
+    env = dict.fromkeys(['ClaudeCode', 'claude_pid', 'Claude_Code_Session_Id', *restent], 'x')
+    with monkeypatch.context() as m:
+        m.setattr(os, 'environ', env)
+        agents.oublier_la_session()
+    assert set(env) == restent
+
+
+def test_les_cles_suivent_toujours_leur_propre_regle(tmp_path, terminal, monkeypatch):
+    terminal(*SESSION)
+    cles = sorted(agents.TOUTES_LES_CLES)
+    for k in cles:
+        monkeypatch.setenv(k, 'une clé')
+    la.Lanceur(str(tmp_path / 'donnees'))
+    sans, avec = (conduite.environnement(x, str(tmp_path)) for x in (False, True))
+    assert presentes(cles, sans) == [] and presentes(cles, avec) == cles and presentes(SESSION, sans) == presentes(SESSION, avec) == []
+
+
+def test_aucun_programme_ouvert_ne_recoit_la_session(tmp_path, depot, monkeypatch, terminal):  # noqa: F811
+    """La recherche de l'agent, la lecture de ses limites, puis sa session : ce que reçoit chaque programme, pris à son ouverture."""
+    vus, vrai = [], subprocess.Popen
+
+    def ouvrir(commande, *a, env=None, **k):
+        if 'poser' not in commande:                            # l'essai pose ses faux agents avant que le lanceur existe
+            vus.append((' '.join(map(str, commande)), dict(os.environ if env is None else env)))
+        return vrai(commande, *a, env=env, **k)
+    monkeypatch.setattr(subprocess, 'Popen', ouvrir)
+    terminal(*SESSION, *RESTENT)
+    donner(pret(tmp_path), 'part', 5)
+    for quoi in ('--version', '/usage', '--input-format'):
+        assert [c for c, _ in vus if quoi in c], quoi
+    assert [(c, presentes(SESSION, env)) for c, env in vus if presentes(SESSION, env)] == []
+    assert all(presentes(RESTENT, env) == RESTENT for c, env in vus if '--input-format' in c)
+
+
 def test_du_lanceur_a_l_outil_rien_d_une_question_gardee_ne_sort(tmp_path, depot, monkeypatch):  # noqa: F811
     """En entier, avec le vrai wiki.py : l'agent demande, le lanceur répond, la commande rendue est lancée comme le ferait Claude Code. La question de la personne n'apparaît nulle part."""
     import test_wiki
