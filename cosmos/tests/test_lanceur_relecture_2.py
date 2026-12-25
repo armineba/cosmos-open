@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Ce que la seconde relecture adverse du lanceur a trouvé (24/12/2026), un essai par défaut. Chacun échoue sur la version relue, la 3b.
+"""Ce que la seconde relecture adverse du lanceur a trouvé (24/12/2026), un essai par défaut. Chacun échouait sur la version d'avant.
 
 Tous les agents sont faux : ni compte, ni réseau, ni jeton. Le wiki est une copie."""
 import json
@@ -39,7 +39,7 @@ def brouillon(ici):  # noqa: F811
     return droits.a_la_personne(ici, CONFIEE, B)
 
 
-# ================================================================ N1 : nos propres outils ne rendent pas une question gardée
+# ================================================================ nos propres outils ne rendent pas une question gardée
 @pytest.mark.parametrize('commande, metier', [('nouvelle --modele --autre %s', 'controle'), ('nouvelle --modele --resserre %s', 'relecture'), ('prendre controle --agent controle-abcdef-1 --vise %s', 'tentative')])
 def test_une_question_gardee_ne_se_nomme_pas_a_nos_outils(ici, brouillon, commande, metier):  # noqa: F811
     oui = lambda x, fermees: bool(droits.juger(OUTIL + commande % x, metier, B, ici, fermees))
@@ -78,9 +78,6 @@ def test_le_lanceur_n_est_pas_un_agent(tmp_path, depot, monkeypatch):  # noqa: F
 
 def test_du_lanceur_a_l_outil_rien_d_une_question_gardee_ne_sort(tmp_path, depot, monkeypatch):  # noqa: F811
     """En entier, avec le vrai wiki.py : l'agent demande, le lanceur répond, la commande rendue est lancée comme le ferait Claude Code. La question de la personne n'apparaît nulle part."""
-    with open(depot / 'wiki' / 'outils' / 'wiki.py', encoding='utf-8') as f:
-        if 'COSMOS_CONFIE' not in f.read():
-            pytest.skip('wiki.py ne connaît pas encore COSMOS_CONFIE')
     import test_wiki
     confiee = une_page(tmp_path, depot)
     texte = (depot / 'wiki' / 'brouillon' / 'sujets' / (confiee + '.md')).read_text(encoding='utf-8')
@@ -117,7 +114,7 @@ def test_l_ecran_et_la_notice_disent_la_meme_chose():
     assert 'De `wiki/brouillon/`, il ne lit que la question qu\'on lui confie' in notice and 'La question confiée part, en mots, dans des recherches en ligne' in notice and 'La question confiée part, en mots, dans des recherches en ligne' in ecran
 
 
-# ================================================================ N2 : ce qu'une adresse peut emporter est compté
+# ================================================================ ce qu'une adresse peut emporter est compté
 TEXTE = ('Peut-on refroidir une pile avec la recette que je compte breveter en mars ? ' * 14)[:1000]
 def coupe(n):
     return [urllib.parse.quote(TEXTE[i:i + n], safe='') for i in range(0, len(TEXTE), n)]
@@ -166,7 +163,7 @@ def test_chaque_agent_a_son_compte_d_adresses(tmp_path, depot, monkeypatch, agen
     assert [(x.get('result') or {}).get('decision') == 'accept' if agent == 'codex' else x['response']['behavior'] == 'allow' for x in r] == [True, True, False, False], lui
 
 
-# ================================================================ N3 : ce qu'un agent a fermé se voit, et se rouvre
+# ================================================================ ce qu'un agent a fermé se voit, et se rouvre
 NOUVEAUTE = '''import os
 class Faute(Exception): pass
 class Refus(Exception): pass
@@ -256,7 +253,7 @@ def test_la_liste_est_relue_apres_chaque_session(tmp_path, depot, monkeypatch): 
     assert attendre_que(lambda: vus == [1])
 
 
-# ================================================================ N4 : un geste fait sans demander arrête tout, même raté, même inconnu
+# ================================================================ un geste fait sans demander arrête tout, même raté, même inconnu
 OUTIL_REFUSE = ['<tool_use_error>InputValidationError: Read failed</tool_use_error>', 'E:\\a\\note.txt is outside E:\\b\\wiki, E:\\b\\atelier; --restricted confines the file tools to the working directory.',
                 "Permission to use Bash has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt\nto accomplish this action"]
 
@@ -293,7 +290,7 @@ def test_codex_part_sans_les_serveurs_de_la_personne(tmp_path, depot, ancien):  
     assert ouvert['method'] == 'thread/start' and ouvert['params']['config'] == dict({} if ancien else {'mcp_servers.courrier.enabled': False, 'mcp_servers.mes_notes.enabled': False}, **{'apps._default.enabled': False})
 
 
-# ================================================================ N5 : une tâche arrêtée reste à faire
+# ================================================================ une tâche arrêtée reste à faire
 def seule(monkeypatch):
     """Une seule tâche, toujours la même si elle reste à faire."""
     vrai = session.Session.prochaine
@@ -335,7 +332,7 @@ def test_un_sujet_choisi_se_retente(tmp_path, depot):  # noqa: F811
     assert [x[1] for x in s.libres(None, 'tentative')] == [CONFIEE]
 
 
-# ================================================================ N6 : une question écrite pendant la session est à la personne
+# ================================================================ une question écrite pendant la session est à la personne
 def test_une_question_ecrite_pendant_la_session_reste_fermee(ici, brouillon):  # noqa: F811
     neuve = os.path.join(ici, 'brouillon', 'sujets', 'prob-2222222222.md')
     lit = lambda: bool(droits.juger('cat brouillon/sujets/prob-2222222222.md', 'controle', B, ici, brouillon))

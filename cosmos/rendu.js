@@ -1,5 +1,5 @@
 // rendu.js — dessin du cosmos avec la carte graphique (WebGL 2).
-// Ne décide de rien : reçoit des points bruts (enregistrements de 16 + K octets, voir tuiles.py), une caméra, et dessine.
+// Ne décide de rien : reçoit des points bruts (enregistrements de 16 + K octets), une caméra, et dessine.
 // La déformation de l'espace (curseur d'expansion) est calculée ICI, par la carte graphique, pour chaque point :
 // la même formule que Cosmos.rayon dans espace.js — les deux doivent rester identiques.
 // La distance au centre aussi, quand le centre n'est pas celui d'origine : ressemblance du code du point (K = 32 octets,

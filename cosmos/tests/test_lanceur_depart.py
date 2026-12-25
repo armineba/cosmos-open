@@ -41,10 +41,8 @@ def test_les_deux_fichiers_de_depart_se_lisent_partout():
 
 
 def test_l_accueil_dit_quoi_verifier_avant_le_premier_double_clic():
-    """L'adresse du vrai dépôt, et tout ce que le lanceur prend en ligne, dans les deux langues. Dans l'arbre public, les deux langues ne sont pas séparées par un titre : le fichier entier sert alors pour chacune."""
+    """L'adresse du vrai dépôt, et tout ce que le lanceur prend en ligne, dans les deux langues. Si aucun titre ne sépare les deux langues, le fichier entier sert pour chacune."""
     accueil = lire(RACINE, 'README.md').decode('utf-8')
-    if "Vérifie l'adresse" not in accueil:
-        pytest.skip('la section « Avant d\'ouvrir le lanceur » n\'est pas encore dans README.md')      # à retirer dès qu'elle y est
     fr, _, en = accueil.partition('\n# The cosmos\n')
     sites = {x.decode() for x in re.findall(rb'https?://([^/"]+)', lire(LANCEUR, 'demarrer.ps1'))}
     for t, phrase in ((fr, "Vérifie l'adresse"), (en or fr, 'Check the address')):

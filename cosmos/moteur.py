@@ -102,7 +102,7 @@ COMMANDES (depuis le dossier du projet, avec PYTHONIOENCODING=utf-8 : python cos
   point W123                               tout sur un point
   etat                                     ce qui est chargé, effectifs, mémoire, dates des fichiers lus
   mesurer "idée"|W123|S12… [--k 10] [--n 2000] [--d-centre 0.35] [--seuil 0.88] [--couche oa,moissons]
-        appuis objectifs pour les notes d'un agent (methodologie.md) :
+        appuis objectifs pour les notes d'un agent :
         position (d, constellation, cellule : note « distance ») ; art_anterieur : les k plus proches dans la zone du centre
         (d ≤ d_centre), par le sens et par les mots à tour de rôle (voie, part_mots) ; presence : meilleur score dans la zone, nombre de points au-dessus du seuil (0,88
         pour une idée lue par la requête adaptée, 0,6 sinon) ; couverture : le titre qui porte le plus des mots de l'idée,
@@ -215,7 +215,6 @@ DIMS = [16, 24, 32, 48, 64]
 COLONNES = {'dir': ('<i2', 3), 'd': ('<u2', 1), 'cellule': ('<u4', 1), 'cat': ('u1', 1), 'an': ('u1', 1),
             'cites': ('u1', 1), 'theme': ('<u2', 1), 'id': ('<u8', 1), 'ex': ('<u2', 1)}
 FILTRES = ['d', 'cat', 'an', 'cites']                          # à demeure sur la carte graphique en priorité
-SANS_SIGNE = {'d': 0xFFFF, 'theme': 0xFFFF, 'ex': 0xFFFF}       # colonnes vues comme int16 par torch : à remettre positives
 RELIRE_MAX = 1000                                              # chercher --relire : titres relus au plus, en tout, par demande
 RELIRE_MESURE = ('Mesuré le 22/12/2026 sur 100 publications redites en question de recherche, cherchées sur toute la carte : la publication est '
                  'dans les 10 premières lignes 2 fois avec --mots seul, 7 fois avec --relire 100 (écart +5, de +1 à +10), 11 fois avec '
@@ -235,8 +234,8 @@ RICHESSE_PISTE = 16.0                                          # seuil par défa
 #                                                                minimaux du titre (oa ; liens.etape_richesse). LE SEUL ENDROIT
 #                                                                où il est défini : le langage et le manifeste le lisent ici.
 SEUIL_PRESENCE = {'adaptee': 0.88, 'grand': 0.6, 'moissons': None}   # mesurer : « au-dessus du seuil ». 0,88 avec la requête adaptée :
-#                                                                4 % des idées connues n'ont rien d'aussi proche, 27 % des autres
-#                                                                (_revue/_controle_couverture.py) ; 0,6 comptait tout le monde.
+#                                                                4 % des idées connues n'ont rien d'aussi proche, 27 % des autres ;
+#                                                                0,6 comptait tout le monde.
 #                                                                Moissons : aucun seuil. Mesuré le 23/12/2026 sur 1 250 000
 #                                                                fiches : le plus grand qui garde 48 idées connues sur 50 (0,68)
 #                                                                laisse aussi passer 95 autres idées sur 100. À remesurer une
@@ -244,24 +243,23 @@ SEUIL_PRESENCE = {'adaptee': 0.88, 'grand': 0.6, 'moissons': None}   # mesurer :
 COUVERTURE_CONNUE = {'sens': 0.45, 'sens et mots': 0.60}        # un titre porte au moins cette part des mots d'une idée : connue.
 #                                                                Chercher aussi par les mots ramène des titres qui en partagent
 #                                                                beaucoup : à 45 %, 24 idées neuves sur 100 passaient pour connues ;
-#                                                                0,60 = plus petit seuil qui remplit la règle écrite avant la mesure
-#                                                                (_revue/_deux_voies.py).
+#                                                                0,60 = plus petit seuil qui remplit la règle écrite avant la mesure.
 COUVERTURE_NEUVE = 0.45                                        # peut-être neuve : aucun titre n'en porte autant, et rien de proche
 LECTURE_COUVERTURE = {
     'connue': 'un titre de la zone du centre porte à lui seul au moins %d %% des mots de l\'idée : peut-être la même idée, lire ce titre',
     'peut-être neuve': 'dans la zone du centre, aucun titre proche ni par les mots ni par le score (0,88) : ne prouve pas que l\'idée est neuve ; chercher hors de la carte',
     'indécis': 'des publications proches ou des titres qui partagent une partie des mots : ne prouve rien, lire les titres'}
-#                                                                Vaut pour une idée COURTE, dite comme un titre. Sur 41 phrases de
-#                                                                chasseurs (_revue/_trois_etats.py) : 35 indécises, 5 « peut-être
+#                                                                Vaut pour une idée COURTE, dite comme un titre. Sur 41 phrases
+#                                                                d'agents : 35 indécises, 5 « peut-être
 #                                                                neuve » dont une déjà faite, 1 « connue ».
 COUVERTURE_TITRES = 100                                        # titres lus par idée dans la zone du centre (et autant partout)
 RICHESSE_ACTIVE = ('chercher', 'ponts', 'chemin', 'mesurer')   # filtre actif par défaut (on part d'un texte) ; inactif pour
 #                                                                voisins, point, groupe, region (on part d'un point). Inverser :
 #                                                                richesse_min = 0 (lever) ou un seuil (imposer).
-RICHESSE_GARDE_CITES = 100                                     # décidé le 21/12/2026 (relecture) : un titre pauvre cité au
+RICHESSE_GARDE_CITES = 100                                     # un titre pauvre cité au
 #                                                                moins autant de fois n'est pas écarté (« Convex Optimization »,
-#                                                                56 178 citations, 15,5 bits). None : règle d'avant. Mesures :
-#                                                                brut/_cosmos/moteur/liens.log. Octet des citations : approché
+#                                                                56 178 citations, 15,5 bits). None : aucune exception.
+#                                                                Octet des citations : approché
 #                                                                (100 → 96 à 106).
 
 
@@ -1272,7 +1270,7 @@ class Moteur:
 
     def requete_adaptee(self, X, textes):
         """Requêtes (textes et leurs vecteurs X du grand modèle) ramenées vers l'espace des codes oa (méthode : en tête).
-        Mesuré le 22/12/2026, rang exact parmi les 312 M codes (_revue/_mesure_adaptateur.py) : une publication cherchée
+        Mesuré le 22/12/2026, rang exact parmi les 312 M codes : une publication cherchée
         par son titre est dans les 100 premières 42 fois sur 100 (20 sans adaptateur), rang médian 282 (2 795) ; par une
         reformulation abstraite, 14 fois sur 100 (9), rang médian 9 632 (16 674)."""
         torch = self.torch
@@ -1545,8 +1543,7 @@ class Moteur:
         (score, couche, ligne). aussi : (1, D) ou (1, 2, D), voir balayer. Le filtre sur les citations ne vaut que pour oa (les autres couches n'en ont pas).
         cites_min est exact : l'octet des citations est approché (79 = 96 à 106 citations) ; quand il ne sépare pas
         cites_min de cites_min − 1, on cherche plus de k points, on retire ceux qui ont moins de cites_min citations
-        exactes (fiches), et on recommence plus large tant qu'une liste pleine en a perdu (relecture du 21/12/2026 :
-        avant, 86 résultats rendus pour k = 100 alors qu'il en restait)."""
+        exactes (fiches), et on recommence plus large tant qu'une liste pleine en a perdu."""
         cm = f.get('cites_min')
         if not cm or 'oa' not in couches or int(octet_cites(cm)) != int(octet_cites(cm - 1)):
             return self._chercher_codes(Z, couches, k, par_cat, f, aussi)
@@ -1741,8 +1738,7 @@ class Moteur:
         richesse et autre centre ne sont connus qu'à la lecture. Si, pour une requête, les points lus qui passent tous
         les filtres sont moins que PART_CIBLE de la cible de la sonde, la sonde est élargie (ELARGIR), puis on balaie tout,
         une seule fois pour le lot entier (ToutLire) : la réponse a toujours lu à peu près autant de points éligibles que
-        sans filtre (relecture du 21/12/2026 : avant, 3 résultats
-        sur 50 à d ≥ 0,7 depuis un point proche du centre)."""
+        sans filtre."""
         torch, ix = self.torch, self.index
         qualite = bool(f.get('cites_min')) and int(octet_cites(f['cites_min'])) >= ix.seuil_q
         cats = [CLES.index(x) for x in f['cat']] if f.get('cat') else None
@@ -1793,7 +1789,7 @@ class Moteur:
         g = {x: v for x, v in f.items() if x not in ('d_min', 'd_max')}
         g['_centre'] = centre
         # d_min = 0 et d_max = 1 ne bornent rien : l'étalon s'arrête à la plus forte ressemblance apprise, qui écarterait
-        # les points plus proches du centre choisi que tout l'échantillon (relecture du 21/12/2026)
+        # les points plus proches du centre choisi que tout l'échantillon
         dmax = f['d_max'] if f.get('d_max') is not None and f['d_max'] < 1 else None
         dmin = f['d_min'] if f.get('d_min') is not None and f['d_min'] > 0 else None
         if dmax is None and dmin is None:
@@ -2120,8 +2116,7 @@ class Moteur:
     def relire(self, dem, r):
         """Seconde moitié de « chercher --relire N » : trie les titres trouvés par leur ressemblance avec l'idée, tous lus en
         entier par le grand modèle (1 024 nombres, pas les 48 du code), et garde les k premiers. À part de repondre : cela
-        dure des secondes sur processeur, et le service le fait hors du verrou des recherches. Sans « relire » : rend r tel quel.
-        Mesure et règle : rapport du moteur du 22/12/2026, étude du classement."""
+        dure des secondes sur processeur, et le service le fait hors du verrou des recherches. Sans « relire » : rend r tel quel."""
         if not dem.get('relire'):
             return r
         t0 = time.time()
@@ -2463,7 +2458,7 @@ class Moteur:
                 'modele': {'charge': self._grand is not None, 'appareil': self.pol.get('modele'), 'nom': REGLAGES['modele']},
                 'fichiers': fichiers}
 
-    # ------------------------------------------------ mesurer, ponts : appuis pour les notes des agents (methodologie.md)
+    # ------------------------------------------------ mesurer, ponts : appuis pour les notes des agents
     def couches_preuve(self, dem):
         if dem.get('couche'):
             return self.couches_demandees(dem)
@@ -2648,12 +2643,12 @@ class Moteur:
 
     def couvertures(self, textes, lignes):
         """Pour chaque idée, le titre proche (lignes oa, les plus proches d'abord) qui porte la plus grande part de ses mots,
-        pesés par leur rareté. Mesuré le 22/12/2026 (_revue/_deux_voies.py, _trois_etats.py), zone du centre, sur 100 idées
+        pesés par leur rareté. Mesuré le 22/12/2026, zone du centre, sur 100 idées
         connues, 100 neuves, 100 dures, 50 titres par le sens et 50 par les mots, seuil 60 % : « connue » 96, 2, 3 ;
         « peut-être neuve » 0, 59, 65 ; le reste est indécis. Par le sens seul, seuil 45 % : 89, 3, 2 et 2, 78, 73. Lue sur
         toute la carte, la règle appellerait « connue » 18 neuves et 52 dures (le titre de biologie dont l'idée s'inspire) :
         d'où la zone, et le titre d'ailleurs dit à part. Une idée connue dite avec d'autres mots que ses auteurs est
-        rarement « connue » : sur 17 phrases de chasseurs dont une publication proche est sur la carte, 1 « connue »,
+        rarement « connue » : sur 17 phrases d'agents dont une publication proche est sur la carte, 1 « connue »,
         14 indécises, 2 « peut-être neuve ». Une publication hors de la zone échappe à la règle : sur 220 reformulations
         de publications d'autres domaines, 180 « peut-être neuve ».
         Ces taux ne valent que pour des idées courtes : voir LECTURE_COUVERTURE."""
@@ -2866,7 +2861,7 @@ class Moteur:
             par_prob.append(vus)
         ponts, chaines = [], []                                 # 2. pont déjà fait : ressemble au candidat ET au problème
         # le pont est cherché dans TOUT le corpus, sans cites_min : une publication récente, encore peu citée, qui relie
-        # déjà le candidat au problème ferme le trou (relecture du 21/12/2026 : avant, citées ≥ 5 seulement, 19,7 % du corpus)
+        # déjà le candidat au problème ferme le trou
         fp = {'exact': f.get('exact'), 'richesse_min': riche}
         for p, vus in enumerate(par_prob):
             cands = sorted(vus)

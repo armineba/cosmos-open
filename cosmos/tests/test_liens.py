@@ -1,8 +1,7 @@
 # -*- coding: utf-8 -*-
 """Tests de cosmos/liens.py : formats (aller-retour, octets exacts), construction complète sur un petit jeu, reprises,
 index et graphe contre un calcul exact, valeurs exactes sur moteur_essai.
-« Défaut réparé » : trouvé à la relecture du 21/12/2026, corrigé le même jour ; le test garde le comportement voulu.
-Ceux de la deuxième lecture (2c0f2a6), réparés le 22/12/2026, sont à la fin.
+« Défaut réparé » : un défaut trouvé, puis corrigé ; le test garde le comportement voulu. Les plus récents sont à la fin.
 
 La construction demande la carte graphique : ici un faux module torch remplace « cuda » par « cpu » (mêmes calculs, en
 demi-précision, sur le processeur). Tout est écrit dans des dossiers temporaires, jamais dans brut/.
@@ -1088,9 +1087,9 @@ def test_essai_fiches(essai):
     gc.collect()
 
 
-# ---------------------------------------------------------------- deuxième lecture (2c0f2a6) : défauts des corrections, réparés
+# ---------------------------------------------------------------- défauts des corrections, réparés
 def ancien_etat_reel(cols, depuis=3600):
-    """Donne à un petit index la forme exacte du vrai au 21/12/2026 : étapes finies, graphe2 en cours avec un rappel partiel, étalon sans
+    """Donne à un petit index la forme d'un vrai index d'avant le 21/12/2026 : étapes finies, graphe2 en cours avec un rappel partiel, étalon sans
     signature, richesse finie sans « rangement », manifeste version 1, voisins des sujets sans note. Rend l'état."""
     n = len(cols['code'])
     vieux = time.time() - depuis
@@ -1164,7 +1163,7 @@ def test_manifeste_sans_carte_graphique(modele, copie, monkeypatch):
 
 
 def test_les_etapes_qui_lisent_tout_l_index_bornent_leur_memoire(modele, copie, monkeypatch):
-    """Le 23/12/2026, « manifeste » et « mesures2 » ont pris toute la mémoire de la machine. La borne est posée avant chacune ; --memoire la remplace."""
+    """« manifeste » et « mesures2 » lisent tout l'index : sans borne, elles prennent toute la mémoire. La borne est posée avant chacune ; --memoire la remplace."""
     import liens_reels
     suite = []
     monkeypatch.setattr(liens_reels, 'borner_memoire', lambda mo: suite.append(mo))

@@ -313,7 +313,7 @@ def test_l_accueil_du_depot_mene_partout():
     for porte in ('wiki/INDEX.md', 'wiki/CHERCHER.md', 'wiki/RESOUDRE.md', 'wiki/ESSAIM.md', 'wiki/README.md', 'atelier/README.md', 'cosmos/VITRINE.md'):
         assert cibles.count(porte) >= 2 and all('](%s)' % porte in moitie for moitie in moities), porte
     assert CARTE in liens(os.path.join(WIKI, 'README.md'))
-    for d, commande in ((racine, 'python cosmos/serveur.py --ouvrir'), (WIKI, 'python ../cosmos/serveur.py --ouvrir')):      # deux visiteurs n'ont pas su qu'on pouvait ouvrir la carte
+    for d, commande in ((racine, 'python cosmos/serveur.py --ouvrir'), (WIKI, 'python ../cosmos/serveur.py --ouvrir')):      # sans elle, rien ne dit qu'on peut ouvrir la carte
         with open(os.path.join(d, 'README.md'), encoding='utf-8') as h:
             assert '```bash\n%s\n```' % commande in h.read()
     ici = os.path.exists(os.path.join(racine, 'cosmos', 'vitrine.py'))                         # le wiki se teste aussi sans le reste du dépôt
@@ -1177,7 +1177,7 @@ def test_la_page_d_un_sujet_suspendu_cite_la_publication(bac, verdict, trouve, c
 
 
 def test_un_voisin_isole_suspend_un_sujet_admis_et_le_dit(bac):
-    """Un seul avis « voisin » renvoyait un sujet admis dans l'atelier sans un mot : ni la page ni la liste ne disaient pourquoi (troisième passage de sécurité, 24/12/2026)."""
+    """Un seul avis « voisin » renvoyait un sujet admis dans l'atelier sans un mot : ni la page ni la liste ne disaient pourquoi."""
     p = bac.creer('nouvelle', PROB)
     bac.admettre(p)
     assert bac.etat() == ['admise'] and bac.ou(p).startswith(W.LISTE)
@@ -2594,7 +2594,7 @@ def test_recevoir_refuse_un_groupe_avant_tout_depart_de_git(distant, monkeypatch
 
 
 def test_recevoir_ne_prend_pas_la_branche_d_un_autre(distant):
-    """L'adresse d'« origin » est la bonne, mais les réglages de git du clone y rangent une autre branche à la place de la bonne (relecture du lanceur, 24/12/2026)."""
+    """L'adresse d'« origin » est la bonne, mais les réglages de git du clone y rangent une autre branche à la place de la bonne."""
     intrus = os.path.join(os.path.dirname(distant.clone), 'intrus')
     git(os.path.dirname(distant.clone), 'clone', '-q', distant.origine, intrus)
     with open(os.path.join(intrus, 'autre.txt'), 'w', encoding='utf-8') as h:
@@ -2609,7 +2609,7 @@ def test_recevoir_ne_prend_pas_la_branche_d_un_autre(distant):
 
 @pytest.mark.parametrize('reglage', ['aucun', 'variable', 'partout', 'adresse'])
 def test_recevoir_verifie_toujours_le_certificat_du_site(distant, tmp_path, monkeypatch, reglage):
-    """Un faux site, ici même, au certificat fait à la main. Un réglage de git de la personne éteignait le contrôle : le code du faux site entrait dans sa copie (relecture du lanceur, 24/12/2026)."""
+    """Un faux site, ici même, au certificat fait à la main. Un réglage de git de la personne éteignait le contrôle : le code du faux site entrait dans sa copie."""
     a_cote = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(shutil.which('git')))), 'mingw64', 'bin', 'openssl.exe')                    # celui de git, sous Windows
     openssl = shutil.which('openssl') or (a_cote if os.path.exists(a_cote) else pytest.skip('openssl absent : pas de faux certificat'))
     cle, papier, monde = str(tmp_path / 'cle.pem'), str(tmp_path / 'papier.pem'), tmp_path / 'monde'
@@ -2890,7 +2890,7 @@ def test_une_page_etroite_emmene_la_page_large_qu_elle_cite(distant):
     assert 'cite %s, qui n\'est pas ici' % ident(large) in la_bas.lancer('verifier')[1]
 
 
-@pytest.mark.parametrize('mot', ['Écrire à jean.dupont' + '@' + 'exemple.fr.', 'Clé : sk-ant-' + 'api03-' + 'A' * 40, 'Voir C:' + '\\Users\\Jean\\notes.txt'], ids=['courriel', 'clé', 'chemin'])
+@pytest.mark.parametrize('mot', ['Écrire à jean.dupont' + '@' + 'exemple.org.', 'Clé : sk-ant-' + 'api03-' + 'A' * 40, 'Voir C:' + '\\Users\\Jean\\notes.txt'], ids=['courriel', 'clé', 'chemin'])
 def test_un_brouillon_retouche_ne_part_pas_avec_une_autre_page(distant, mot):
     """La page large est restée dans « brouillon/ » ; retouchée à la main, elle porte un courriel, une clé ou un chemin du PC. Une page étroite la cite : elle partait avec, et « envoyer » ne disait rien."""
     large = distant.chez_moi(source_B='bat mortality')
@@ -3080,7 +3080,7 @@ def test_un_programme_sans_fin_s_arrete(rust):
     assert rust.lancer('lancer', f, 'f')[0] == 1
 
 
-# ----------------------------------------------------------------------------- d'après les six visiteurs du 23/12/2026
+# ----------------------------------------------------------------------------- ce qu'un nouveau venu rencontre
 
 LOURD = {'requetes': ['une demande de plus, numéro %04d' % i for i in range(1000)]}                         # comme une vraie preuve : 21 000 à 34 000 signes le 23/12/2026
 
@@ -3239,7 +3239,7 @@ def test_l_accueil_ne_dit_pas_vide_une_liste_qui_ne_l_est_plus():
         assert not plein or not re.search('la liste est vide|il est vide|list is empty|est vide pour l\'instant|aucune question ne peut encore', texte), page
 
 
-# ------------------------------------------------------------------------------------------- les pages, après les six visiteurs du 23/12/2026
+# ------------------------------------------------------------------------------------------- les pages
 
 def page(*chemin):
     with open(os.path.join(WIKI, *chemin), encoding='utf-8') as h:
@@ -3316,7 +3316,7 @@ def test_redeposer_dit_que_l_ancien_reste(bac):
     assert code == 0 and 'avait déjà déposé' in sortie and un in sortie and 'efface-le ; sinon' in sortie, sortie                 # pas de code joint : aucun dossier à effacer
     code, sortie = bac.deposer('tentative', champs, agent='essai-z')
     assert code == 0 and 'avait déjà déposé' not in sortie, sortie                              # un autre agent : deux essais, c'est normal
-# --------------------------------------------------------- d'après la vérification de la livraison 1b, avec des colis piégés écrits par un autre
+# --------------------------------------------------------- des colis piégés écrits par un autre
 
 def tout(d):
     """Chaque fichier avec son contenu, et chaque dossier : « git status » ne montre pas un dossier vide."""
@@ -3463,7 +3463,7 @@ def test_la_marque_du_bac_compte_sa_bibliotheque(monkeypatch):
         d = dict(j, bac=bac)
         d['source'] = W.sources(fichiers, d)
         assert bool(W.lire_rejeu(dict(fichiers, **{W.REJEU: W.ecrire_rejeu({k: d[k] for k in W.CLES_REJEU})}))[0]) == juste, bac
-# ------------------------------------------------------ d'après la revue du juge : des pages et des colis écrits pour nuire
+# ------------------------------------------------------ des pages et des colis écrits pour nuire
 
 @pytest.mark.parametrize('piege', ['-' + ' ' * 1500 + 'x', '##' + '\t' * 40000 + 'x' + '\t' * 40000 + 'y', '- a' + ' ' * 40000 + 'b', '- agent : ' + 'a' * 60000, 'a.' * 30000 + '@'], ids=['champ', 'titre', 'nom', 'valeur', 'adresse'])
 def test_une_ligne_piegee_se_lit_vite(piege):
@@ -3597,7 +3597,7 @@ def test_les_pages_disent_les_refus_du_colis():
     assert 'Un compte, une voix par sujet' in page and all('une voix par sujet' in lire(*x) or 'une seule voix par sujet' in lire(*x) for x in (('ESSAIM.md',), ('consignes', 'verificateur.md')))
 
 
-# ------------------------------------------------------ la page d'un inconnu ne fait ouvrir aucun chemin hors du dépôt, ni sur une autre machine (relecture B, 24/12/2026)
+# ------------------------------------------------------ la page d'un inconnu ne fait ouvrir aucun chemin hors du dépôt, ni sur une autre machine
 
 DEHORS = ['../../../../secret', '%s/../../../../secret', '%s/.. /.. /.. /secret', '%s/C:/secret', '%s/C:secret', '\\\\serveur.invalid\\partage', '%s/\\\\serveur.invalid\\partage', '%s\\..\\..\\..\\secret']
 
@@ -3648,7 +3648,7 @@ def test_un_chemin_qui_sort_du_depot_est_refuse():
         assert W.vrai_chemin('wiki', x) == os.path.normpath('wiki/' + x)
 
 
-# ------------------------------------------------------ d'après la seconde revue : ce qu'un fichier joint a le droit d'être, ce qu'une page a le droit de cacher
+# ------------------------------------------------------ ce qu'un fichier joint a le droit d'être, ce qu'une page a le droit de cacher
 
 def ecarter(tmp_path, noms_vus, regles):
     """Ceux de ces noms que git laisserait de côté, avec ces règles."""
@@ -3926,7 +3926,7 @@ def test_une_compilation_arretee_n_est_ni_un_refus_ni_une_reponse(bac, monkeypat
     assert code == 3 and 'pas jugé ici' in dit and 'rustup' not in dit and not (f.parent / W.REJEU).exists()
     code, dit = tombe(RustAbsent('rustc manque'))
     assert code == 2 and 'rustup' in dit
-    del faux.CompilationArretee                              # le bac d'avant la livraison 20
+    del faux.CompilationArretee                              # un bac plus ancien
     code, dit = tombe(RustAbsent('rustc manque'))
     assert code == 2 and 'rustup' in dit
 
@@ -4308,7 +4308,7 @@ def pousser(distant, branche, **fichiers):
 
 
 def test_recevoir_dit_les_programmes_qui_changent(distant):
-    """« 0 fichier de neuf ou changé », alors que le programme lancé au prochain double-clic venait d'être remplacé (relecture du premier démarrage)."""
+    """« 0 fichier de neuf ou changé », alors que le programme lancé au prochain double-clic venait d'être remplacé."""
     pousser(distant, 'tronc', **{'autre.txt': 'deux', 'wiki/outils/wiki.py': '# neuf\n', 'wiki/RESOUDRE.md': 'neuf'})
     code, sortie = distant.lancer('recevoir')
     assert code == 0 and 'dont 3 fichiers du cosmos lui-même' in sortie and all(x in sortie for x in ('autre.txt', 'wiki/outils/wiki.py', 'wiki/RESOUDRE.md')), sortie
@@ -4365,7 +4365,7 @@ def visiteur(distant):
 
 
 def test_le_registre_ne_ramene_pas_un_vieux_programme(visiteur):
-    """Un état d'avant est aussi « un état de la branche principale » : il entrait, et le défaut réparé revenait sans un mot (troisième passage de sécurité, 24/12/2026)."""
+    """Un état d'avant est aussi « un état de la branche principale » : il entrait, et le défaut réparé revenait sans un mot."""
     avant = git_dit(visiteur.clone, 'rev-parse', 'HEAD')
     suivre_le_tronc(visiteur, visiteur.v1)
     code, sortie = visiteur.lancer('recevoir')
@@ -4478,7 +4478,7 @@ def test_une_commande_citee_se_colle_telle_quelle(nom):
     assert not fautes, fautes
 
 
-# ------------------------------------------------------ d'après la relecture du 23/12/2026 au soir : d'où vient un fichier, ce qu'il montre, qui le lance
+# ------------------------------------------------------ d'où vient un fichier, ce qu'il montre, qui le lance
 
 SECRET = 'mot de passe : quarante-deux'
 
@@ -4968,7 +4968,7 @@ def test_un_git_pose_par_un_agent_ne_tourne_pas(distant):
     assert r.returncode == 0, (r.stdout + r.stderr).decode('utf-8', 'replace')
 
 
-# ------------------------------------------------------------------------------------------------- D1 : les noms qui se lancent tout seuls
+# ------------------------------------------------------------------------------------------------- les noms qui se lancent tout seuls
 
 @pytest.mark.parametrize('nom', ['test_x.txt', 'Test_a.py', 'TEST.js', 'test.js', 'test-x.js', 'tests.py', 'x_test.js', 'x-test.js', 'x_tests.ts', 'conftest.txt', 'testament.txt', 'sitecustomize.py', 'usercustomize.py', 'setup.py', 'package.json',
                                  'Package.json', 'tsconfig.json', 'requirements.txt', 'random.py', 'Random.py', 'json.py', 'tomllib.py', 'distutils.py', 'numpy.py', 'wasmtime.py', 'aux.txt', 'prn.csv', 'lpt1.txt'])
@@ -4993,7 +4993,7 @@ def test_la_liste_des_modules_couvre_ce_python():
     assert W.nom_refuse(W.REJEU) == W.nom_refuse(W.REJEU, 'code') == '' != W.nom_refuse(W.REJEU, 'preuve')
 
 
-# ------------------------------------------------------------------------------------------------- D2, D3 : le texte d'un inconnu, à l'écran
+# ------------------------------------------------------------------------------------------------- le texte d'un inconnu, à l'écran
 
 def test_un_texte_inconnu_ne_commande_pas_l_ecran(bac):
     capsys = bac.capsys
@@ -5064,7 +5064,7 @@ def test_l_empreinte_ne_se_recopie_plus(rust):
     assert fait['réponse retrouvée'] == trouvee
 
 
-# ------------------------------------------------------------------------------------------------- D4 : les listes et les liens
+# ------------------------------------------------------------------------------------------------- les listes et les liens
 
 PIEGE = '[suite](https://exemple.org) ![x](https://exemple.org/x.png) <b>a</b> $\\kern9em$ `b`'
 
@@ -5096,7 +5096,7 @@ def test_un_lien_reste_dans_le_depot(cible, haut, bon):
     assert (not any('lien habillé' in f for _, f in W.fautes_de_page('voir [là](%s)\n' % cible, haut))) == bon
 
 
-# ------------------------------------------------------------------------------------------------- D5 : l'outil ne refuse pas ce qu'il écrit
+# ------------------------------------------------------------------------------------------------- l'outil ne refuse pas ce qu'il écrit
 
 @pytest.mark.parametrize('valeur', ['a\u200bb', 'a' + ' ' * 400 + 'b', 'x' * 3000, 'a\n' * 300, '\U000e0041', '\ue000', '=1+1', 'a\u0301' * 40, [[[]]] * 30, [None] * 900, {'a': [1.5, -2]}, '\ufdd0\uffff'])
 def test_ce_que_lancer_ecrit_n_est_jamais_refuse(valeur):
@@ -5130,7 +5130,7 @@ def test_une_reponse_que_le_wiki_refuserait_n_est_pas_ecrite(rust):
     assert not os.path.exists(os.path.join(os.path.dirname(f), W.REJEU))
 
 
-# ------------------------------------------------------------------------------------------------- D6, D7 : ce que l'œil ne voit pas
+# ------------------------------------------------------------------------------------------------- ce que l'œil ne voit pas
 
 @pytest.mark.parametrize('texte', [('x' + ' ' * 3 + '.') * 300, 'Fini.' + ' ' * 150 + 'import os', '.' * 400 + '; import os', '# ' + 'mot ' * 100 + '; import os', '\n\n\na' * 300, 'a' + '\U00013441' * 300, '\n\U00013441' * 90, '\n_' * 90])
 def test_ce_qui_sort_de_l_ecran_est_refuse_ou_nomme(texte):
@@ -5236,7 +5236,7 @@ def test_un_dossier_joint_vide_de_ses_fichiers_est_un_reste(bac):
     assert code == 1 and 'effacer ce dossier' in sortie, sortie
 
 
-# ------------------------------------------------------------------------------------------------- D9, D10 : rejeu.json
+# ------------------------------------------------------------------------------------------------- rejeu.json
 
 def test_l_ordre_des_cles_compte(bac):
     fichiers = {'a.rs': 'pub fn f() -> i64 { 1 }'}

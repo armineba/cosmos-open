@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""L'édition légère de la carte : un extrait honnête des tuiles, en fichiers statiques, pour qui n'a pas les 45 Go.
+"""L'édition légère de la carte : un extrait honnête des tuiles, en fichiers statiques, pour qui n'a pas les 46 Go.
 
-La carte complète (tuiles.py) range les points de chaque cellule au hasard : les premiers d'une cellule sont un
+La carte complète range les points de chaque cellule au hasard : les premiers d'une cellule sont un
 échantillon de la cellule entière. L'édition légère garde ces premiers points-là, et le nombre total de points de la
 cellule : la page donne à chaque point le poids de ceux qu'il représente, comme elle le fait déjà pour la carte complète.
 
@@ -24,13 +24,12 @@ Paquet : un carré de « cote » x « cote » directions voisines sur une face d
 n = 32 / cote : paquet = (face * n + iu // cote) * n + iv // cote. Dans un paquet, les cellules sont dans l'ordre de leur
 numéro, et chacune a ses points de rang niveaux[k-1] à niveaux[k] (moins si elle en a moins).
 Chaque .bin est comprimé (gzip, reconnu à ses deux premiers octets 1f 8b). Une fois ouvert :
-  points   les enregistrements de 48 octets de tuiles.py, rangés par plans : tous les premiers octets, puis tous les
-           deuxièmes… (10 % de moins une fois comprimé) ;
+  points   des enregistrements de 48 octets (16 pour la place, la catégorie, l'année…, puis 32 de code de sens ; couches.js
+           les lit), rangés par plans : tous les premiers octets, puis tous les deuxièmes… (10 % de moins une fois comprimé) ;
   textes   uint32 n, n longueurs en uint32, puis les textes bout à bout (UTF-8, champs séparés par une tabulation).
 
-Ce qui n'est PAS repris, parce que cette édition est faite pour être donnée un jour : dans les sujets rédigés, le porteur
-(parfois des noms de personnes), la niche (nos consignes de collecte) et l'idée de lien avec le centre (nos idées) ;
-partout, les adresses mail (remplacées par « [adresse retirée] »). Voir CHAMPS_SUJETS.
+Ce qui n'est PAS repris : dans les sujets rédigés, le porteur, la niche et l'idée de lien avec le centre, qui sont des notes
+de travail ; partout, les adresses mail (remplacées par « [adresse retirée] »). Voir CHAMPS_SUJETS.
 
 LES PROBLÉMATIQUES DU WIKI sur la carte : la page lit wiki/index.json (textes, états) et cosmos/lieux.json (où se trouve
 chaque sujet cité). Ce second fichier est petit, suivi dans le dépôt, et refait par la commande « lieux » sur une machine qui a

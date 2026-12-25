@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Outils communs aux scripts du cosmos : chemins, réglages, modèle de langue, lecture des tables OpenAlex.
 
-Tout ce qui est lourd (modèle de langue, fichiers de travail) vit dans le dépôt, sous brut/.
+Tout ce qui est lourd (modèle de langue, fichiers de travail) vit sous brut/, que git ignore.
 """
 import glob
 import gzip
@@ -52,7 +52,7 @@ def perime(fichier, *sources):
 
 
 def base():
-    """Connexion duckdb réglée pour cette machine (32 Go de mémoire, fichiers temporaires sur E)."""
+    """Connexion duckdb : 14 fils, 20 Go de mémoire au plus, fichiers temporaires dans brut/_duck_tmp."""
     import duckdb
     os.makedirs(CACHE, exist_ok=True)                            # les étapes qui appellent base() y écrivent ensuite
     os.makedirs(os.path.join(RACINE, 'brut', '_duck_tmp'), exist_ok=True)
@@ -92,17 +92,6 @@ _TYPES = list(REGLAGES['types'].keys())
 
 
 # ---------------------------------------------------------------- lecture des sujets
-def lire_niches():
-    niches = {}
-    chemin = os.path.join(RACINE, 'niches.txt')
-    if os.path.exists(chemin):
-        for ligne in open(chemin, encoding='utf-8'):
-            m = re.match(r'^c(\d{3}) \| ([^|]*) \| ([^|]*)', ligne)
-            if m:
-                niches[int(m.group(1))] = m.group(3).strip()
-    return niches
-
-
 def lire_sujets():
     sujets, vus = [], set()
     for f in sorted(glob.glob(os.path.join(RACINE, 'data', 'c[0-9][0-9][0-9].json'))):

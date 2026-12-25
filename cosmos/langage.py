@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""SONDE : le langage de requêtes du cosmos, écrit et lu par des agents IA seulement (aucun humain ne le lit).
+"""SONDE : le langage de requêtes du cosmos, conçu pour des agents IA : court à écrire, court à lire.
 
 POURQUOI
   Une chasse au « lien absent » est une algèbre d'ensembles en plusieurs pas : chercher par le sens, garder le lointain,
@@ -8,13 +8,13 @@ POURQUOI
   Ici, l'agent écrit une petite suite d'instructions ; le moteur garde chaque résultat sous un nom court (a, b…), et la
   réponse ne rend que ce qui est demandé : un compte, un condensé, ou quelques lignes en tableau.
   L'unité de coût est le JETON (écrit + lu), puis le nombre d'allers-retours et le risque d'erreur. Les choix de syntaxe
-  et de format sont faits par la mesure (cosmos/langage_banc.py, brut/_cosmos/langage/mesures.log).
+  et de format sont faits par la mesure.
 
 LA LANGUE (la fiche exacte donnée aux agents : FICHE plus bas, ou « langage.py fiche »)
   Demande = instructions séparées par « ; » ou des retours à la ligne. « x=CHAÎNE » range l'ensemble x ; une CHAÎNE qui
   part de l'ensemble a met a à jour (résultat vide : a est gardé) ; une autre CHAÎNE seule est montrée (8 lignes).
-  Une chaîne = une source puis des opérations, arguments par position, sans séparateur. Tolérances apprises des essais
-  d'agents neufs (v5 à v7) : « ; » suivi d'une opération prolonge la chaîne tant que rien n'a été montré ; « show a » =
+  Une chaîne = une source puis des opérations, arguments par position, sans séparateur. Tolérances, pour les fautes
+  fréquentes des agents : « ; » suivi d'une opération prolonge la chaîne tant que rien n'a été montré ; « show a » =
   « a show » ; « N=300 » = « 300 » ; « each 10 per cat » = « each 10 », où qu'il soit dans un find ; @nom répété en tête
   des lignes ; « p=W1 W2 » : ensemble des publications données ; une publication donnée aux liens réels = son thème T….
   Mots (un jeton chacun, vérifié au compteur) : sources find words title nb path kw co lack link chain ; filtres far near since until
@@ -43,7 +43,7 @@ EXÉCUTION : UN PLAN, PAS UNE SUITE D'APPELS
   3. Appareil : au démarrage, carte graphique si elle a au moins 4 Go libres, sinon processeur ; toutes les 20 demandes,
      nouvel examen (bascule vers la carte graphique quand elle se libère ; retour au processeur si elle manque de
      mémoire). Fils du processeur ajustés à chaque demande aux cœurs libres (psutil).
-  4. Code natif : non. Mesuré (banc, « profil ») : l'analyse, l'algèbre d'ensembles et l'encodage des réponses prennent
+  4. Code natif : non. Mesuré : l'analyse, l'algèbre d'ensembles et l'encodage des réponses prennent
      quelques millisecondes ; le temps est dans la lecture des textes par le modèle et la recherche (déjà en noyaux
      torch). Écrire du Rust n'aurait rien gagné de mesurable.
 
@@ -76,7 +76,6 @@ FICHIERS (brut/_cosmos/langage/)
   sessions/<s>.pkl  les ensembles nommés de chaque session (rechargés au démarrage ; vidés s'ils viennent d'autres données)
   Le journal peut avoir plusieurs écrivains (service + client local) : il est relu avant chaque numéro.
   machine.json      les derniers chronométrages de la machine et les facteurs de correction du modèle de coût
-  mesures.log       le banc d'essai, version par version (langage_banc.py)
 
 COUCHE D'ADAPTATION : la seule classe Briques. Elle n'appelle que ces fonctions du moteur (moteur.py) et des liens réels
   (liens_reels.py) ; quand l'une manque ou change, l'opération concernée répond « ! brique absente : <fonction> » :
@@ -88,8 +87,7 @@ COUCHE D'ADAPTATION : la seule classe Briques. Elle n'appelle que ces fonctions 
   brut/openalex/works/ (filtre sur id, ~0,3 s) ; les mots sont normalisés comme liens_reels et retrouvés dans
   noeuds.parquet. Aucun index ajouté (un index inverse complet ferait ~11 Go, au-delà du budget de 5 Go).
   « lack X until 15 » : graphe figé fin 2015/2018/2021 (absents --fige, l'épreuve du passé).
-  En attente : « cite W123 » (table publication -> citées / citantes, brut/openalex/citations/ en collecte) ;
-  « pred X » (prédicteur, brut/_cosmos/predicteur/).
+  Pas dans ce langage : « cite W123 » (voir « cite » et « citee » de liens_reels.py). Pas dans ce dépôt : « pred X ».
 
 ÉTAT DE LA CHAÎNE (« state all ») : la collecte (sources brut/*.jsonl, works, citations), puis chaque étape de la
   chaîne (analyse, dédoublonnage, élève, carte, places, tuiles, moteur, essai, liens réels, prédicteur, langage) avec
@@ -227,7 +225,7 @@ SPEC = {
     'lay': ('filt', ['mot']),
     'docs': ('src', ['arg', 'num?']), 'cite': ('src', ['arg', 'num?']), 'pred': ('src', ['arg', 'num?']),
 }
-USAGE.update({'pos': 'pos "text"', 'meas': 'meas "idea"|W123 (write the idea SHORT, like a title. reads 50 titles by meaning + 50 by words, near the centre: cover >= 60% = KNOWN: maybe, read that title; cover < 45% with prior best < 88 = MAYBE NEW; else UNDECIDED: read the titles. without the word index: meaning only, KNOWN from 45%. on 41 long hunter ideas: 35 UNDECIDED, 1 KNOWN, 5 MAYBE NEW of which 1 was already published. a known idea said in other words is almost never KNOWN. never proof that an idea is new)', 'reg': 'reg "text" [angle]', 'pt': 'pt W123',
+USAGE.update({'pos': 'pos "text"', 'meas': 'meas "idea"|W123 (write the idea SHORT, like a title. reads 50 titles by meaning + 50 by words, near the centre: cover >= 60% = KNOWN: maybe, read that title; cover < 45% with prior best < 88 = MAYBE NEW; else UNDECIDED: read the titles. without the word index: meaning only, KNOWN from 45%. on 41 long ideas written by agents: 35 UNDECIDED, 1 KNOWN, 5 MAYBE NEW of which 1 was already published. a known idea said in other words is almost never KNOWN. never proof that an idea is new)', 'reg': 'reg "text" [angle]', 'pt': 'pt W123',
               'lay': 'lay o|s|m (o papers = default, s subjects, m harvest: grants, theses, reports, forums). After find or nb ONE letter: s of two layers do not compare (80 is high for harvest, low for papers)', 'docs': 'docs T123|"notion" [N]',
               'cite': 'cite W123 [N] (citations: pending)', 'pred': 'pred X [N] (model-scored absent links: pending)',
               'where': 'a where y >= 2015 and c >= 5 (see help prog)', 'if': 'if count a < 50: a=find "x" 300 far 40 (see help prog)',
@@ -381,7 +379,7 @@ def analyser_(texte, connus):
     definis = set(connus)
     sortie = []
     for toks in instructions:
-        # v9, toléré (tour B : « count a », « show a 5 i t ») : la vue nommant un ensemble connu = « a count » ; pour
+        # v9, toléré (« count a », « show a 5 i t ») : la vue nommant un ensemble connu = « a count » ; pour
         # show, seulement si le nom n'est pas aussi une liste de colonnes (« show c y » garde son sens v8)
         if len(toks) >= 2 and toks[0][0] == 'mot' and toks[0][1] in ('count', 'sum', 'show') and toks[1][0] == 'mot' \
                 and toks[1][1] in definis and toks[1][1] != '_' \
@@ -397,7 +395,7 @@ def analyser_(texte, connus):
 def deplier_find_en_ligne(toks):
     """« c = a or find "x" 50 far 50 rank … » : un find en argument de or/and/not devient une instruction cachée
     « _f1 = find "x" 50 far 50 » placée avant ; il garde ses filtres (far, near, since, until, cites, in, out, each)
-    et s'arrête à la première autre opération (rank, top, show… s'appliquent à l'ensemble réuni). Toléré : tour 6."""
+    et s'arrête à la première autre opération (rank, top, show… s'appliquent à l'ensemble réuni). Toléré."""
     avant, i, n = [], 0, 0
     toks = list(toks)
     while i < len(toks) - 1:
@@ -519,7 +517,7 @@ def analyser_instruction(toks, texte, definis):
     nom = None
     pos0 = toks[0][2]
     if len(toks) >= 2 and toks[1][0] == 'eg':
-        if toks[0][0] == 'rang':                                 # « or1 = … » : lu comme la ligne 1 de or (retour de terrain)
+        if toks[0][0] == 'rang':                                 # « or1 = … » : lu comme la ligne 1 de or
             lettres = re.sub(r'\d+$', '', toks[0][1])
             raise ErreurLangage('bad set name %r: a name with digits reads as a row (%s row %s); set names are letters only'
                                 % (toks[0][1], lettres, toks[0][1][len(lettres):]), toks[0][2],
@@ -595,7 +593,7 @@ def analyser_instruction(toks, texte, definis):
                                     'nothing links to a problem use gap' % op, p, texte[:p] + 'gap "%s"' % arg + texte[fin:])
             raise ErreurLangage('%s must start a statement (split with ;)' % op, p, corriger(texte, p, '', '; '))
         if genre == 'cmd' and nom:                               # « b=meas … » : une commande ne rend pas d'ensemble ;
-            nom = None                                           # le nom est ignoré (toléré, mesuré au tour 5)
+            nom = None                                           # le nom est ignoré (toléré)
         i += 1
         args = []
         for a in args_spec:
@@ -1029,7 +1027,7 @@ class Session:
 
     def a_jour(self):
         """Faux si le fichier a été réécrit par un autre processus (le service et --local sur le même @nom) depuis la
-        dernière lecture ou écriture ici : la session est alors relue (avant, le dernier écrivain effaçait l'autre)."""
+        dernière lecture ou écriture ici : la session est alors relue (sinon, le dernier écrivain effacerait l'autre)."""
         return self.etat_fichier() == self.vu
 
     def copie(self):
@@ -1357,7 +1355,7 @@ class Briques:
 
     def ponts(self, Zc, zp, cites_min=None, richesse_min=None):
         """Pour chaque candidat : la publication qui ressemble le plus au candidat ET au problème (cmd_ponts du moteur).
-        Comme le moteur depuis le 21/12/2026 : le pont est cherché dans tout le corpus, sans seuil de citations (une
+        Comme dans le moteur, le pont est cherché dans tout le corpus, sans seuil de citations (une
         publication récente, peu citée, qui relie déjà les deux ferme le trou) ; cites_min ne vaut que pour les candidats."""
         torch = self.torch
         m = self.m
@@ -1669,8 +1667,8 @@ class Briques:
 
     def references(self, ids):
         """W… -> [W… qu'elle cite], lu dans brut/openalex/citations/ (même découpage en fichiers que works/ : id BIGINT,
-        citees BIGINT[]). Sans index nouveau : le fichier vient de proprio.npy. « Citée par » demande l'index inverse
-        (préparé ailleurs) : BriqueAbsente tant qu'il n'existe pas."""
+        citees BIGINT[]). Sans index nouveau : le fichier vient de proprio.npy. « Citée par » : voir « citee » de
+        liens_reels.py."""
         import pyarrow.parquet as pq
         L, G = self.liens_reels()
         if G.edition:
@@ -1691,9 +1689,6 @@ class Briques:
             for r in t.to_pylist():
                 sortie['W%d' % r['id']] = ['W%d' % c for c in (r['citees'] or [])]
         return sortie
-
-    def citee_par(self, ids):
-        raise BriqueAbsente('index inverse « citée par » (brut/openalex/citations/, en préparation par l\'agent des liens réels)')
 
     def themes_cles(self):
         """Nom de thème (moteur) -> clé T… (liens réels)."""
@@ -2080,8 +2075,8 @@ class Journal:
 
 def sur(x, n=40):
     """Champ du tableau montré tel quel (nom d'agent, date, verdict, nom de recette, ids) : seulement des signes sûrs.
-    Le tableau est un fichier que tout le monde peut écrire : une fausse ligne n'y passe pas (retour de la session
-    d'attaque : un nom d'agent avec un retour à la ligne fabriquait une ligne de board pour tous)."""
+    Le tableau est un fichier que tout le monde peut écrire : une fausse ligne n'y passe pas (un nom d'agent avec
+    un retour à la ligne fabriquerait une ligne de board pour tous)."""
     return re.sub(r'[^A-Za-z0-9_.:+~\-]', '_', str(x))[:n] if x is not None else None
 
 
@@ -2328,8 +2323,8 @@ def textes_instructions(texte, instrs):
 
 
 def ligne_non_faits(textes):
-    """« ! not run: … » : les énoncés qui n'ont pas tourné après une erreur (retour des chasseurs : une erreur arrêtait
-    la suite sans dire quoi)."""
+    """« ! not run: … » : les énoncés qui n'ont pas tourné après une erreur (sinon, une erreur arrêterait la suite
+    sans dire quoi)."""
     textes = [x for x in textes if x]
     if not textes:
         return None
@@ -2380,7 +2375,7 @@ class Executeur:
         if self.b.charge:
             self.plan
         # données d'essai (--essai, ou COSMOS_MOTEUR vers un autre dossier) : journal et tableau à part, rangés par jeu
-        # de données (avant, un essai écrivait dans le vrai journal et le vrai tableau) ; les sessions le sont déjà
+        # de données (un essai n'écrit jamais dans le vrai journal ni le vrai tableau) ; les sessions le sont déjà
         jeu = jeu_de(self.b.dossier) if (essai or os.environ.get('COSMOS_MOTEUR')) else ''
         self.jeu_isole = jeu
         d = os.path.join(DOSSIER, 'essais', jeu) if jeu else None
@@ -2506,7 +2501,7 @@ class Executeur:
         if not verrou.acquire(timeout=ATTENTE_MAX):
             return 'r? E @%s busy: another request of this name ran more than %ds; wait for its answer' % (nom, ATTENTE_MAX), None
         # la session est lue, changée et écrite sous un verrou entre processus, tenu toute la demande : le service et --local
-        # sur le même @nom passent l'un après l'autre (avant, 67 définitions sur 300 restaient ; attaque B1)
+        # sur le même @nom passent l'un après l'autre, sinon des définitions se perdent
         f_session = Session(nom, jeu_de(self.b.dossier)).chemin()
         entre = VerrouFichier(f_session, ATTENTE_MAX, '@' + nom) if not lecture or os.path.exists(f_session) else None
         etat = None
@@ -2545,7 +2540,7 @@ class Executeur:
         fils = self._plan.ajuster_fils() if self._plan else None  # None : le moteur n'a pas encore servi
         r_num = self.journal.reserver() if not rejeu else 0
         m = re.match(r'\s*@([A-Za-z0-9_\-]+)', texte)
-        # noms en minuscules : @Mal et @mal sont le même agent (un seul fichier de session sous Windows ; « ok » sur son
+        # noms en minuscules : @Nom et @nom sont le même agent (un seul fichier de session sous Windows ; « ok » sur son
         # propre dépôt refusé quelle que soit la casse). L'identité reste déclarative, sauf un nom réservé par une clé.
         nom = (m.group(1) if m else str(session_defaut)).lower()
         if session_obj is None and len(nom) > 40:                # avant d'ouvrir un fichier à ce nom
@@ -3570,7 +3565,7 @@ class Executeur:
         ctx.rich = next((a[0] for op, a, _ in st.etapes if op == 'rich'), None)
         if op0 == 'set' and args0[0] == '_' and len(st.etapes) > 1 and st.etapes[1][0] == 'gap' \
                 and getattr(ctx.session, 'dernier', None) not in ctx.session.ensembles:
-            # « gap "problème" » sans ensemble avant (faute des tours 7 et 8, 3 agents sur 4) : comme « ponts » du
+            # « gap "problème" » sans ensemble avant (faute fréquente) : comme « ponts » du
             # moteur, candidats lointains et cités de chaque constellation, puis le trou
             p = pos0
             arg = st.etapes[1][1][0]
@@ -3732,9 +3727,9 @@ class Executeur:
                 ctx.lignes.append('! docs: %d papers carry it; %d of the most cited not in engine layers' % (total, absents))
             return ens
         if op == 'cite':
-            raise BriqueAbsente('citations (brut/openalex/citations/ en collecte) : attend un tableau publication -> citées/citantes')
+            raise BriqueAbsente('citations : pas dans ce langage ; voir « cite » et « citee » de cosmos/liens_reels.py')
         if op == 'pred':
-            raise BriqueAbsente('prédicteur de liens absents (brut/_cosmos/predicteur/ en construction)')
+            raise BriqueAbsente('prédicteur de liens absents : pas dans ce dépôt')
         if op in ('kw', 'co', 'lack', 'link', 'chain'):
             ens = self.source_liens(op, args, ctx)
             trace.append((op, len(ens), (time.perf_counter() - t) * 1000, 'liens_reels'))
@@ -3759,12 +3754,11 @@ class Executeur:
             raise ValueError('%s: no topic node for this paper; use text or T/K' % v)
         ctx.lignes.append('! %s -> its topic %s %s' % (v, k, q(nom, 40)))
         return k
-        raise ValueError('need text or node, got %r' % v)
 
     def notion(self, a, ctx):
         """Argument d'une commande de liens (co, lack, link, chain, docs) -> nœud. Un texte qui n'est pas un nom de
-        thème ou de mot-clé tel quel n'est plus remplacé en silence par un voisin d'orthographe (retour des chasseurs :
-        « cry wolf » devenait « cary wolfe » et le zéro rendu portait sur un autre mot) : le mot pris est toujours dit, et
+        thème ou de mot-clé tel quel n'est jamais remplacé en silence par un voisin d'orthographe (« cry wolf »
+        deviendrait « cary wolfe » et le zéro rendu porterait sur un autre mot) : le mot pris est toujours dit, et
         si la ressemblance est faible la demande est refusée avec les candidats."""
         v = self.arg_noeud(a, ctx)
         if a[0] != 'txt':
@@ -3938,8 +3932,7 @@ class Executeur:
             e.origine = ens.origine | autre.origine
             return e
         if op == 'gap':
-            # gap "problème" N : N candidats examinés (l'ancien sens « garder g >= N », jamais dans la fiche, a trompé
-            # un agent au tour 7 : retiré)
+            # gap "problème" N : N candidats examinés
             return self.op_gap(args[0], ens, ctx, trace, int(args[1]) if len(args) > 1 else GAP_MAX)
         if op == 'rank':
             z = self.vecteur_arg(args[0], ctx)
@@ -4651,8 +4644,8 @@ class Executeur:
         if e is None:
             raise ValueError('no request %s in journal' % (('r%d' % h_ou_r) if isinstance(h_ou_r, int) else h_ou_r[:8]))
         jeu = self.jeu_ici()
-        # même session, mêmes données (une demande faite sur un autre jeu de données sous le même @nom n'entre pas :
-        # avant, le rejeu mêlait les deux), sans erreur, sans plan, sans relais en lecture seule ; dans l'ordre des numéros
+        # même session, mêmes données (une demande faite sur un autre jeu de données sous le même @nom n'entre pas),
+        # sans erreur, sans plan, sans relais en lecture seule ; dans l'ordre des numéros
         avant = sorted((x for x in self.journal.entrees if x.get('session') == e['session'] and isinstance(x.get('r'), int)
                         and x['r'] <= e['r'] and not x.get('erreur') and x.get('mode') != 'plan' and not x.get('lecture')
                         and x.get('jeu') in (None, jeu)), key=lambda x: x['r'])
@@ -5084,8 +5077,8 @@ def profondeur_lignee(etapes):
 
 def reunion_lignees(ens, etapes_autre, cles_autre):
     """Lignée d'une réunion (or, grow) : un nœud « | » qui garde la lignée de chaque côté, sans dépasser
-    LIGNEE_PROFONDEUR niveaux (avant : chaque « a=a or g » emboîtait la précédente, et vers 430 réunions la session ne
-    s'enregistrait plus du tout, RecursionError)."""
+    LIGNEE_PROFONDEUR niveaux (sinon, chaque « a=a or g » emboîterait la précédente, et vers 430 réunions la session ne
+    s'enregistrerait plus du tout, RecursionError)."""
     cotes = []
     for et in (list(ens.etapes), list(etapes_autre)):
         cotes.append(et if profondeur_lignee(et) < LIGNEE_PROFONDEUR else [])

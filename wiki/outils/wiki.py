@@ -256,7 +256,7 @@ DOUBLON = 'doublon'
 MOTIFS = ('déjà fait sous d\'autres mots', 'même mot, deux sens', 'outil ou terme général', 'même sujet, autre vocabulaire',
           'bruit, mode ou cas local', DOUBLON, 'vrai trou, hors du domaine cherché', 'aucun mécanisme trouvé')
 PAS_MESURE = 'pas encore mesuré'
-RESERVE = 'Ce compte vient de questions larges : sur des questions étroites, on ne sait pas encore. Et l\'outil n\'a jamais été essayé sur une vraie première.'      # à revoir quand l'essai des douze vraies premières sera fait
+RESERVE = 'Ce compte vient de questions larges : sur des questions étroites, on ne sait pas encore. Et l\'outil n\'a jamais été essayé sur une vraie première.'      # à refaire quand l'outil aura été essayé sur de vraies premières
 FIN_EXACTE = '%Y-%m-%d à %H:%M UTC'                            # se compare comme du texte
 DEMENTI_RECHERCHES = 8                                        # au moins, avant de dire qu'on n'a pas su démentir une question
 REGLE = 'Un sujet n\'entre ici que si deux agents l\'ont cherché en ligne, chacun de son côté, dont un pour un compte de confiance qui n\'est pas celui de la page, qu\'un troisième a relu leurs dossiers, et qu\'un quatrième a cherché à le démentir, sans rien trouver d\'identique.'
@@ -2360,7 +2360,7 @@ def cmd_trouver(w, mots, combien=12):
 
 
 def couple_lot(p):
-    """Un lien absent de `predicteur.py pistes`, dans le vocabulaire du wiki : A est l'arrivée, B vient d'ailleurs."""
+    """Un lien absent de la liste, dans le vocabulaire du wiki : A est l'arrivée, B vient d'ailleurs."""
     def sujet(x):
         return {k: x[k] for k in ('nom', 'cle', 'n', 'champ', 'theme') if k in x}
     return {
@@ -2393,7 +2393,7 @@ def cmd_lots(w, source, taille, donnees):
         for c in pistes:
             id_couple(c['A']['nom'], c['B']['nom'])
     except (KeyError, TypeError, AttributeError) as e:
-        dire('%s : ce n\'est pas une liste de « predicteur.py pistes » (%s)' % (cite(source), cite('%s : %s' % (type(e).__name__, e))))
+        dire('%s : ce n\'est pas une liste de liens absents (%s)' % (cite(source), cite('%s : %s' % (type(e).__name__, e))))
         return 1
     connus, couples = {id_prob(p) for p in w.prob.values()} | {id_couple(c['A']['nom'], c['B']['nom']) for l in w.lots.values() for c in l.values()}, []
     for c in pistes:
@@ -3265,7 +3265,7 @@ def bac_a_sable():
         raise non or SansBac('il manque « %s » à Python' % e.name)
     except Exception as e:                                        # une bibliothèque installée, mais pas faite pour cette machine
         raise non or SansBac('le bac à sable ne se charge pas (%s) : une bibliothèque de Python, « wasmtime » sans doute, n\'est pas faite pour cette machine' % type(e).__name__)
-    if non and not hasattr(bac, 'MachineRefusee'):                # depuis la livraison 21 du langage, le bac regarde lui-même, et mieux ; avant, il calcule sans rien dire
+    if non and not hasattr(bac, 'MachineRefusee'):                # un bac récent refuse de lui-même, avec une meilleure phrase ; un ancien calculerait sans rien dire
         raise non
     return bac
 
@@ -3275,7 +3275,7 @@ def dans_nos_mots(bac):
     """Ce que le bac à sable dit de la machine devient « SansBac » ; ce qu'il dit du programme, une faute du programme."""
     try:
         yield
-    except bac.RustAbsent as e:                                     # les deux premières en sont des sortes ; elles n'existent pas avant les livraisons 21 et 20 du langage
+    except bac.RustAbsent as e:                                     # les deux premières en sont des sortes ; un bac ancien ne les a pas
         raise next((dit for nom, dit in (('MachineRefusee', MauvaiseMachine), ('CompilationArretee', PasJuge)) if isinstance(e, getattr(bac, nom, ()))), SansBac)(re.sub(' : python -m pip install .*', '', str(e)))      # « PREPARER » dit la suite, dans l'ordre et avec le bon mot
     except bac.RustRefuse as e:
         raise DitDuProgramme('programme refusé', str(e))
@@ -3297,7 +3297,7 @@ def marque_du_bac():
     qu'entre deux bacs de même marque."""
     bac = bac_a_sable()
     with dans_nos_mots(bac):
-        if hasattr(bac, 'marque'):                                # livraison 15 du langage : le bac se nomme lui-même ; la suite ne sert qu'avant elle
+        if hasattr(bac, 'marque'):                                # un bac récent se nomme lui-même ; la suite ne sert qu'à un ancien
             return bac.marque()
         ou, textes = os.path.dirname(os.path.abspath(bac.__file__)), re.findall(r'(?m)^(?:host|release): .*|\b[0-9a-f]{64}\b', bac.outils()[2])
     for n in sorted(os.listdir(ou)):
@@ -3754,7 +3754,7 @@ def nombres_de(question):
 
 def preuve_en_faute(p, c, fichiers, autres=()):
     """Ce qui ne va pas entre un contrôle et la preuve qui l'accompagne, en phrases ; [] si tout concorde. p : la page ; autres : les preuves des autres contrôles, [(identifiant, dossier)].
-    Un menteur patient peut fabriquer un dossier entier : cela n'arrête que la preuve vide, recopiée d'un autre sujet, retouchée, ou coupée à une année. Le fond reste à une personne."""
+    Une personne de mauvaise foi, et patiente, peut fabriquer un dossier entier : cela n'arrête que la preuve vide, recopiée d'un autre sujet, retouchée, ou coupée à une année. Le fond reste à une personne."""
     version = OUTIL_CONTROLE.fullmatch(c['outil'])
     if not version or int(version.group(1)) < 3 or not c['preuve'].startswith('preuve-'):      # fait autrement, ou avant la version 3 : ce contrôle ne fait rien entrer dans le wiki
         return []
@@ -4105,7 +4105,7 @@ def cmd_envoyer(w, vers, base):
         return code
     dire('', *['l\'adresse du dépôt sur GitHub est inconnue : « %s » mène à %s. Remplace PROPRIETAIRE/DEPOT par la vraie adresse avant de lancer' % (amont, 'un dossier de cette machine' if os.path.isdir(origine) else 'un autre site')] * (not site),
          'rien n\'est parti : relis chaque colis, puis lance sa commande', 'ton nom de compte GitHub sera visible, et le texte aussi, tout de suite',
-         'un ticket se corrige pendant sept jours, comptés depuis son ouverture ; ensuite, il se refait : « recevoir », puis « envoyer »')
+         'ne modifie jamais un ticket ouvert : corrige tes fichiers, puis « recevoir », « envoyer », et un nouveau ticket ; sans contrôle, un ticket attend pendant sept jours, comptés depuis son ouverture, puis se ferme')
     return code
 
 
@@ -4272,7 +4272,7 @@ def commander(arguments, dossier):
     x.add_argument('champs', nargs='?', help='fichier JSON, ou « - »')
     x.add_argument('--modele', action='store_true', help='montre le JSON à remplir')
     x = s.add_parser('lots', help='découpe une liste de liens absents en lots à relire')
-    x.add_argument('liste', help='sortie de cosmos/predicteur.py pistes')
+    x.add_argument('liste', help='une liste de liens absents, en JSON (le programme qui la fait n\'est pas dans ce dépôt)')
     x.add_argument('--taille', type=int, default=LOT_COUPLES)
     x.add_argument('--donnees', help='version des données ; par défaut, celle que dit la liste')
     x = s.add_parser('lire', help='un lot de couples, mis en clair')

@@ -39,7 +39,7 @@ qu'aucune base ne couvre (web ouvert, rapports, brevets). Chaque preuve dit les 
 
 DEUX LARGEURS. Une question se contrôle telle qu'elle est écrite, et sans nommer B : même objet, même but, même principe d'action. Si cela est
 publié et que seule la recette venue de B manque, la référence est « idée large » et le verdict « déjà fait », avec la précision « sauf variante
-étroite » : la page reste, déjà connue ; la variante étroite peut devenir une page neuve, contrôlée à son tour. (Cas du 22/12/2026 : cacher à un compteur ce que font les habitants.)
+étroite » : la page reste, déjà connue ; la variante étroite peut devenir une page neuve, contrôlée à son tour.
 
 DEUX TOURS. Le domaine d'arrivée a ses propres mots, que la question ne donne pas toujours (« load hiding »). Après le premier tour, l'outil relève
 les expressions qui reviennent dans les résultats et relance avec elles ; l'agent peut relancer encore avec celles qu'il a lues.
@@ -58,8 +58,8 @@ SOURCES. Toutes gratuites et ouvertes aux robots. Le robots.txt de chaque hôte 
 interface qu'il interdit n'est pas lue, même si elle est documentée. Laissées pour cela au 22/12/2026 : arXiv (export.arxiv.org),
 HAL (api.archives-ouvertes.fr/search), BASE, Zenodo, CORDIS, UKRI, dblp, CiNii ; arXiv et HAL sont vus à travers OpenAlex,
 OpenAIRE et DataCite, les projets européens et britanniques à travers les moissons du projet (lues sur place). Semantic Scholar
-refuse sans clé (code 429 à chaque essai). Une source qui ne répond pas est « muette » : le dossier le dit, on n'insiste pas. Client générique, aucun contact,
-aucun détail du projet ; la clé OpenAlex part dans un en-tête, jamais dans une adresse ni dans un dossier.
+refuse sans clé (code 429 à chaque essai). Une source qui ne répond pas est « muette » : le dossier le dit, on n'insiste pas. Le programme se présente
+sous un nom de client générique ; la clé OpenAlex part dans un en-tête, jamais dans une adresse ni dans un dossier.
 UN TOUR PAR SITE. Une seule demande à la fois par site entier, sous-domaines et robots.txt compris, pour tous les lancements de cette copie du dépôt (deux copies : deux files, donc une seule copie par machine) ; la suivante part au plus tôt une seconde après la fin de
 la réponse d'avant, ou le délai que le site demande (429, ou panne qui dit quand revenir) : il vaut pour le site entier et pour tous. Plusieurs agents ensemble vont donc moins vite, sans rien avoir à se dire. Si un tour ne peut pas être pris, on ne demande pas.
 Chaque réponse est gardée (cache/, avec son heure) : refaire un contrôle ne redemande rien et rend le même dossier.
@@ -128,7 +128,7 @@ def lieux(env):
 BRUT, SORTIE, CLE_OPENALEX, RETIREES = lieux(os.environ)
 VERSION = 3
 CLIENT = 'research-mapper/1.0'
-PART_CREDITS = 0.70                        # part du quota OpenAlex du jour que ce contrôle peut prendre ; les autres outils s'arrêtent à 5 000 crédits restants (règle du 22/12/2026)
+PART_CREDITS = 0.70                        # part du quota OpenAlex du jour que ce contrôle peut prendre ; les autres outils s'arrêtent à 5 000 crédits restants
 RESERVE_CREDITS = 300                      # crédits toujours laissés aux autres outils du projet
 CREDITS_PAR_CONTROLE = 120                   # deux tours, au plus près
 N_LUS = 40                                 # résultats donnés au juge
@@ -680,8 +680,7 @@ NOTER = 30                                 # secondes : tant qu'un autre program
 TAILLE_MAX = 8_000_000                     # octets lus d'une page
 CORPS_REFUS = 10                           # secondes : au-delà, le corps d'un refus n'est plus lu ; son code et ses entêtes suffisent à le noter
 FERMETURES_AGENT = 3                       # sites qu'un agent peut fermer sans terme en un jour et par tâche (au-delà : 24 heures, à vérifier par une personne), compté par son dossier (bac), neuf à chaque tâche du lanceur, pas par le contrôle qu'il nomme : il écrit autant de faux contrôles qu'il veut. Agents inconnus : trois par heure, tous ensemble
-FERMETURES_HEURE, FERMETURES_JOUR = 6, 12  # tous les agents de la machine ensemble ; une personne, au terminal, autant qu'elle veut. Douze : une constante, à changer ici. La nuit du 23/12/2026, nos juges ont
-                                           # déclaré 15 refus en six minutes, pendant une mesure de masse : un usage ordinaire reste loin de douze, et vingt et un fermés en une session (relecture 133) ne passent plus
+FERMETURES_HEURE, FERMETURES_JOUR = 6, 12  # tous les agents de la machine ensemble ; une personne, au terminal, autant qu'elle veut. Un usage ordinaire reste loin de douze ; au-delà, c'est sans doute un agent qui ferme à tort
 ROUVERTS = 'sites_rouverts.json'           # à côté de la liste du projet : ce qu'une personne a rouvert après la parole d'un agent. La trace reste, et compte encore dans ces limites
 VEILLE = 86_400                            # secondes : un site fermé par un agent la veille du contrôle compte comme fermé pendant
 DELAI_MAX = 300                            # secondes : un robots.txt qui demande plus entre deux pages n'est pas attendu, l'hôte est laissé
@@ -2567,7 +2566,7 @@ def verdict(dossier, web=None):
         v['precision'] = 'sauf variante étroite'
         v['variante_etroite'] = etroite
     p = dossier.get('premier')
-    v['admissible'] = mot in ADMISSIBLES and bool(p) and p['mot'] in ADMISSIBLES      # deux juges, même avis (règle du 22/12/2026)
+    v['admissible'] = mot in ADMISSIBLES and bool(p) and p['mot'] in ADMISSIBLES      # deux juges, même avis
     if mot in PEREMPTION:
         v['a_refaire_le'] = time.strftime('%Y-%m-%d', time.localtime(time.mktime(time.strptime(v['date'], '%Y-%m-%d')) + PEREMPTION[mot] * 86400 + 7200))
     return v

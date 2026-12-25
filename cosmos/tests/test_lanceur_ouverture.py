@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Ce que la relecture du premier démarrage a trouvé (24/12/2026) : les liens écrits par des inconnus, un autre compte de l'ordinateur, un programme posé à côté de cosmos.sh.
-Et ce que la relecture des essais instables a trouvé le même jour : « quitter » qui ferme avant de répondre."""
+Et « quitter », qui fermait avant de répondre."""
 import json
 import os
 import re

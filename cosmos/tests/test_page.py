@@ -242,7 +242,7 @@ def test_contenu_non_sur(js):
     assert r == {'titre': '<img src=x onerror=alert(1)>', 'images': 0, 'liens': [['https://ok.org/a', 'noopener noreferrer'], ['HTTP://b.org', 'noopener noreferrer']]}
 
 
-# ---------------------------------------------------------------- défauts relevés par le relecteur « page », réparés le 22/12/2026
+# ---------------------------------------------------------------- ce que la page ne doit pas laisser passer
 def test_rien_ne_part_sans_clic(js):
     """La page porte sa règle elle-même, avant tout style et tout programme : elle vaut chez n'importe quel hébergeur. Une couleur qui n'en est pas une n'est pas posée."""
     with open(os.path.join(COSMOS, 'index.html'), encoding='utf-8') as f:

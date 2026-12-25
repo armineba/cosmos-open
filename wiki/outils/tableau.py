@@ -183,7 +183,7 @@ class Calcul:
 
     def dementi(self, p, cs):
         """Une question que quelqu'un croyait neuve, et qui était déjà faite. Il faut un autre que l'auteur qui n'avait rien trouvé, celui qui trouve, et un autre encore que l'auteur qui ouvre la même
-        référence. L'auteur ne confirme pas : poser une question connue, puis la faire « démentir » par un complice, serait la triche la moins chère."""
+        référence. L'auteur ne confirme pas : poser une question connue, puis la faire « démentir » par un complice, serait la fraude la moins chère."""
         W, auteur, dites = self.W, self.compte(p), {}
         ecartent = W.ecartent(p, cs)
         ordre = self.dans_l_ordre([c for c in cs if c['verdict'] == 'déjà fait'])

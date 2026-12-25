@@ -58,14 +58,14 @@ COMMANDES (depuis le dossier du projet, avec PYTHONIOENCODING=utf-8 : python cos
   voisins X [--k 20] [--type mot|theme|tout] [--n-min 3]
   absents X [--k 20] [--type …] [--taille-min 50] [--taille-max N] [--domaine …] [--champ …] [--loin]
             [--fige 2015|2018|2021] [--score aa|ra|cn] [--max-liens 0] [--attendu-min x] [--variantes] [--absence-graphe]
-            (comptes EXACTS depuis le 21/12/2026 : n_avec_x = publications communes (≤ Y si figé) ; seuls les C à
+            (comptes EXACTS : n_avec_x = publications communes (≤ Y si figé) ; seuls les C à
              n_avec_x ≤ max-liens, 0 par défaut, sont rendus ; --absence-graphe : ancien comportement, absent du graphe
              à n ≥ 2 où 0 voulait dire « 0 ou 1 »)
             (score par défaut aa = Adamic-Adar, le meilleur à l'épreuve du passé ; --loin : autre champ que X ;
              les variantes d'écriture / spécialisations de X sont écartées sauf --variantes)
   chaine X Y [--n-min 3]              la chaîne de liens réels la plus solide de X à Y
   etat                                volumes et réglages
-  CITATIONS (brut/openalex/citations/, ajout du 21/12/2026 ; fichiers décrits en tête de la partie « citations ») :
+  CITATIONS (brut/openalex/citations/ ; fichiers décrits en tête de la partie « citations ») :
   citations [--fils 6]                construit tout (cite, citée par, flux par année) ; reprend
   flux A [B] [--k 20]                 A lit B / B lit A par année citante (avec B) ; sinon ce que A lit et qui lit A
   cite W… [--k 20] / citee W… [--k 20]   ce que cite W / qui cite W (les plus citées d'abord, avec titres)
@@ -98,8 +98,8 @@ except ModuleNotFoundError as e:
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from outils import CACHE, RACINE, en_pause, fichier_de_pause  # noqa: E402
 
-# Ce fichier ne change PAS le dossier courant : importer un module ne doit rien changer chez qui l'importe
-# (l'entraînement de nuit le recharge à chaque passe). Tous les chemins sont entiers, construits sur RACINE.
+# Ce fichier ne change PAS le dossier courant : importer un module ne doit rien changer chez qui l'importe.
+# Tous les chemins sont entiers, construits sur RACINE.
 ESSAI = int(os.environ.get('LIENS_REELS_ESSAI', '0') or 0)   # > 0 : essai sur ce nombre de fichiers, dans liens_reels_essai/
 SORTIE = os.path.join(CACHE, 'liens_reels_essai' if ESSAI else 'liens_reels')
 TRAVAIL = os.path.join(SORTIE, 'travail')
@@ -118,7 +118,7 @@ PLACES_PAR_BLOC = 8_000_000                # places parcourues au plus par bloc 
 VIDE = np.uint32(0xFFFFFFFF)
 BALAYAGE = 20_000                          # carte réduite : candidats comptés exactement au plus par « absents » (la réponse dit si on s'arrête là)
 FILS_LECTURE = 32                          # comptes exacts : lectures de places en vol à la fois (le disque est le goulot, pas le
-                                           # processeur ; mesuré le 22/12/2026 : 4,3 fois plus vite à 32, 3,1 à 16) ; 1 = comme avant
+                                           # processeur ; mesuré le 22/12/2026 : 4,3 fois plus vite à 32, 3,1 à 16) ; 1 = une à la fois
 PAS_LECTURE = 2_000                        # places confiées d'un coup à un fil de lecture
 PAQUET_LECTURE = 1_000_000                 # valeurs reçues avant de compter (un bincount coûte un tableau de NN cases)
 DRAPEAU_JEU = fichier_de_pause()           # tant qu'il existe : aucune lecture lourde ; '' sur une machine qui n'en a pas
@@ -1205,7 +1205,7 @@ LECTURE_HASARD = 4e-4                      # secondes pour lire une place au has
 def _serie(ptr, don, places, bloc=2_000_000):
     """Comme _deplier, pour des places CROISSANTES (répétitions permises) et nombreuses : lit les fichiers dans l'ordre du
     disque, par gros morceaux contigus, au lieu de deux lectures au hasard par place. Un morceau où peu de places sont
-    demandées est lu au hasard si c'est moins cher (LECTURE_HASARD ; mesuré le 22/12/2026, disque partagé)."""
+    demandées est lu au hasard si c'est moins cher (LECTURE_HASARD ; mesuré le 22/12/2026)."""
     def morceau(m, a, b):
         return np.fromfile(m.filename, dtype=m.dtype, count=b - a, offset=int(m.offset) + a * m.dtype.itemsize)
     places = np.asarray(places, dtype=np.int64)
@@ -1272,8 +1272,8 @@ def compter_en_masse(G, places, groupes, NG, budget=16_000_000):
 
 def fils_lecture(demande=None):
     """Combien de lectures de places en vol à la fois pour un compte exact : la demande, sinon la variable
-    d'environnement COSMOS_FILS_LECTURE, sinon FILS_LECTURE ; 32 au plus. Une seule tant que le drapeau de jeu existe
-    (aucune lecture lourde pendant une partie). Un fil n'attend que le disque et ne compte rien : ce réglage ne demande
+    d'environnement COSMOS_FILS_LECTURE, sinon FILS_LECTURE ; 32 au plus. Une seule tant que le fichier de pause existe
+    (aucune lecture lourde pendant une pause). Un fil n'attend que le disque et ne compte rien : ce réglage ne demande
     pas un cœur de plus."""
     if en_pause(DRAPEAU_JEU):
         return 1
@@ -1460,14 +1460,6 @@ def trouver(texte, k=10, G=None):
                        'données mais ne sont pas des nœuds du graphe.'}
 
 
-def _annees_noeud(i):
-    con = duck()
-    f = os.path.join(SORTIE, 'noeuds_annees.parquet').replace('\\', '/')
-    r = con.sql(f"SELECT annee, n FROM read_parquet('{f}') WHERE noeud = {int(i)} ORDER BY annee").fetchall()
-    con.close()
-    return {int(a): int(n) for a, n in r}
-
-
 def _verifier_gardes(gardes):
     """gardes_ids.npy refait après la construction (nouveau dédoublonnage) : les rangs ne désignent plus les mêmes
     publications et les numéros W seraient faux. proprio.npy a une case par publication gardée au moment de la
@@ -1641,7 +1633,7 @@ def _variantes(G, X, C):
 
 def absents(x_txt, k=20, type_=None, taille_min=50, taille_max=None, domaine=None, champ=None, loin=False, fige=None,
             score='aa', max_liens=None, variantes=False, attendu_min=0.0, G=None, absence_graphe=False, fils=None):
-    """Liens absents à la Swanson. Par défaut (depuis le 21/12/2026), l'absence est comptée EXACTEMENT : n_avec_x =
+    """Liens absents à la Swanson. Par défaut, l'absence est comptée EXACTEMENT : n_avec_x =
     publications qui portent X et C (jusqu'à fin Y si figé, années connues), et seuls les C à n_avec_x ≤ max_liens
     (0 par défaut : absence vraie) sont rendus. absence_graphe=True : ancien comportement (absent du graphe, qui ne garde
     que n ≥ 2 ; max_liens 1 par défaut ; n_avec_x vaut alors 0 pour « 0 ou 1 »).
@@ -1886,7 +1878,7 @@ _EF = _re.compile(r'\b(energy|electricit|electric power|power (system|grid|marke
 
 
 def noeuds_energie_finance(G):
-    """Groupe LARGE, celui des épreuves d'avant le 22/12/2026 : champ « Energy », sous-champ « Finance », ou nom de thème qui
+    """Groupe LARGE, celui des premières épreuves : champ « Energy », sous-champ « Finance », ou nom de thème qui
     parle d'énergie, de prix, de marché financier ; mots-clés : leur thème dominant est dans cet ensemble. Il suit des débuts
     de mots, donc prend beaucoup de hors-sujet (« oil » : huiles essentielles ; « hedg » : voie Hedgehog ; piles, capteurs de
     gaz). Gardé pour comparer et pour reconnaître une cible « venue d'ailleurs » ; pour tout le reste : noeuds_coeur."""
@@ -1900,7 +1892,7 @@ def noeuds_energie_finance(G):
     return ef
 
 
-# Le cœur énergie-finance (22/12/2026) : marchés, prix, risque, investissement, énergie comme bien échangé, système électrique.
+# Le cœur énergie-finance : marchés, prix, risque, investissement, énergie comme bien échangé, système électrique.
 # Des thèmes choisis un par un, en lisant leurs mots-clés, et des mots entiers. Restent dehors, exprès : banque de détail,
 # assurance des personnes, comptabilité, crises et règlements bancaires, matériaux et composants (piles, cellules, moteurs).
 COEUR_THEMES = {
@@ -2086,13 +2078,13 @@ def _mesures_source(prec, C, sc, touche, touche5, loin, ks, rng, pa_touche):
 
 
 def epreuve_exacte(annees=(2015, 2018), n_sources=300, ks=(10, 50), taille_min=20, futur_min=2, graine=7):
-    """Épreuve du passé refaite avec des comptes EXACTS (ajout du 21/12/2026 ; epreuve.json n'est pas touché).
+    """Épreuve du passé refaite avec des comptes EXACTS (epreuve.json n'est pas touché).
     Définition : X–C absent à fin Y = aucune publication commune d'année connue ≤ Y ; devenu un lien = au moins
     futur_min publications communes d'année connue > Y (les publications sans année ne comptent ni avant ni après ;
     l'ancienne épreuve comptait comme absents les couples à une publication et les publications sans année comme
     « après Y »). Mêmes sources pour 2015 qu'« epreuve » (même graine, même tirage), mêmes scores et mêmes lignes que « epreuve » ; pour
     comparer sur les mêmes sources, chaque bloc est aussi calculé avec l'ancienne définition (clé « …_ancienne »).
-    Troisième groupe depuis le 22/12/2026 : « coeur » (noeuds_coeur, tirage à part), à lire à la place d'« energie_finance »,
+    Troisième groupe : « coeur » (noeuds_coeur, tirage à part), à lire à la place d'« energie_finance »,
     le groupe large, gardé pour comparer. Écrit epreuve_exacte.json après chaque bloc ; reprend les blocs déjà faits.
     Comptes de toutes les sources d'une année lus en une fois (lecture_en_masse)."""
     G = Graphe()
@@ -2249,7 +2241,7 @@ def _epreuve_themes(G, Y, ks, ef, futur_min, exacte=False):
     return res
 
 
-# ================================================================ citations (ajout du 21/12/2026, sans rien changer à ce qui précède)
+# ================================================================ citations
 # Source : brut/openalex/citations/*.parquet (mêmes noms que works/ ; id = numéro W de la publication qui cite,
 # citees = numéros W cités, triés). Une citation compte si la publication qui cite est gardée et possédée par ce fichier
 # (proprio.npy) et si la publication citée est gardée (gardes_ids.npy) ; citations de soi et répétitions écartées.

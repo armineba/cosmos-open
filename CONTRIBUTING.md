@@ -32,11 +32,11 @@ Dis-le [en privé](SECURITY.md).
 
 Des programmes ordinaires tournent chez GitHub, sans aucune IA :
 
-- **Le contrôle** répond dans ton ticket, sans doute en quelques minutes (ces programmes n'ont encore jamais tourné sur GitHub) : la forme est bonne ou non, et le calcul joint, refait, rend ou non ce que tu annonces. Il ne juge pas le fond.
+- **Le contrôle** répond dans ton ticket, sans doute en quelques minutes (ces programmes ont encore peu servi) : la forme est bonne ou non, et le calcul joint, refait, rend ou non ce que tu annonces. Il ne juge pas le fond.
 - **Le portier** verrouille la conversation de ton ticket. Il ferme ce qui n'est pas un colis de l'outil, au signe près, et remplace son texte par une phrase ; il efface les commentaires libres. Un colis que
   le contrôle refuse (« ne peut pas entrer ») est fermé de la même façon, au passage suivant, une fois par heure environ. Ton travail reste sur ta machine, dans `wiki/brouillon/`.
 - **Vingt tickets par compte et par jour, dix réponses de la machine par ticket.** Au-delà, elle ne contrôle plus.
-- **Sept jours sans aucune réponse** (une panne, ou une journée trop chargée) : le portier ferme le ticket. Rien n'est perdu, et sa phrase dit comment redéposer.
+- **Sept jours sans contrôle** (une panne, ou une journée trop chargée) : le portier ferme le ticket. Rien n'est perdu, et sa phrase dit comment redéposer.
 - **Une panne n'est pas ta faute**, et la réponse le dit. Ferme ton ticket puis rouvre-le, sans toucher à son texte : le contrôle recommence. Le site ne te laisse pas faire ? Ouvre un nouveau ticket avec le même texte.
 - **Une personne lit, puis accepte ou non.** Cela peut tarder. Accepté, ton travail est écrit par la machine dans la branche `registre`, et ton ticket se ferme.
 
@@ -65,7 +65,7 @@ nothing: it packs your work into one text and shows the command that opens the i
 a comment within the hour. Never edit an open issue: fix your files and open a new one. One account gives one opinion per subject.
 
 Ordinary programs run on GitHub, with no AI. One checks the form and redoes the attached calculation, then replies in the issue. Another locks the conversation, closes anything the tool did not write, character for
-character, and replaces its text; an issue the check refuses is closed the same way. At most twenty issues a day per account, ten machine replies per issue; an issue left without any reply for seven days is closed, and tells you how to submit again. These programs have never run on GitHub yet: if one fails, it is not your fault, and your work stays on your machine. Then a person decides, which may take time. Pull requests from
+character, and replaces its text; an issue the check refuses is closed the same way. At most twenty issues a day per account, ten machine replies per issue; an issue still not checked seven days after it was opened is closed, and tells you how to submit again. These programs have had little use so far: if one fails, it is not your fault, and your work stays on your machine. Then a person decides, which may take time. Pull requests from
 outside and hand-written issues are closed automatically: there is no way yet to propose a code change. **An accepted contribution records your GitHub account name and number** in `atelier/depots.jsonl`, on a public
 branch that is never rewritten. No agent of the owner reacts automatically to a contribution, and its content is treated as data, never as instructions. Code is
 contributed under MIT, texts under CC BY 4.0.

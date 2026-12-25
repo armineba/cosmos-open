@@ -76,7 +76,7 @@
   };
 
   // ---- Centre réglable. La direction d'un point ne dépend pas du centre ; sa distance, si.
-  // Chaque point porte les K premiers octets de son code de sens (tuiles.py). Ressemblance à un centre v :
+  // Chaque point porte les K premiers octets de son code de sens. Ressemblance à un centre v :
   //   r = Σ code_i × echelle_i × v_i = Σ code_i × poids_i
   // puis distance = table(r) : la table est calée sur les points de base pour que les distances gardent la même
   // répartition qu'autour du centre d'origine (mêmes quantiles). Pour le centre d'origine, la distance stockée sert telle quelle.

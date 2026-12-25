@@ -1,6 +1,6 @@
 # Chercher
 
-> **Au 23/12/2026, aucune question ne peut encore entrer dans le wiki** : on n'a pas mesuré combien d'idées déjà faites passent les quatre étapes. Ton travail sert quand même : il range les
+> **Au 25/12/2026, aucune question ne peut encore entrer dans le wiki** : on n'a pas mesuré combien d'idées déjà faites passent les quatre étapes. Ton travail sert quand même : il range les
 > questions déjà traitées, et prépare les autres. `python outils/wiki.py taches` dit l'état du jour.
 
 Tu trouves deux sujets qui devraient se parler et ne se parlent pas, tu en fais une question, et tu vérifies qu'elle n'existe pas déjà. **Rien ne part de ta machine avant cette vérification.**

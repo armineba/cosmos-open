@@ -16,11 +16,7 @@ import shutil
 import numpy as np
 import pytest
 
-import liens_reels as lr                       # ces imports ne touchent plus à rien : ni dossier courant, ni disque
-try:
-    import predicteur as P
-except ImportError:                             # cosmos/predicteur.py n'est pas dans ce dépôt
-    P = None
+import liens_reels as lr                       # cet import ne touche à rien : ni dossier courant, ni disque
 
 THEMES = [['T11', {'nom': 'Machine Learning', 'sous_champ': 'Artificial Intelligence', 'champ': 'Computer Science', 'domaine': 'Physical Sciences'}],
           ['T22', {'nom': 'Electricity Markets', 'sous_champ': 'Energy Engineering', 'champ': 'Energy', 'domaine': 'Physical Sciences'}],
@@ -307,7 +303,7 @@ def test_absents(monde):
 
 
 def test_absents_par_defaut_absences_vraies(monde):
-    """Par défaut (21/12/2026) : comptes exacts, seules les absences vraies (0 publication commune) sont rendues."""
+    """Par défaut : comptes exacts, seules les absences vraies (0 publication commune) sont rendues."""
     r = sans_lecture(lr.absents(X, taille_min=2, G=monde))
     assert (court(r['resultats'], 'nom', 'n_avec_x'), r['comptes'], r['max_liens']) == ([(C0, 0)], 'exacts', 0)
     r = sans_lecture(lr.absents(X, taille_min=2, absence_graphe=True, G=monde))          # ancien comportement
@@ -549,45 +545,40 @@ def test_noeuds_recollee_en_un_morceau(monde, tmp_path):
 
 
 def test_importer_ne_cree_aucun_dossier(tmp_path):
-    """Un clone neuf reste propre : importer les modules ne crée ni travail/, ni graphe/, ni exemples/, ni même le
-    dossier de sortie — c'est la première ÉCRITURE qui les crée (ici, le journal). Dans un autre processus, sur une
-    copie des modules : l'import a donc vraiment lieu, et rien de cet essai ne touche au dépôt."""
-    if P is None:
-        pytest.skip('cosmos/predicteur.py n\'est pas dans ce dépôt')
+    """Un clone neuf reste propre : importer le module ne crée ni travail/, ni graphe/, ni même le dossier de sortie —
+    c'est la première ÉCRITURE qui les crée (ici, le journal). Dans un autre processus, sur une copie du module :
+    l'import a donc vraiment lieu, et rien de cet essai ne touche au dépôt."""
     import subprocess
     import sys as systeme
     copie = tmp_path / 'cosmos'
     copie.mkdir()
     ici = os.path.dirname(os.path.abspath(lr.__file__))
-    for nom in ('liens_reels.py', 'predicteur.py', 'outils.py', 'reglages.json'):
+    for nom in ('liens_reels.py', 'outils.py', 'reglages.json'):
         shutil.copy2(os.path.join(ici, nom), str(copie / nom))
     code = ('import os, sys\n'
             'sys.path.insert(0, %r)\n'
-            'import liens_reels as lr, predicteur as P\n'
-            'avant = [os.path.exists(d) for d in (lr.TRAVAIL, lr.GRAPHE, P.EXEMPLES, os.path.dirname(lr.JOURNAL))]\n'
+            'import liens_reels as lr\n'
+            'avant = [os.path.exists(d) for d in (lr.TRAVAIL, lr.GRAPHE, os.path.dirname(lr.JOURNAL))]\n'
             'lr.journal("premier ecrit")\n'
             'print("RESULTAT", avant, os.path.exists(os.path.dirname(lr.JOURNAL)))\n' % str(copie))
     r = subprocess.run([systeme.executable, '-c', code], capture_output=True, text=True, encoding='utf-8',
                        env=dict(os.environ, PYTHONIOENCODING='utf-8'), cwd=str(tmp_path), timeout=300)
     assert r.returncode == 0, r.stderr[-2000:]
     dit = [l for l in r.stdout.splitlines() if l.startswith('RESULTAT')]
-    assert dit == ['RESULTAT [False, False, False, False] True'], (r.stdout[-800:], r.stderr[-500:])
+    assert dit == ['RESULTAT [False, False, False] True'], (r.stdout[-800:], r.stderr[-500:])
 
 
 def test_importer_ne_change_pas_le_dossier_courant(tmp_path):
-    """Importer un module ne doit rien changer chez qui l'importe : liens_reels.py ne déplace plus le dossier courant
-    (l'entraînement de nuit le recharge à chaque passe, et six modules l'importent). Les deux seuls chemins qui en
-    dépendaient sont devenus entiers : le glob des publications et le dossier des citations. Dans un autre processus,
-    sur une copie des modules, lancé depuis un dossier qui n'est PAS la racine de la copie — sinon un chdir vers cette
-    racine ne se verrait pas."""
-    if P is None:
-        pytest.skip('cosmos/predicteur.py n\'est pas dans ce dépôt')
+    """Importer un module ne doit rien changer chez qui l'importe : liens_reels.py ne déplace pas le dossier courant.
+    Deux chemins en dépendraient s'ils n'étaient pas entiers : le glob des publications et le dossier des citations. Dans
+    un autre processus, sur une copie du module, lancé depuis un dossier qui n'est PAS la racine de la copie — sinon un
+    chdir vers cette racine ne se verrait pas."""
     import subprocess
     import sys as systeme
     copie = tmp_path / 'cosmos'
     copie.mkdir()
     ici = os.path.dirname(os.path.abspath(lr.__file__))
-    for nom in ('liens_reels.py', 'predicteur.py', 'outils.py', 'reglages.json'):
+    for nom in ('liens_reels.py', 'outils.py', 'reglages.json'):
         shutil.copy2(os.path.join(ici, nom), str(copie / nom))
     works = tmp_path / 'brut' / 'openalex' / 'works'          # une publication pour que le glob ait quelque chose à rendre
     works.mkdir(parents=True)
@@ -597,7 +588,7 @@ def test_importer_ne_change_pas_le_dossier_courant(tmp_path):
     code = ('import json, os, sys\n'
             'sys.path.insert(0, %r)\n'
             'avant = os.getcwd()\n'
-            'import liens_reels as lr, predicteur as P\n'
+            'import liens_reels as lr\n'
             'print("RESULTAT", json.dumps({"bouge": os.getcwd() != avant,\n'
             '                              "sources": lr.fichiers_sources(),\n'
             '                              "citations_entier": os.path.isabs(lr.SOURCES_CIT)}))\n' % str(copie))
@@ -616,7 +607,7 @@ def test_importer_ne_change_pas_le_dossier_courant(tmp_path):
 
 def test_un_ancien_fichiers_json_a_des_chemins_relatifs_et_marche_quand_meme(monde, tmp_path):
     """Les `fichiers.json` déjà sur le disque gardent des chemins RELATIFS à la racine du dépôt : le module changeait
-    alors de dossier à son import (la vraie carte en a 1 898 au 23/12/2026). Il ne le fait plus, donc un chemin relatif
+    alors de dossier à son import. Il ne le fait plus, donc un chemin relatif
     se résout sur RACINE et non sur le dossier courant. Sans cela, « lien » annoncerait « titres indisponibles » alors
     que les fichiers sont là — une absence affirmée sans être mesurée, selon le seul dossier d'où l'on a lancé la
     commande. Contrôlé depuis deux dossiers différents."""
@@ -658,7 +649,7 @@ def test_voisinage_exact_memes_comptes_avec_un_fil_et_avec_plusieurs(monde, monk
 
 def test_absents_memes_listes_avec_un_fil_et_avec_plusieurs(monde, monkeypatch, tmp_path):
     """« absents » rend la même réponse — listes, comptes, phrase de lecture — avec une lecture à la fois et avec huit."""
-    monkeypatch.setattr(lr, 'DRAPEAU_JEU', str(tmp_path / 'aucune_partie.txt'))    # l'essai ne dépend pas de l'état de la machine
+    monkeypatch.setattr(lr, 'DRAPEAU_JEU', str(tmp_path / 'aucune_pause.txt'))    # l'essai ne dépend pas de l'état de la machine
     monkeypatch.setattr(lr, 'PAS_LECTURE', 3)
     un = lr.absents(X, taille_min=2, G=monde, fils=1)
     assert un['resultats'] and un == lr.absents(X, taille_min=2, G=monde, fils=8) == lr.absents(X, taille_min=2, G=monde, fils=None)
@@ -669,15 +660,15 @@ def test_absents_memes_listes_avec_un_fil_et_avec_plusieurs(monde, monkeypatch, 
 
 def test_fils_lecture_reglage_et_drapeau_de_jeu(monkeypatch, tmp_path):
     """Le réglage : la demande, sinon l'environnement, sinon le défaut ; borné à 32 ; et une seule lecture en vol tant
-    que le drapeau de jeu existe (aucune lecture lourde pendant une partie)."""
-    drapeau = tmp_path / 'jeu_en_cours.txt'
+    que le fichier de pause existe (aucune lecture lourde pendant une pause)."""
+    drapeau = tmp_path / 'pause.txt'
     monkeypatch.setattr(lr, 'DRAPEAU_JEU', str(drapeau))
     monkeypatch.delenv('COSMOS_FILS_LECTURE', raising=False)
     assert lr.fils_lecture() == lr.FILS_LECTURE and lr.fils_lecture(0) == lr.FILS_LECTURE
     assert (lr.fils_lecture(3), lr.fils_lecture(1000), lr.fils_lecture(-5)) == (3, 32, 1)
     monkeypatch.setenv('COSMOS_FILS_LECTURE', '5')
     assert lr.fils_lecture() == 5 and lr.fils_lecture(3) == 3          # la demande passe avant l'environnement
-    drapeau.write_text('partie en cours', encoding='utf-8')
+    drapeau.write_text('pause demandée', encoding='utf-8')
     assert lr.fils_lecture() == lr.fils_lecture(32) == 1
 
 
@@ -805,24 +796,6 @@ def test_lecture_groupee_egale_source_par_source(monde, monkeypatch, bloc, budge
             assert np.array_equal(l['avant'], ex['total' if Y is None else 'avant'])
             assert Y is None or np.array_equal(l['apres'], ex['apres'])
             assert np.array_equal(l['cit'], sum(C.flux_noeud(monde, x, 2026 if Y is None else Y)))
-
-
-def test_citations_de_couples_choisis(monde, monkeypatch):
-    """predicteur.citations_des_couples (une lecture, seulement les cibles voulues) = lecture_en_masse, qui compte tout."""
-    if P is None:
-        pytest.skip('cosmos/predicteur.py n\'est pas dans ce dépôt')
-    monkeypatch.setattr(P, 'LIENS', lr.SORTIE)
-    monkeypatch.setattr(P, 'JOURNAL', lr.JOURNAL)                                           # sinon il écrit dans le vrai journal
-    tous = [i for i in range(monde.NN) if len(monde.places(i))]
-    X, Y = (np.array(v) for v in zip(*[(a, b) for a in tous for b in tous if a != b and (a + b) % 3]))
-    o = np.random.default_rng(0).permutation(len(X))                                        # dans le désordre, comme les pistes
-    X, Y = X[o], Y[o]
-    lu = lr.lecture_en_masse(monde, lr.Citations(), tous, None)
-    r = P.citations_des_couples(monde, X, Y)
-    assert r.tolist() == [int(lu(a)['cit'][b]) for a, b in zip(X.tolist(), Y.tolist())] and r.max() > 1 and (r == 0).any()
-    assert len(P.citations_des_couples(monde, X[:0], Y[:0])) == 0
-    monkeypatch.setattr(P, 'LIENS', str(lr.SORTIE) + '_absent')
-    assert P.citations_des_couples(monde, X[:3], Y[:3]).tolist() == [-1, -1, -1]
 
 
 @pytest.mark.parametrize('cout', [4e-4, 0])                           # 0 : toujours au hasard
@@ -1000,11 +973,7 @@ def test_seuil_du_vocabulaire(monde, tmp_path):
         gc.collect()
 
 
-# ---------------------------------------------------------------- défauts relevés par la relecture (21/12/2026), corrigés depuis
-def defaut(raison, raises=AssertionError):
-    return pytest.mark.xfail(strict=False, raises=raises, reason=raison)
-
-
+# ---------------------------------------------------------------- défauts réparés
 def test_defaut_absents_compte_exact(monde):
     vrai = {d['nom']: d['n_avec_x'] for d in lr.absents(X, taille_min=2, max_liens=1, G=monde)['resultats']}
     assert vrai == {C0: 0, C1: 1}

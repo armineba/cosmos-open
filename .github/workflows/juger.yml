@@ -3,7 +3,6 @@
 #   juger     contrôle la forme et refait le calcul, dans une cage (juge/cage.sh) ; ne peut que lire le code, et seule sa première étape a le jeton ; aucun secret, et la machine est jetée après
 #   repondre  écrit la réponse ; peut écrire sur les tickets, n'exécute rien de ce qu'elle reçoit
 # Le texte du ticket passe d'une tâche à l'autre serré en base64, puis dans un fichier : jamais dans une ligne de commande. Aucun programme d'un autre éditeur n'est employé.
-# Essayé sur GitHub le 24/12/2026, dépôt privé, sur des réservations. Un calcul déposé par un ticket : pas encore vu ; la cage, elle, a été essayée à part.
 name: juger
 on:
   issues:

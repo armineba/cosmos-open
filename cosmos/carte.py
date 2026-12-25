@@ -25,8 +25,8 @@ MÉTHODE
              plusieurs processus préparent les textes, un seul calcule sur la carte graphique
   moissons   lit puis place les moissons             -> places/moissons.parquet
              un texte déjà lu ne l'est jamais deux fois, même si moissons.parquet a changé ; la lecture se fait dans un
-             programme à part, qui rend toute la carte graphique tant que l'utilisateur joue (DRAPEAU_JEU) et reprend seul ;
-             arrêt propre s'il reste moins de 50 Go libres (DISQUE_MIN). Ne pas lancer « dedoublonner.py moissons » pendant ce temps
+             programme à part, qui rend toute la carte graphique tant que le fichier de pause existe (DRAPEAU_JEU) et reprend seul ;
+             arrêt propre s'il reste moins de 50 Go libres (DISQUE_MIN)
   adopter ANCIEN.parquet
              rend utilisables les vecteurs lus avant le 23/12/2026 (tranche_*.npy, sans empreintes) : ANCIEN est la copie du
              moissons.parquet qui a servi à les lire, faite en gardant sa date (cp -p). 1 000 textes sont relus d'abord ; un seul écart et rien n'est adopté
@@ -51,7 +51,7 @@ from outils import (CACHE, LONGUEUR_MOISSON, RACINE, REGLAGES, Modele, base, cel
 os.chdir(RACINE)
 F_CARTE = os.path.join(CACHE, 'carte.pt')
 PLACES = os.path.join(CACHE, 'places')
-GARDES = os.path.join(CACHE, 'gardes.parquet')            # liste des publications gardées (dedoublonner.py)
+GARDES = os.path.join(CACHE, 'gardes.parquet')            # liste des publications gardées, sans doublons
 FRAIS = os.path.join(CACHE, 'frais.parquet')              # fiches récentes absentes de l'instantané
 MOISSONS = os.path.join(CACHE, 'moissons.parquet').replace('\\', '/')
 CLES = [c['cle'] for c in REGLAGES['constellations']]
@@ -491,13 +491,13 @@ def oeuvres():
 
 
 # ---------------------------------------------------------------- étape « moissons »
-DRAPEAU_JEU = fichier_de_pause()                           # tant qu'il existe, l'utilisateur joue : rien sur la carte graphique ; '' : pas de pause sur cette machine
+DRAPEAU_JEU = fichier_de_pause()                           # tant qu'il existe : rien sur la carte graphique ; '' : pas de pause sur cette machine
 VECTEURS = os.path.join(CACHE, 'moissons_vecteurs')
-TRANCHE = 10000                                            # textes lus d'un coup (environ 40 s) : le jeu n'attend pas plus longtemps
+TRANCHE = 10000                                            # textes lus d'un coup (environ 40 s) : une pause demandée n'attend pas plus longtemps
 PAUSE_JEU, TROP_DE_MEMOIRE, ORPHELINE, DISQUE_PLEIN = 3, 4, 5, 6      # codes de sortie de la lecture
-CALME = 20 * 60                                            # secondes de suite sans drapeau avant de reprendre : il disparaît 5 à 10 minutes entre deux parties
+CALME = 20 * 60                                            # secondes de suite sans fichier de pause avant de reprendre
 MEMOIRE_MAX = {'vive_mo': 6144, 'carte_mo': 4096}          # relevées après la première tranche ; au-delà, la lecture s'arrête
-DISQUE_MIN = 50                                            # Go à laisser libres sur le disque de brut/_cosmos ; en dessous, arrêt propre. 100 jusqu'au 24/12/2026, pour une lecture de 18 Go
+DISQUE_MIN = 50                                            # Go à laisser libres sur le disque de brut/_cosmos ; en dessous, arrêt propre
 
 
 def place_libre():
@@ -505,16 +505,16 @@ def place_libre():
 
 
 def attendre_la_fin_du_jeu(vue=False, pas=30):
-    """Attend CALME secondes sans partie si une partie est en cours, ou si la lecture vient d'en voir une (« vue ») ; sinon, rien."""
+    """Attend CALME secondes sans pause si une pause est demandée, ou si la lecture vient d'en voir une (« vue ») ; sinon, rien."""
     if vue or en_pause(DRAPEAU_JEU):
         note('attente, rien n\'est gardé sur la carte graphique ; raison : %s' % (
-            'partie en cours, %s existe' % en_pause(DRAPEAU_JEU) if en_pause(DRAPEAU_JEU) else
-            'la lecture s\'est arrêtée pour une partie, mais %s n\'existe plus (normal si elle vient de finir, à regarder si cette ligne revient)' % DRAPEAU_JEU))
+            'pause demandée, %s existe' % en_pause(DRAPEAU_JEU) if en_pause(DRAPEAU_JEU) else
+            'la lecture s\'est arrêtée pour une pause, mais %s n\'existe plus (normal si elle vient de finir, à regarder si cette ligne revient)' % DRAPEAU_JEU))
         calme = 0
         while calme < CALME:
             time.sleep(pas)
             calme = 0 if en_pause(DRAPEAU_JEU) else calme + pas
-        note('plus de partie depuis %d s : reprise' % CALME)
+        note('plus de pause depuis %d s : reprise' % CALME)
 
 
 def textes_moissons(fichier):
@@ -640,7 +640,7 @@ def moissons():
     refait = 'moissons.parquet a été refait pendant la lecture : relancer « moissons » (ce qui est lu est gardé)'
     reste, code = len(lignes_a_lire(voulues)), 0
     while reste:
-        attendre_la_fin_du_jeu(vue=code == PAUSE_JEU)      # le drapeau a pu disparaître pendant que la lecture s'arrêtait
+        attendre_la_fin_du_jeu(vue=code == PAUSE_JEU)      # le fichier de pause a pu disparaître pendant que la lecture s'arrêtait
         code = lancer_lecture()
         if os.path.getmtime(MOISSONS) != date_source:      # la lecture a suivi le nouveau fichier : l'ancien n'avancera plus
             sys.exit(refait)
@@ -676,7 +676,7 @@ def adopter(ancien, essais=1000, seuil=0.99):
     if not tranches:
         return note('rien à adopter')
     if en_pause(DRAPEAU_JEU):
-        sys.exit('partie en cours : à relancer après')
+        sys.exit('pause demandée : à relancer après')
     if not os.path.exists(ancien):
         sys.exit('%s n\'existe pas' % ancien)
     vieilles, dater = [f for _, f in tranches if perime(f, ancien)], lambda f: time.strftime('%d/%m/%Y %H:%M', time.localtime(os.path.getmtime(f)))

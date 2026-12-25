@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Ce que la relecture adverse du lanceur a trouvé, un essai par défaut. Chacun échoue sur la version relue.
+"""Ce que la relecture adverse du lanceur a trouvé, un essai par défaut. Chacun échouait sur la version d'avant.
 
 Le lanceur y est lancé comme le fait une personne : un programme à part, dans un dossier donné, avec de faux agents ; ni compte, ni réseau, ni clé."""
 import http.client
@@ -312,7 +312,7 @@ def test_verifie_seulement_avec_une_empreinte_attendue(tmp_path, juste):
 
 @pytest.mark.parametrize('mots', [['--edition', 'https://127.0.0.1:9/x/'], ['--edition', 'https://127.0.0.1:9/x/', '--empreinte', ''], ['--edition', 'ici', '--empreinte', ''], ['--edition', 'ici', '--empreinte', 'a517']])
 def test_rien_ne_s_installe_de_loin_sans_empreinte(tmp_path, capsys, monkeypatch, mots):
-    """Sans elle, n'importe qui peut avoir fabriqué cette édition, et ses réponses. Vide, c'est une variable oubliée, pas un choix (relecture « miroir menteur », 24/12/2026)."""
+    """Sans elle, n'importe qui peut avoir fabriqué cette édition, et ses réponses. Vide, c'est une variable oubliée, pas un choix."""
     monkeypatch.setattr(la, 'Lanceur', lambda *a: pytest.fail('accepté'))      # sinon un lanceur qui l'accepte s'ouvre pour de bon, et l'essai ne finit jamais
     with pytest.raises(SystemExit) as e:
         la.principal(['--sans-fenetre', '--donnees', str(tmp_path / 'd'), *mots])

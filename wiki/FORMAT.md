@@ -97,7 +97,7 @@ le chemin pour tirer deux pages plus étroites de la même page large.
 Un numéro K… ou T… ne vaut que pour la version des données écrite dans la page. Le nom fait foi.
 
 **La carte ne prouve jamais qu'une question n'existe pas déjà.** Au 22/12/2026, 31 pages à zéro publication commune dans la carte avaient été contrôlées
-en ligne : aucune n'était libre. 25 étaient déjà traitées, et quelqu'un travaillait sur les 6 autres. À cette date, il manque aussi à la carte
+en ligne : aucune n'était libre. 25 étaient déjà traitées, et quelqu'un travaillait sur les 6 autres. À cette date, il manquait aussi à la carte
 affichée tout ce qui a été récolté hors d'OpenAlex, et environ 0,3 % des publications d'OpenAlex. Et la carte ne dit quelque chose d'une page
 que si A **et** B sont des noms de sujets qu'elle connaît, avec leur numéro. Une situation décrite en quelques mots, comme « five-minute electricity
 prices », n'en est pas un. Alors la carte ne dit rien : seule la recherche en ligne compte.
@@ -182,7 +182,9 @@ s'ouvrir), et n'y lance rien toi-même : `python outils/wiki.py lancer tent-…`
 
 En-tête : format, identifiant, problématique, **fichier rejoué** (tent-… ou controle-…), agent, **lu par** (facultatif, comme pour un contrôle), date, **résultat** (identique
 ou contesté), et **réponse retrouvée** (facultatif) : l'empreinte que `python outils/wiki.py lancer tent-…` a trouvée. Laisse-la vide : l'outil la
-prend lui-même dans `brouillon/refait-tent-….json`, que cette commande écrit. Ce qu'un programme affiche peut imiter l'outil ; ce fichier, non.  Sections : Ce qui a été refait, Écarts, Sources (facultatif). L'auteur ne peut pas se rejouer lui-même.
+prend lui-même dans `brouillon/refait-tent-….json`, que cette commande écrit. Ce qu'un programme affiche peut imiter l'outil ; ce fichier, non.
+
+Sections : Ce qui a été refait, Écarts, Sources (facultatif). L'auteur ne peut pas se rejouer lui-même.
 
 **La recherche de démenti** est un rejeu avec une ligne de plus, **étape** : démenti. Elle ne s'écrit pas à la main : `python outils/wiki.py dementi fichier.json`
 la tire de ce que l'agent a trouvé ([consignes/dementi.md](consignes/dementi.md)). Rien ne répond à la question : un rejeu « identique ». Un doute : « contesté ».

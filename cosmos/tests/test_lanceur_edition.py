@@ -264,9 +264,8 @@ def test_une_edition_fermee_se_deplace(tmp_path, juste, petits_morceaux):  # noq
         assert c.lecteur.ferme
 
 
-@pytest.mark.skipif(not ed.COMPARE, reason='ce portable.py range un bloc avant de le comparer')
 def test_un_bloc_faux_n_entre_pas_dans_le_cache(tmp_path, juste, petits_morceaux):  # noqa: F811
-    """Un site qui ment le temps d'une lecture ne doit pas laisser ses mensonges sur le disque : chacun serait redemandé, un par un, à la lecture suivante (relecture « miroir menteur », 24/12/2026)."""
+    """Un site qui ment le temps d'une lecture ne doit pas laisser ses mensonges sur le disque : chacun serait redemandé, un par un, à la lecture suivante."""
     chez_lui = tmp_path / 'site'
     shutil.copytree(juste, chez_lui)
     bons = {f: (chez_lui / f).read_bytes() for f in os.listdir(chez_lui)}
@@ -291,7 +290,6 @@ def test_un_bloc_faux_n_entre_pas_dans_le_cache(tmp_path, juste, petits_morceaux
 
 
 # ================================================================ attendre, et s'arrêter quand on le demande
-@pytest.mark.skipif(not hasattr(P, 'Verrou'), reason='ce portable.py date ses verrous au lieu de les tenir')
 def test_un_verrou_tenu_par_un_autre(tmp_path, juste):  # noqa: F811
     """L'écran dit qu'on attend un autre programme, la pause est entendue, et son verrou reste à lui. Celui d'un programme mort ne retient personne."""
     with Depot(juste) as d:
@@ -316,28 +314,6 @@ def test_un_verrou_tenu_par_un_autre(tmp_path, juste):  # noqa: F811
         t0 = time.time()
         L.preparer()
         assert L.etat['cosmos']['phase'] == 'pret' and time.time() - t0 < 10
-
-
-@pytest.mark.skipif(hasattr(P, 'Verrou'), reason='ce portable.py tient ses verrous au lieu de les dater')
-def test_un_verrou_reste_la(tmp_path, juste):  # noqa: F811
-    """Un lanceur coupé net laisse un verrou. On attend deux minutes au plus, l'écran le dit, et la pause est entendue. Daté du futur, il ne serait jamais tombé."""
-    with Depot(juste) as d:
-        L = ouvrir(tmp_path, d.adresse, jusque=None)
-        ici = os.path.join(L.editions, 'petite')
-        os.makedirs(ici)
-        v = os.path.join(ici, 'publications_00.bin.verrou')
-        poser(b'', v)
-        os.utime(v, (time.time() + 3600,) * 2)
-        f = threading.Thread(target=L.preparer, daemon=True)
-        f.start()
-        fin = time.time() + 20
-        while not L.etat['cosmos'].get('attente') and time.time() < fin:
-            time.sleep(0.05)
-        assert L.etat['cosmos']['attente'] is True and os.path.getmtime(v) < time.time() + 5
-        t0 = time.time()
-        L.pause.set()
-        f.join(20)
-        assert L.etat['cosmos'] == {'phase': 'pause'} and time.time() - t0 < 5 and os.path.exists(v)
 
 
 def test_relire_ce_qui_est_la_n_est_pas_attendre_un_autre(tmp_path, monkeypatch):

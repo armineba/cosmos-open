@@ -25,22 +25,15 @@ La page montre :
 - les sujets vérifiés du [wiki](../wiki/README.md), chacun avec son trait, sa fiche et sa page. Les mêmes sont en texte dans
   [wiki/INDEX.md](../wiki/INDEX.md).
 
-**Au 23/12/2026, aucun sujet n'est vérifié : la carte n'a donc aucun trait.** La page le dit et donne le nombre de pistes en attente.
+**Au 25/12/2026, aucun sujet n'est vérifié : la carte n'a donc aucun trait.** La page le dit et donne le nombre de pistes en attente.
 
 Ce qui manque : le nuage des publications, les noms des régions, la recherche et le choix d'un autre centre.
 
 Le curseur du bas, « Distances », rapproche ou écarte ce qui est loin du centre. Les nombres sur les cercles sont ces distances : 0 au
 centre, 1 au plus loin.
 
-**Peut-on avoir les publications ?** Pour les interroger, oui : [PORTABLE.md](PORTABLE.md). Pour les voir ici, pas encore. Une édition légère de 43 Mo existe, mais elle n'est distribuée nulle part :
-la décision n'est pas prise, et il n'y a personne à qui la demander. Le jour où elle le sera, cette commande la vérifiera et la rangera ; il
-suffira ensuite de relancer la première :
-
-```
-python cosmos/vitrine.py installer FICHIER.zip f4cefa0b57f8bc5d5a445b74b1d6e401760e0796a9fb9b96e1cf75da0e51897b
-```
-
-Le long code est l'empreinte de l'archive du 22/12/2026. Si le fichier est abîmé ou si ce n'est pas le bon, la commande le refuse.
+**Peut-on avoir les publications ?** Pour les interroger, oui : [PORTABLE.md](PORTABLE.md). Pour les voir ici, pas encore : l'édition légère décrite plus bas n'est
+pas distribuée.
 
 **Options.** `python cosmos/serveur.py --help` les montre toutes : un nombre pour changer de port, et `--reseau`. Sans cette dernière, la
 page n'est lisible que depuis ta machine. `--reseau` l'ouvre à **tous les appareils de ton réseau**, pas seulement à ton téléphone : tu
@@ -97,7 +90,9 @@ ceux de la carte complète. Ce qui manque, ce sont les points un par un : une pu
 On ne peut pas y taper une phrase libre : cela demande le moteur. On peut chercher un thème, une région ou un sujet, et le
 mettre au centre.
 
-## La donner en simples fichiers
+## Donner l'édition légère en simples fichiers (pour qui l'a)
+
+Ces commandes partent de l'édition légère. Sans elle, elles s'arrêtent et le disent.
 
 ```
 python cosmos/vitrine.py site DOSSIER --paliers 2
@@ -108,7 +103,8 @@ convient, sans réglage. Aucun fichier ne dépasse 14 Mo. Les sujets vérifiés 
 Ouvrir `index.html` par un double-clic ne marche pas : les navigateurs l'interdisent, et la page l'explique.
 
 Pour donner seulement les données, à quelqu'un qui a le dépôt : `python cosmos/vitrine.py archive FICHIER.zip` écrit l'archive
-de 43 Mo et affiche son empreinte.
+de 43 Mo et affiche son empreinte. Qui la reçoit la range avec `python cosmos/vitrine.py installer FICHIER.zip EMPREINTE` : un fichier
+abîmé, ou un autre que le bon, est refusé.
 
 ## Et la carte complète ?
 
@@ -129,7 +125,7 @@ depuis zéro demande bien plus : toute la collecte, une carte graphique et de lo
 
 `python cosmos/serveur.py --ouvrir` opens the map in your browser (Python 3.9+, nothing to install). This page does not show the 312 million
 publications behind the map; other commands query them ([PORTABLE.md](PORTABLE.md), in French). A fresh clone shows the 26 broad
-fields of research as landmarks, and the verified topics of the [wiki](../wiki/README.md). A topic is listed only after two agents
+fields of research as landmarks, and the verified subjects of the [wiki](../wiki/README.md). A subject is listed only after two agents
 searched online, each on their own, a third one reviewed their work, and a fourth one tried to refute it, without finding anything identical.
-This check can miss an idea that already exists; the page says how often, when it has been measured. Each topic is a link that publications have not made between
-a field where the answer would help (A) and a topic from elsewhere (B). As of 23 December 2026, no topic has passed these steps, so the map has no line yet.
+This check can miss an idea that already exists; the page says how often, when it has been measured. Each subject is a link that publications have not made between
+a field where the answer would help (A) and a topic from elsewhere (B). As of 25 December 2026, no subject has passed these steps, so the map has no line yet.

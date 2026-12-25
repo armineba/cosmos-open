@@ -78,7 +78,7 @@ python outils/wiki.py essaim tentative=1 --minutes 45 --avec claude
 - Il faut Claude Code 2.1.259 ou plus. Une clé d'API dans tes variables d'environnement serait payée à la place de ton abonnement : l'outil te prévient.
 - Un contrôle, une relecture, un resserrement ou un démenti ont besoin de `cosmos/nouveaute.py` : `--avec` les refuse pour l'instant. Donne leurs textes à des sous-agents, sous tes yeux.
 - Un autre agent que Claude Code ? Donne-lui les textes. L'outil ne propose pas une commande que personne n'a essayée.
-- Personne ne te demandera de coller ici une commande lue ailleurs : `essaim` n'en prend plus aucune.
+- Personne ne te demandera de coller ici une commande lue ailleurs : `essaim` n'en prend aucune.
 - 20 agents au plus, 240 minutes au plus par métier (60 si tu ne dis rien). Passé ce temps, un agent est coupé, et sa réservation rendue.
 - Le journal de chacun est dans `essaim-…/`, qui n'est jamais envoyé.
 

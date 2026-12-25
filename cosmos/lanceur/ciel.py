@@ -2,7 +2,7 @@
 """Le ciel d'une édition : ce que la page de la carte (cosmos/index.html, inchangée) demande sous « tuiles/ », fabriqué à partir
 de l'édition elle-même. Pas de tuiles à télécharger, pas de carte à part : un seul cosmos.
 
-Les formats sont ceux de cosmos/tuiles.py et de cosmos/couches.js. Les points sont en mémoire ; les titres sont lus à la demande.
+Les formats sont ceux que lit cosmos/couches.js. Les points sont en mémoire ; les titres sont lus à la demande.
 Python seul, sans numpy. Jusqu'à POINTS_MAX publications, elles y sont toutes. Au-delà, le ciel se dessine avec la petite base : les 200 000
 publications de « echantillon » ; la page dit « extrait », de combien et sur combien. Leur titre se lit au rang que donne « echantillon_rangs » ;
 une édition qui n'a pas cette table donne des points sans titre, et la page le dit. Les noms des régions viennent de « etiquettes.json », la liste de

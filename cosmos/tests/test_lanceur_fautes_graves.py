@@ -2,7 +2,7 @@
 """Les gardes du lanceur qu'aucun essai ne voyait tomber (24/12/2026) : une faute glissée dans chacune passait tous les essais.
 
 Chaque essai joue ce que fait un inconnu (un site menteur, un texte piégé, un programme posé à côté, un autre compte de l'ordinateur) et regarde ce qui est lancé, montré, écrit ou refusé.
-Entre crochets, à la fin de la première ligne : la faute de rapports_cloud/mutations_lanceur_5/fautes.md que l'essai voit. Rien ne sort de la machine : les sites sont des dossiers, les agents sont faux."""
+Entre crochets, à la fin de la première ligne : le numéro de la faute glissée que l'essai voit. Rien ne sort de la machine : les sites sont des dossiers, les agents sont faux."""
 import contextlib
 import json
 import os

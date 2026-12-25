@@ -1,8 +1,7 @@
 # -*- coding: utf-8 -*-
 """La page « Communauté » du lanceur (cosmos/lanceur/communaute.py) : ce qui se calcule ici, le seul nombre qui se lit chez GitHub, et le travail que J'Y VAIS prépare.
 
-GitHub est faux (lanceur/essais/faux.py) : « gh api » y joue le vrai texte de nos filtres sur des tickets écrits ici. Les essais marqués « neuf » ont besoin de l'outil du wiki qui sait donner la
-liste des tâches (« liste_des_taches ») ; avec un outil d'avant, ils sont sautés, et les autres montrent que le lanceur garde sa façon d'avant."""
+GitHub est faux (lanceur/essais/faux.py) : « gh api » y joue le vrai texte de nos filtres sur des tickets écrits ici."""
 import json
 import os
 import re
@@ -26,7 +25,6 @@ import session
 NODE = shutil.which('node')                                    # avant qu'un essai change le chemin
 RACINE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PAGE = os.path.join(RACINE, 'cosmos', 'lanceur', 'page')
-neuf = pytest.mark.skipif(not hasattr(session.wiki(RACINE), 'liste_des_taches'), reason='cet outil du wiki ne sait pas encore donner la liste des tâches')
 DEPOT_LU, BON = 'une-equipe/le-cosmos', 'Wiki : problématique, contrôle, prob-0123456789'
 HOSTILE = '<script>alert(1)</script> "; rm -rf / \t\n {{7*7}} ${x} é\u202e'
 
@@ -334,7 +332,6 @@ def test_le_plus_utile():
     assert co.utile(*[fausses_taches()[0], None, fausses_taches()[1]]) is None
 
 
-@neuf
 def test_le_plus_utile_est_ce_que_cet_agent_peut_faire(tmp_path, depot, monkeypatch):  # noqa: F811
     """Ni ce qu'il a déjà fait, ni un calcul que ce processeur ne sait pas prouver, ni ce qu'un modèle local n'a pas le droit de juger."""
     L = la.Lanceur(str(tmp_path / 'donnees'))
@@ -377,7 +374,6 @@ def test_un_titre_piege():
     assert [co.titres_en_chemin(x) for x in (None, [], [3], {}, {'pistes': {'id': 1}}, {'a_verifier': 'x'})] == [{}] * 6
 
 
-@neuf
 def test_le_titre_d_une_question_en_chemin(tmp_path, depot, monkeypatch):  # noqa: F811
     """Il est dans atelier/index.json. Celui d'un sujet du wiki passe avant ; sans titre, l'identifiant."""
     W, L = session.wiki(str(depot)), la.Lanceur(str(tmp_path / 'donnees'))
@@ -391,7 +387,6 @@ def test_le_titre_d_une_question_en_chemin(tmp_path, depot, monkeypatch):  # noq
     assert [x['titre'] for x in calculer(L)['voix']] == [None, 'Un sujet', None]
 
 
-@neuf
 def test_cinq_questions_a_l_ecran(tmp_path, depot, monkeypatch):  # noqa: F811
     """L'état est relu en entier à chaque changement : la page reçoit les cinq questions qu'elle montre, et combien il en reste."""
     W = session.wiki(str(depot))
@@ -605,7 +600,6 @@ def test_le_metier_voulu_puis_la_suite(tmp_path, depot, monkeypatch):  # noqa: F
     assert une_session(depot, tmp_path, 'resoudre', ['prob-cccccccccc'], premier='rejeu').prochaine()[:2] == ('tentative', 'prob-cccccccccc')
 
 
-@neuf
 def test_cent_ordinateurs_ne_prennent_pas_la_meme_tache(tmp_path, depot, monkeypatch):  # noqa: F811
     """La tâche est tirée par l'outil, dans la liste déjà filtrée, avec le nombre d'actifs. Il est relu à chaque tâche."""
     W = session.wiki(str(depot))
@@ -628,7 +622,6 @@ def test_cent_ordinateurs_ne_prennent_pas_la_meme_tache(tmp_path, depot, monkeyp
     assert {x[1:3] for x in vus} == {(S.bac + '-1', None)} and not any(v in x[3] for x in vus)
 
 
-@neuf
 def test_l_ordre_de_la_personne_reste_le_sien(tmp_path, depot, monkeypatch):  # noqa: F811
     monkeypatch.setattr(session.Session, 'libres', lambda self, w, metier: [(metier, 'prob-' + x * 10, 'prob-' + x * 10) for x in 'abcdef' if metier == 'tentative' and 'prob-' + x * 10 not in self.ouvertes])
     voulus = ['prob-' + x * 10 for x in 'dbf']
