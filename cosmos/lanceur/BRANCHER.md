@@ -34,6 +34,7 @@ Le programme est cherché dans le chemin de la machine, relu à chaque « cherch
 
 Deux variables lui disent où il est, et nos outils les lisent : `COSMOS_BAC`, l'adresse de son dossier, et `COSMOS_CONFIE`, la question qu'on lui confie (`prob-…`), vide si sa tâche n'en est pas une. Avec elles, `wiki.py` ne montre du brouillon que cette question et celles que l'agent a créées, et n'accepte que son nom : le dernier morceau de `COSMOS_BAC`. Le lanceur les pose, l'agent ne les change pas.
 Une troisième n'est là que si la personne a touché la case « Mon nom au tableau » dans RÉGLAGES : `WIKI_NOM_AU_TABLEAU`, `oui` ou `non`. L'outil du wiki la lit à chaque dépôt ; ce choix est le sien, pas celui de l'agent.
+Si le lanceur a été ouvert depuis une session de Claude Code, il retire d'abord les variables de cette session (jeton de messagerie, compte) : l'agent ne les reçoit pas.
 
 ## Ce que l'agent écrit
 
