@@ -11,6 +11,9 @@
 // quelques-uns sont chargés. Chaque point chargé « vaut » alors total / chargés points : il est dessiné plus large
 // et sa lumière est réglée pour que la cellule garde la même clarté quel que soit le nombre de points chargés.
 //
+// Forme d'un point : un cœur net (petit disque plein, bord adouci sur un pixel réel) et, dès 3 pixels de tache, un halo
+// faible autour. Le cœur fait qu'on voit un point ; le halo et le recouvrement des points font la lueur des zones denses.
+//
 //   Cosmos.rendu.init(toile)                         prépare tout ; rend false si WebGL 2 manque
 //   Cosmos.rendu.creerCouche(cle, base, capacite, T, k)   base : ArrayBuffer de base.bin ; capacite : points de détail possibles ;
 //                                                    T : octets par point ; k : octets de code (32, ou 0 sans code)
@@ -88,8 +91,8 @@ uniform float u_max;
 uniform float u_etoile;     // diamètre maximal d'un vrai point (cellule entièrement chargée)
 uniform float u_foyer;      // profondeur de la cible, depuis l'œil
 uniform float u_tranche;    // mise au point : épaisseur de la tranche de profondeur éclairée autour de la cible (immense = tout)
-out vec3 v_coul;
-out float v_taille;
+flat out vec3 v_coul;       // couleur et éclat du cœur
+flat out vec3 v_forme;      // rayon de la tache, rayon extérieur du cœur (pixels réels), éclat du halo (part de celui du cœur)
 
 float rayon(float d) {
   if (u_force < 1e-4) return d;
@@ -132,41 +135,48 @@ void main() {
   // mise au point : quand on s'approche, ce qui est loin devant ou derrière la cible s'éteint (sinon il noie ce qu'on regarde)
   float ecart = (gl_Position.w - u_foyer) / u_tranche;
   float mise = exp(-ecart * ecart);
-  if (mise < 0.004) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; v_coul = vec3(0.0); v_taille = 0.0; return; }
+  if (mise < 0.004) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; v_coul = v_forme = vec3(0.0); return; }
   float f = u_px / max(gl_Position.w, 1e-3);                // pixels par unité, à cette profondeur
   float large = R * ${(Math.PI / 2 / C.N_FACE).toFixed(6)};  // largeur de la cellule, ici
   float pas = pow(large * large * u_epaisseur[ici] / charges, 0.3333);   // écart moyen entre deux points chargés
   float voulu = f * pas * u_gras;
-  v_taille = clamp(voulu, u_min, poids < 1.5 ? u_etoile : u_max);   // cellule entièrement chargée : de vrais points, petits
-  gl_PointSize = v_taille;
+  float taille = clamp(voulu, u_min, poids < 1.5 ? u_etoile : u_max);   // cellule entièrement chargée : de vrais points, petits
+  gl_PointSize = taille;
   // Lumière d'un point : celle de sa cellule, partagée entre ses points chargés et étalée sur la taille qu'aurait
   // le point à une échelle fixe. Elle ne dépend donc ni du nombre de points chargés, ni de la distance de l'œil, ni de l'écran :
   // une zone garde la même clarté quand on s'en approche, elle se résout seulement en points.
   float ref = u_ref * pas * u_gras;
   float eclat = u_energie * pow(total, u_contraste) / (charges * ref * ref);
-  float r = voulu / v_taille;                               // le point n'a pas pu être dessiné à sa taille :
+  float r = voulu / taille;                                 // le point n'a pas pu être dessiné à sa taille :
   eclat *= clamp(r * r, 0.0, 12.0);                         // sa lumière totale est gardée (dans la limite de 12 fois)
   // éclat minimal : seulement quand les points sont assez espacés à l'écran pour être vus un à un (sinon, superposés
   // sur toute la profondeur, ils feraient une brume granuleuse)
   eclat = max(eclat, u_plancher * smoothstep(1.5 * u_min, 5.0 * u_min, voulu));
   int cat = int(a_cat & 7u);
   float visible = ((u_masque >> cat) & 1) == 1 ? 1.0 : 0.025;
-  v_coul = u_teintes[cat] * min(eclat, 40.0) * visible * mise;
+  // Forme du point. « lumiere » : lumière totale de la tache (divisée par pi), celle sur laquelle la clarté du cosmos est
+  // réglée : l'intégrale, sur le disque, de (exp(-a r2) + 0.22 g exp(-2.4 r2)) (1 - r2). Le cœur et le halo se la partagent :
+  // changer leur taille ou leur part change la netteté, jamais la clarté d'une zone.
+  float tache = 0.5 * taille, g = clamp((taille - 3.0) / 9.0, 0.0, 1.0), a = mix(2.6, 10.0, g);   // g : 0 petit point, 1 grand point
+  float lumiere = tache * tache * (1.0 / a - (1.0 - exp(-a)) / (a * a) + 0.0569 * g);
+  // rayon du cœur, en pixels réels : au moins 0.7 (plus petit, il scintillerait quand la vue bouge), et la tache le contient
+  float coeur = min(max(taille * mix(0.17, 0.11, g), 0.7), tache - 0.5);
+  float halo = 0.25 * g;                                    // part de la lumière donnée au halo
+  float plein = (1.0 - halo) * lumiere / (coeur * coeur + 0.0833);   // éclat du disque (0.0833 : ce qu'ajoute son bord adouci)
+  v_forme = vec3(tache, coeur + 0.5, 3.0 * halo * lumiere / (tache * tache * plein));
+  v_coul = u_teintes[cat] * min(eclat, 40.0) * visible * mise * plein;
 }`;
 
   const FS_POINTS = `#version 300 es
 precision highp float;
-in vec3 v_coul;
-in float v_taille;
+flat in vec3 v_coul;
+flat in vec3 v_forme;
 out vec4 o;
 void main() {
-  vec2 p = gl_PointCoord * 2.0 - 1.0;
-  float r2 = dot(p, p);
-  if (r2 > 1.0) discard;
-  float net = clamp((v_taille - 3.0) / 9.0, 0.0, 1.0);          // petit point = pastille douce, grand point = cœur + halo
-  float coeur = exp(-r2 * mix(2.6, 10.0, net));
-  float halo = 0.22 * exp(-r2 * 2.4) * net;
-  o = vec4(v_coul * (coeur + halo) * (1.0 - r2), 1.0);
+  float r = length(gl_PointCoord * 2.0 - 1.0);
+  if (r > 1.0) discard;
+  float bord = 1.0 - r * r;
+  o = vec4(v_coul * (clamp(v_forme.y - r * v_forme.x, 0.0, 1.0) + v_forme.z * bord * bord), 1.0);
 }`;
 
   const VS_LIGNES = `#version 300 es
