@@ -138,7 +138,7 @@ def intact(c):
 def aplatir(c):
     """Un commentaire du site, avec ce qui nous sert seulement."""
     qui = c.get('user') or {}
-    return {'user': qui.get('login') or '', 'type': qui.get('type'), 'permission': None, 'body': c.get('body') or '', 'created_at': c.get('created_at'), 'updated_at': c.get('updated_at')}
+    return {'user': qui.get('login') or '', 'user_id': qui.get('id'), 'type': qui.get('type'), 'permission': None, 'body': c.get('body') or '', 'created_at': c.get('created_at'), 'updated_at': c.get('updated_at')}
 
 
 def de_la_machine(c):
