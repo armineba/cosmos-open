@@ -20,18 +20,25 @@
     communaute: ['.##...##.', '.##...##.', '.........', '####.####', '####.####', '####.####', '.##...##.', '.##...##.', '.........'],
     reglages: ['...###...', '.#.###.#.', '..#####..', '###...###', '###...###', '###...###', '..#####..', '.#.###.#.', '...###...'],
   };
+  // Autour du soleil du titre, une case de plus que la lettre en haut et en bas, deux de chaque côté : l'éclat, en deux images, puis la planète, au centre. Cachés : seul lanceur.css les montre et les déplace.
+  const AUTOUR = [
+    ['eclat', '#ffdfae', ['.........', '....#....', '.........', '.........', '.#.....#.', '.........', '.........', '....#....', '.........']],
+    ['eclat', '#ffdfae', ['....#....', '.#.....#.', '.........', '.........', '.........', '.........', '.........', '.#.....#.', '....#....']],
+    ['planete', '#3fd0ae', ['', '', '', '', '....#']],
+  ];
   const SVG = 'http://www.w3.org/2000/svg';
-  const trace = (lignes, x0) => lignes.map((l, y) => [...l].map((c, x) => (c === '#' ? 'M' + (x + x0) + ' ' + y + 'h1v1h-1z' : '')).join('')).join('');
+  const trace = (lignes, x0, y0 = 0) => lignes.map((l, y) => [...l].map((c, x) => (c === '#' ? 'M' + (x + x0) + ' ' + (y + y0) + 'h1v1h-1z' : '')).join('')).join('');
 
   function dessin(large, haut, pas, traces) {
     const s = document.createElementNS(SVG, 'svg');
     s.setAttribute('viewBox', '0 0 ' + large + ' ' + haut); s.setAttribute('width', large * pas); s.setAttribute('height', haut * pas);
     s.setAttribute('class', 'pixels'); s.setAttribute('aria-hidden', 'true');
-    for (const [d, teinte] of traces) { const p = document.createElementNS(SVG, 'path'); p.setAttribute('d', d); p.setAttribute('fill', teinte); s.append(p); }
+    for (const [d, teinte, cache] of traces) { const p = document.createElementNS(SVG, 'path'); p.setAttribute('d', d); p.setAttribute('fill', teinte); if (cache) { p.setAttribute('class', cache); p.setAttribute('opacity', 0); } s.append(p); }
     return s;
   }
   L.picto = (nom, pas = 2) => dessin(9, 9, pas, [[trace(PICTOS[nom], 0), 'currentColor']]);
-  L.titre = (mot, pas) => dessin(mot.length * 6 - 1, 7, pas, [...mot].map((c, i) => [trace(LETTRES[c], i * 6), c === '*' ? '#ffdfae' : '#e8ebf3']));
+  L.titre = (mot, pas) => dessin(mot.length * 6 - 1, 7, pas, [...[...mot].map((c, i) => [trace(LETTRES[c], i * 6), c === '*' ? '#ffdfae' : '#e8ebf3']),
+    ...(mot.includes('*') ? AUTOUR.map(([nom, teinte, l]) => [trace(l, mot.indexOf('*') * 6 - 2, -1), teinte, nom]) : [])]);
 
   // Le ciel de l'accueil : chaque pixel est une vraie publication, à sa place et à sa couleur. Un tour en quatre minutes ; immobile si la personne le demande.
   const TEINTES = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'], P = 4;

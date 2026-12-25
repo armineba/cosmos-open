@@ -31,6 +31,14 @@ main:has(#sujets:not([hidden])) #bandeau { height: 158px; }                     
 #ciel { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
 h1, #bandeau .discret, #portes { position: absolute; }
 h1 { left: 20px; top: 18px; line-height: 0; }
+/* le soleil du titre, en vingt images de 0,3 s : une planète d'une case passe devant lui, puis derrière ; là, il lance un éclat. 1px : une case du dessin */
+#titre svg { overflow: visible; } #titre .planete { animation: orbite 6s step-end infinite; } #titre .eclat { animation: eclat 6s step-end infinite; } #titre .eclat + .eclat { animation-delay: .3s; }
+@keyframes orbite {
+  5% { opacity: 1; transform: translate(1px, -3px); } 10% { transform: translate(2px, -4px); } 15% { transform: translate(3px, -4px); } 20% { transform: translate(3px, -3px); } 25% { transform: translate(2px, -2px); }
+  30% { transform: translate(2px, -1px); } 35% { transform: translate(1px, 0); } 40% { transform: translate(1px, 1px); } 45% { transform: translate(0, 2px); }
+  50% { transform: translate(-1px, 3px); } 55% { transform: translate(-2px, 4px); } 60% { transform: translate(-3px, 4px); } 65% { transform: translate(-3px, 3px); } 70% { transform: translate(-2px, 2px); } 75% { opacity: 0; }
+}
+@keyframes eclat { 85% { opacity: 1; } 90% { opacity: 0; } }
 #bandeau .discret { right: 14px; top: 14px; color: #e8ebf3; }
 #portes { left: 23px; right: 23px; bottom: 19px; display: flex; gap: 22px; --soleil: #ffdfae; --sur-soleil: #1b1408; --trait: #6f7890; --creux: #232840; --encre2: #a9b1c6; }
 
@@ -163,5 +171,5 @@ dialog > .boutons { position: sticky; bottom: -22px; margin: 8px -24px -22px; pa
   .tableau td.zero, .tableau thead .nom, .tableau thead .quand { display: none; } .tableau tbody + tbody { border-top: var(--p) dotted var(--creux); } .tableau tbody + tbody td { border-top: 0; }
   #portes { left: 17px; right: 17px; gap: 16px; } #portes button { padding: 8px 10px; } #portes svg { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { button.fort:active:not(:disabled) { transform: none; } .vit #s-fait::before { animation: none; } }
+@media (prefers-reduced-motion: reduce) { button.fort:active:not(:disabled) { transform: none; } .vit #s-fait::before, #titre .planete, #titre .eclat { animation: none; } }
 @media (forced-colors: active) { #bandeau, section, #depart, dialog, button.fort, #choix button { border: 2px solid; } }
