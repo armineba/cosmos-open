@@ -132,7 +132,7 @@ def test_cosmos_sh_ne_lance_rien_de_pose_a_cote(tmp_path, avant):
     """Un « python3 » dans le dossier où l'on est (un téléchargement, par exemple) partait à la place du vrai dès que PATH contenait « . » ou une entrée vide."""
     d = tmp_path / 'le cosmos'
     shutil.copytree(os.path.join(RACINE, 'cosmos', 'lanceur'), d / 'cosmos' / 'lanceur', ignore=shutil.ignore_patterns('__pycache__'))
-    for x in ('portable.py', 'index.html'):
+    for x in ('portable.py', 'index.html', 'reglages.json'):
         shutil.copy(os.path.join(RACINE, 'cosmos', x), d / 'cosmos')
     shutil.copy(os.path.join(RACINE, 'cosmos.sh'), d)
     for ou in (d, d / 'cosmos'):

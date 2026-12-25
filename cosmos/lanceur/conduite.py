@@ -67,8 +67,20 @@ PATIENCE = '1200000'                                           # millisecondes, 
 
 
 def sans_python(env):
-    """L'environnement de nos outils : aucune variable « PYTHON… » qui changerait l'interprète ou les modules qu'il charge."""
-    return {k: v for k, v in env.items() if not k.upper().startswith('PYTHON') or k in ('PYTHONIOENCODING', 'PYTHONDONTWRITEBYTECODE')}
+    """L'environnement de nos outils : aucune variable « PYTHON… » qui changerait l'interprète ou les modules qu'il charge ; et le chemin nettoyé comme le fait cosmos.sh. « wiki.py » appelle git par
+    son seul nom : avec « . » dans le chemin de la personne, c'est un « git » posé dans la copie qui partait."""
+    e = {k: v for k, v in env.items() if not k.upper().startswith('PYTHON') or k in ('PYTHONIOENCODING', 'PYTHONDONTWRITEBYTECODE')}
+    chemin = os.pathsep.join(filter(agents.entier, e.pop('PATH', '').split(os.pathsep)))
+    return dict(e, PATH=chemin) if chemin else e               # vide, il voudrait dire « là où l'on est » ; absent, c'est celui du système
+
+
+NOM_AU_TABLEAU = 'WIKI_NOM_AU_TABLEAU'                          # l'outil du wiki la lit à chaque dépôt : montrer le nom du compte dans le tableau de la communauté, ou non
+
+
+def au_tableau(env, choix=None):
+    """Le même environnement, où cette variable dit ce que la personne a coché dans RÉGLAGES, « oui » ou « non ». Jamais touché : elle n'y est pas, même si elle y était avant nous."""
+    e = {k: v for k, v in env.items() if k.upper() != NOM_AU_TABLEAU}
+    return dict(e, **{NOM_AU_TABLEAU: choix}) if choix in ('oui', 'non') else e
 
 
 def hote(adresse):
@@ -183,7 +195,7 @@ class Claude(Conducteur):
     LIBRES = ('WebSearch',)
 
     def __init__(self, agent, dossier, env, ordre, metier, vise, bac, dollars, journal=None, plus=()):
-        self.metier, self.bac, self.dossier, self.fermees = metier, bac, dossier, droits.a_la_personne(dossier, vise, bac)
+        self.metier, self.bac, self.dossier, self.fermees, self.calcul = metier, bac, dossier, droits.a_la_personne(dossier, vise, bac), not agent.get('relit')
         self.demandes, self.gestes, self.vues, self.prie = set(), {}, {}, False      # vues : les adresses ouvertes, site par site ; prie : on lui a demandé de s'arrêter
         # « --restricted » : ses outils ne sortent pas de ce dossier et de l'atelier, avant même notre réponse ; un « cd » ne dure pas : sinon il lancerait un programme à lui sous le nom du nôtre
         super().__init__([agent['chemin'], '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--no-session-persistence',
@@ -201,7 +213,7 @@ class Claude(Conducteur):
         nom, i, r = q.get('tool_name'), q.get('input') or {}, None
         self.demandes.add(q.get('tool_use_id'))
         if nom == 'Bash':
-            c = droits.juger(str(i.get('command') or ''), self.metier, self.bac, self.dossier, self.fermees, self.vues)
+            c = droits.juger(str(i.get('command') or ''), self.metier, self.bac, self.dossier, self.fermees, self.vues, self.calcul)
             r = c and dict({k: i[k] for k in ('description',) if k in i}, command='cd %s && %s' % (droits.refaire([os.path.abspath(self.dossier)]), c))      # le dossier et la patience, c'est nous qui les fixons
         elif nom in ('Write', 'Edit'):
             c = droits.chez_lui(str(i.get('file_path') or ''), self.bac, self.dossier)
@@ -296,7 +308,7 @@ class Codex(Conducteur):
         self.metier, self.bac, self.dossier, self.ordre, self.options = metier, bac, dossier, ordre, dict(plus)
         self.fil = self.tour = None
         self.numero, self.fichiers, self.demandes, self.vues = 3, {}, set(), {}
-        self.fermees = droits.a_la_personne(dossier, vise, bac)
+        self.fermees, self.calcul = droits.a_la_personne(dossier, vise, bac), not agent.get('relit')
         self.dire({'id': 1, 'method': 'initialize', 'params': {'clientInfo': {'name': 'lanceur', 'title': 'lanceur', 'version': '1'}}})
         self.dire({'method': 'initialized'})
         self.dire({'id': 2, 'method': 'config/read', 'params': {'cwd': dossier}})
@@ -337,7 +349,7 @@ class Codex(Conducteur):
                     yield {'fin': 'cette version de Codex demande une chose que je ne connais pas : ' + court(', '.join(inconnus), 80), 'dollars': None, 'inconnu': True}
                     return
                 if m == 'item/commandExecution/requestApproval':
-                    oui = self.simple(p) and droits.juger(str(p.get('command') or ''), self.metier, self.bac, self.dossier, self.fermees, self.vues)
+                    oui = self.simple(p) and droits.juger(str(p.get('command') or ''), self.metier, self.bac, self.dossier, self.fermees, self.vues, self.calcul)
                 elif m == 'item/fileChange/requestApproval':
                     f = self.fichiers.get(p.get('itemId'))
                     oui = f and not p.get('grantRoot') and all(droits.chez_lui(c, self.bac, self.dossier) for c in f)
@@ -453,9 +465,9 @@ def conducteur(agent):
     return {'claude': Claude, 'codex': Codex}.get(agent['cle'], Commande)
 
 
-def environnement(payer_avec_la_cle, a_moi, bac=None, vise=''):
+def environnement(payer_avec_la_cle, a_moi, bac=None, vise='', nom=None):
     """L'environnement de l'agent. bac : son dossier ; nouveaute.py n'écrit alors que là, et ne lit pas le brouillon des autres. vise : sa tâche ; si c'est une question, wiki.py ne lui montre
-    qu'elle dans le brouillon de la personne. Sans l'accord de la personne, une clé d'API oubliée sur l'ordinateur n'est pas donnée à l'agent : il prend l'abonnement."""
+    qu'elle dans le brouillon de la personne. nom : son choix pour le tableau (au_tableau). Sans l'accord de la personne, une clé d'API oubliée sur l'ordinateur n'est pas donnée à l'agent : il prend l'abonnement."""
     env = {k: v for k, v in os.environ.items() if payer_avec_la_cle or k.upper() not in agents.TOUTES_LES_CLES}
     ici = os.path.dirname(sys.executable)
     if not os.path.exists(os.path.join(ici, 'python.exe')):    # l'ordre dit « python » : il faut que ce mot marche, et lui seul ; à côté de Python peut être rangé un « node » trop vieux pour l'agent
@@ -467,5 +479,6 @@ def environnement(payer_avec_la_cle, a_moi, bac=None, vise=''):
             x.write('#!/bin/sh\nexec %s "$@"\n' % shlex.quote(sys.executable))
         os.chmod(neuf, 0o700)
         os.replace(neuf, f)
+    env = au_tableau(env, nom)
     env.update(PATH=ici + os.pathsep + env.get('PATH', ''), PYTHONIOENCODING='utf-8', PYTHONDONTWRITEBYTECODE='1', **({'COSMOS_BAC': os.path.abspath(bac), 'COSMOS_CONFIE': vise if vise.startswith('prob-') else ''} if bac else {}))
     return env

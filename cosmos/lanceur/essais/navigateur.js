@@ -59,6 +59,25 @@ def panneaux(*a):
                 voix=[v(3, 'dementi', '<img src=x onerror=alert(1)> Prévoir l\\'usure d\\'un barrage avec les modèles de la peau'), v(2, 'relecture'), v(2, 'confiance'), v(1, 'controle'), v(1, 'avis')], autres=2)
 lanceur.Lanceur.__init__, lanceur.communaute.panneaux = ne, panneaux
 `, TICKET = (number, id, title = 'Wiki : contrôle, prob-0123456789') => ({ number, age: 60, locked: true, title, user: { id, login: 'un-inconnu', type: 'User' } }), TICKETS = [TICKET(1, 7), TICKET(2, 7), TICKET(3, 8), TICKET(4, 9, '<img src=x onerror=alert(1)>')];
+// Un tableau de la communauté, écrit dans le petit dépôt de la scène comme la machine du dépôt l'écrirait : douze comptes, dont la personne (le numéro 7) et celui qui tient le dépôt. Ses règles ont leurs essais ailleurs (test_tableau.py, test_lanceur_tableau.py).
+const TABLEAU = COMMUNAUTE + `import datetime, os, time
+def ecrire():
+    T = lanceur.session.wiki(lanceur.DEPOT, ('wiki', 'outils', 'tableau.py'))
+    ici = datetime.datetime.fromtimestamp(time.time(), datetime.timezone.utc)
+    jour, heure = (lambda n: (ici - datetime.timedelta(days=n)).date().isoformat()), (lambda h: (ici - datetime.timedelta(hours=h)).strftime('%Y-%m-%d %H:%M').split())
+    q, noms = ['prob-000000000%d' % n for n in range(1, 4)], {1: 'une-etoile', 3: 'un-nom-de-compte-de-trente-neuf-signes-', 12: 'le-depot'}
+    comptes = [{'cle': T.cle(n), 'nom': noms.get(n), 'tout': [9 - n // 2, n % 3, n % 4, 1234 if n == 1 else 60 - n], 'mois': [4 - n // 3, n % 2, 0, 30 - n], 'rang': [None, None] if n == 12 else [n, 12 - n], 'premier': jour(20), 'dernier': jour(0) if n in (1, 7) else jour(n), 'hors_rang': n == 12} for n in range(1, 13)]
+    t = {'format': 'cosmos-tableau', 'version': 1, 'jusqu_au': jour(0), 'depots': 321, 'collaborent': {'tout': 52, 'mois': 14, 'semaine': 3}, 'chemin': {'pistes': 67, 'a_verifier': 12, 'sujets': 3, 'reponses': 1, 'deja_faits': 32}, 'une_voix': {'nombre': 2, 'questions': q[:2]},
+         'jours': [[jour(n), m, 1] for n, m in ((12, 2), (9, 5), (8, 1), (5, 9), (3, 4), (1, 7), (0, 3))], 'autres': 40, 'comptes': comptes, 'pas': [[*heure(0), 'contrôle', q[0], T.cle(1)], [jour(0), None, 'question', q[1], T.cle(7)]],
+         'relais': {q[1]: [['plan', None, jour(9)], *[[m, T.cle(n), jour(4)] for n, m in ((2, 'question'), (3, 'contrôle'), (4, 'contrôle'), (5, 'relecture'), (6, 'démenti cherché'))]], q[0]: [['question', T.cle(7), jour(2)], ['contrôle', T.cle(7), jour(1)], ['contrôle', T.cle(1), jour(0)], ['relecture', T.cle(3), jour(0)]]}}
+    os.makedirs(os.path.join(lanceur.DEPOT, 'atelier'), exist_ok=True)
+    octets = T.ecrire(t).encode('utf-8')
+    assert T.lire(octets), 'un tableau que l\\'outil refuse'
+    with open(os.path.join(lanceur.DEPOT, 'atelier', 'tableau.json'), 'wb') as f: f.write(octets)
+ecrire()
+sans_moi = lanceur.communaute.panneaux
+lanceur.communaute.panneaux = lambda *a: dict(sans_moi(*a), numero=7)
+`, CLIC = (dit, ou = '#communaute') => `(() => { const b = [...document.querySelectorAll('${ou} button')].find((x) => x.textContent.startsWith(${JSON.stringify(dit)})); b.focus(); b.click(); })()`, RANGS = `[...document.querySelectorAll('.tableau tbody:first-of-type tr')].map((x) => x.querySelector('.rang').textContent).join(' ')`;
 const OUVRIR = `document.querySelector('#ouvrir-communaute').click()`, TIENT = `(() => { const d = document.querySelector('#communaute'), b = document.querySelector('#bandeau').getBoundingClientRect(), t = document.querySelector('#titre').getBoundingClientRect(); return (d.scrollWidth <= d.clientWidth) + ' ' + [...document.querySelectorAll('#portes button')].every((x) => { const r = x.getBoundingClientRect(); return r.left >= b.left && r.right <= b.right && r.top > t.bottom && r.bottom <= b.bottom; }); })()`;
 const PARTIR = `document.querySelector('#lancer').click(); (() => { const c = document.querySelector('#avertir input'); if (c) c.click(); [...document.querySelectorAll('#avertir button')].pop().click(); })()`;
 
@@ -90,6 +109,29 @@ const SCENES = {
   communaute_telephone: { roles: { claude: claude(), gh: { compte: 'une-personne', tickets: TICKETS } }, python: COMMUNAUTE, clair: true, largeur: 360, hauteur: 900, sansEdition: true, gestes: async (p) => {
     await p.capture('communaute_portes'); await p.dire(OUVRIR); await p.jusqua(`Lanceur.etat.communaute.phase === 'pret' && Lanceur.etat.actifs.nombre`, 15000); await pause(200); await p.capture('communaute_telephone');
     p.attendre(await p.dire(TIENT), 'true true');
+  } },
+  tableau: { roles: { claude: claude(), gh: { compte: 'une-personne', tickets: TICKETS } }, python: TABLEAU, hauteur: 1500, gestes: async (p) => {      // ce que chacun a fait avancer, et la case où l'on demande à y mettre son nom
+    const jour = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(5, 10).split('-').reverse().join('/');
+    await p.dire(OUVRIR); await p.jusqua(`Lanceur.etat.communaute.phase === 'pret' && document.querySelector('.tableau')`, 15000); await pause(200); await p.capture('tableau');
+    p.attendre(await p.dire(`[...document.querySelectorAll('#communaute h3')].map((x) => x.textContent).join(', ') + ' | ' + document.querySelectorAll('#communaute img').length + ' ' + ` + TIENT), 'actifs dans l\'heure, le plus utile maintenant, le tableau, le relais, les voix qui manquent, depuis ta dernière visite | 0 true true');
+    p.attendre(await p.dire(RANGS), '1 2 3 4 5 6 7 8 9 10');
+    p.attendre(await p.dire(`[...document.querySelectorAll('.tableau th')].filter((x) => { const g = document.createElement('canvas').getContext('2d'), s = getComputedStyle(x); g.font = s.fontWeight + ' ' + s.fontSize + ' ' + s.fontFamily; return x.textContent.split(' ').some((m) => g.measureText(m).width > x.getBoundingClientRect().width); }).length`), 0);      // aucun mot d'en-tête n'est coupé
+    p.attendre(await p.dire(`document.querySelector('.tableau .toi').textContent + ' | ' + document.querySelector('.tableau tbody:last-child').textContent`), '5toi21023' + jour(0) + ' | le-depot · tient le dépôt00018' + jour(12));
+    await p.dire(CLIC('réponses')); p.attendre(await p.dire(`${RANGS} + ' ' + document.activeElement.textContent + ' ' + document.activeElement.parentElement.getAttribute('aria-sort')`), '10 11 7 8 9 4 5 6 1 2 réponses qui tiennent descending');      // l'ordre change, jamais les rangs ; le clavier reste sur l'en-tête
+    await p.dire(CLIC('voir les 11')); await p.dire(CLIC('tout')); p.attendre(await p.dire(RANGS), '1 2 3 4 5 6 7 8 9 10 11'); await p.capture('tableau_tout');
+    await p.dire(CLIC('y aller')); p.attendre(await p.dire(`document.activeElement.textContent + ' ' + document.querySelector('#communaute').open`), 'J\'Y VAIS true');
+    await p.dire(CLIC('mon nom au tableau')); await pause(100); await p.capture('tableau_case');
+    const lu = `document.activeElement.id + ' ' + document.querySelector('#nom-au-tableau').checked + ' ' + Lanceur.etat.reglages.nom_au_tableau + ' ' + document.querySelector('#nom-dit').textContent`, clic = `document.querySelector('#nom-au-tableau').click()`;
+    p.attendre(await p.dire(lu), 'nom-au-tableau false null Ton nom GitHub sera écrit dans le tableau, que tout le monde peut lire. Les tickets que tu déposes sont déjà publics.');
+    await p.dire(clic); await p.jusqua(`Lanceur.etat.reglages.nom_au_tableau === 'oui'`, 5000); await pause(100); p.attendre(await p.dire(lu), 'nom-au-tableau true oui Ton nom sera écrit à ton prochain dépôt accepté.');
+    await p.dire(clic); await p.jusqua(`Lanceur.etat.reglages.nom_au_tableau === 'non'`, 5000); await pause(100); p.attendre(await p.dire(lu), 'nom-au-tableau false non Ton nom partira à ton prochain dépôt accepté.'); await p.capture('tableau_case_apres');
+    await p.dire(`document.querySelector('#reglages').close()`); await p.dire(OUVRIR); await pause(300); p.attendre(await p.dire(`/mon nom au tableau/.test(document.querySelector('#communaute').textContent)`), false);
+  } },
+  tableau_telephone: { roles: { claude: claude(), gh: { compte: 'une-personne', tickets: TICKETS } }, python: TABLEAU, clair: true, largeur: 360, hauteur: 1700, sansEdition: true, gestes: async (p) => {
+    await p.dire(OUVRIR); await p.jusqua(`Lanceur.etat.communaute.phase === 'pret' && document.querySelector('.tableau')`, 15000); await pause(200); await p.capture('tableau_telephone');
+    p.attendre(await p.dire(TIENT), 'true true');
+    p.attendre(await p.dire(`(() => { const d = document.querySelector('#communaute').getBoundingClientRect(); return [...document.querySelectorAll('#communaute td, #communaute th, #communaute li, #communaute button')].filter((x) => { const r = x.getBoundingClientRect(); return r.width && (r.left < d.left || r.right > d.right); }).length; })()`), 0);
+    await p.dire(CLIC('contrôles')); await p.dire(`document.querySelector('.tableau').scrollIntoView()`); await pause(100); await p.capture('tableau_telephone_tri');
   } },
   communaute_vide: { roles: {}, sansEdition: true, gestes: async (p) => {                      // le soir de l'ouverture, sans GitHub : ce qui sert le plus, et rien d'autre ; avec un outil du wiki d'avant, le chemin seul
     await p.dire(OUVRIR); await p.jusqua(`Lanceur.etat.communaute.phase === 'pret'`, 15000); await pause(200);

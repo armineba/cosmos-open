@@ -31,6 +31,7 @@ import tempfile
 import threading
 import time
 import webbrowser
+import _thread
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
@@ -67,8 +68,8 @@ except (ImportError, FileNotFoundError, SyntaxError) as e:     # un antivirus, u
 
 UNE_EMPREINTE = re.compile('[0-9a-fA-F]{32}')
 EPINGLE = os.path.join(ICI, 'edition.json')                      # l'édition publiée et le wiki où envoyer : rempli à la publication
-REGLAGES = {'depot': None, 'agent': None, 'modele': None, 'payer': 'abonnement', 'theme': 'auto', 'averti': []}      # et rien d'autre n'est gardé
-PERMIS = {'depot': re.compile(r'[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\.\.?$)[A-Za-z0-9._-]{1,100}'), 'agent': re.compile(r'claude|codex|local|autre:[\w-]{1,40}', re.ASCII), 'modele': re.compile(r'\d{1,5}/' + locaux.MODELE.pattern, re.ASCII), 'payer': re.compile('abonnement|cle'), 'theme': re.compile('auto|clair|sombre')}
+REGLAGES = {'depot': None, 'agent': None, 'modele': None, 'payer': 'abonnement', 'theme': 'auto', 'averti': [], 'nom_au_tableau': None}      # et rien d'autre n'est gardé. nom_au_tableau : None tant que la personne n'a pas touché la case
+PERMIS = {'depot': re.compile(r'[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\.\.?$)[A-Za-z0-9._-]{1,100}'), 'agent': re.compile(r'claude|codex|local|autre:[\w-]{1,40}', re.ASCII), 'modele': re.compile(r'\d{1,5}/' + locaux.MODELE.pattern, re.ASCII), 'payer': re.compile('abonnement|cle'), 'theme': re.compile('auto|clair|sombre'), 'nom_au_tableau': re.compile('oui|non')}
 TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
          '.bin': 'application/octet-stream', '.md': 'text/plain; charset=utf-8'}
 PAGE = {'': 'index.html', **{x: x for x in ('lanceur.css', 'lanceur.js', 'mots.js', 'pixels.js')}}
@@ -76,11 +77,11 @@ CARTE = {'': 'index.html', **{x: x for x in ('index.html', 'style.css', 'espace.
 WIKI = re.compile(r'index\.json|(?:problematiques|suivi)/(?:[a-z0-9-]{1,100}/){0,3}[A-Za-z0-9-]{1,120}\.md', re.ASCII)      # ce que la carte lit du wiki (PAGE, dans problematiques.js) ; pas les brouillons de la personne
 EXEMPLE = {'nom': 'Mon agent', 'lancer': ['mon-agent', '--fichier', '{ordre}'], 'ecoute': False, 'payant': False}      # à copier sous un autre nom ; tout est dans BRANCHER.md
 EMPREINTE = re.compile('[0-9a-f]{64}')                          # d'un modèle local, donnée par son serveur
-CALCUL = re.compile(r'\b(tentative|rejeu)\b')                   # dans le titre d'un colis : il porte un calcul
 RETOURNE = re.compile('[\u202a-\u202e\u2066-\u2069]')           # des signes qui se lisent à l'envers : un texte venu d'ailleurs montrerait autre chose que ce qu'il dit
 RANG = {'non': 0, 'peut_etre': 1, 'oui': 2}                      # est-ce que ça peut coûter de l'argent ?
 DEHORS = re.compile(r"https?://([A-Za-z0-9._-]{1,253})(?::[0-9]{1,5})?(?:[/?#][A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]{0,2000})?")      # ni compte devant une arobase, ni espace, ni guillemet
 CORPS_MAX, PLAGES_MAX, REPONSE_MAX = 64 << 10, 1 << 20, 64 << 20
+AU_PLUS = 40                                                   # secondes, du signal d'arrêt à la sortie, quoi qu'il arrive
 PASSAGER = ('reseau', 'certificat', 'relais', 'attendre', 'depot', 'ferme')             # des pannes du chemin, pas de l'édition ; « ferme » : elle se rouvre
 ENTETES = {'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'same-origin', 'Cross-Origin-Opener-Policy': 'same-origin',
            'X-Frame-Options': 'DENY', 'Cache-Control': 'no-store', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
@@ -109,6 +110,7 @@ class Lanceur:
         self.donnees, self.a_moi = os.path.abspath(donnees), os.path.join(os.path.abspath(donnees), 'lanceur')
         self.editions, self.vide = os.path.join(self.donnees, 'portable'), os.path.join(self.a_moi, 'vide')
         agents.HORS[:] = [os.path.join(DEPOT, 'wiki'), os.path.join(DEPOT, 'atelier'), self.editions]      # ce que d'autres ont écrit : aucun programme n'y est pris
+        agents.FERME.clear()
         os.makedirs(self.a_moi, 0o700, exist_ok=True)          # réglages, reçus et journaux : à la personne seule, dès sa création
         if os.name == 'posix':
             try:
@@ -316,8 +318,10 @@ class Lanceur:
                 raise local.Panne('Ce modèle a changé pendant son examen.')
             if r:
                 self.essais[lui] = r
-                with open(os.path.join(self.a_moi, 'essais.json'), 'w', encoding='utf-8') as f:
-                    json.dump({k: x for k, x in self.essais.items() if EMPREINTE.fullmatch(k)}, f, ensure_ascii=False, indent=1)
+                f = os.path.join(self.a_moi, 'essais.json')
+                with open(f + '.neuf', 'w', encoding='utf-8') as x:      # personne n'attend ce fil à la fermeture : coupé ici, il ne doit pas emporter les examens déjà passés
+                    json.dump({k: e for k, e in self.essais.items() if EMPREINTE.fullmatch(k)}, x, ensure_ascii=False, indent=1)
+                os.replace(f + '.neuf', f)
         except local.Panne as e:
             faute = {'phase': 'panne', 'detail': str(e)}
         finally:
@@ -390,10 +394,12 @@ class Lanceur:
         self.poser('communaute', phase='cherche')
         a = self.choisi or {'cle': None}
         S = session.Session(DEPOT, self.a_moi, self.selon_la_machine(a), None, 'chercher', (), None, {}, deja=self.deja | (self.lues if a['cle'] == 'local' else set()))
-        titres = dict(communaute.titres_en_chemin(lire_json(os.path.join(DEPOT, 'atelier', 'index.json'))), **{s['id']: s['titre'] for s in self.etat['wiki']['sujets']})
-        r = communaute.panneaux(S, lire_json(os.path.join(DEPOT, 'wiki', 'index.json')), titres, self.siens, self.etat['github'].get('compte'), self.memoire.avant.get('lignes'))
-        lignes = r.pop('lignes')
-        self.poser('communaute', True, phase='pret', depuis=self.memoire.avant.get('visite'), **r)
+        index, atelier = (lire_json(os.path.join(DEPOT, ou, 'index.json')) for ou in ('wiki', 'atelier'))
+        titres = dict(communaute.titres_en_chemin(atelier), **{s['id']: s['titre'] for s in self.etat['wiki']['sujets']})
+        r = communaute.panneaux(S, index, titres, self.siens, self.etat['github'].get('compte'), self.memoire.avant.get('lignes'))
+        lignes, numero = r.pop('lignes'), r.pop('numero')
+        tableau = communaute.tableau(DEPOT, communaute.titres(atelier, 'deja_faits', 'a_verifier', 'pistes'), communaute.titres(index, 'problematiques'), numero, time.time())      # à montrer, et rien d'autre : aucune tâche ne se choisit d'après lui
+        self.poser('communaute', True, phase='pret', depuis=self.memoire.avant.get('visite'), tableau=tableau, **r)
         if lignes is not None:
             self.memoire.garder(lignes=lignes, visite=int(time.time()))
 
@@ -407,8 +413,9 @@ class Lanceur:
             self.poser('actifs', True, **vu)
 
     def selon_la_machine(self, agent):
-        """L'agent, sans les métiers qui calculent si ce processeur ne sait pas prouver un calcul."""
-        return agent if self.etat['preuves'] else dict(agent, metiers=tuple(m for m in agent.get('metiers') or session.MINUTES if m not in session.CALCULENT))
+        """L'agent, sans les métiers qui calculent si ce processeur ne sait pas prouver un calcul. relit : s'il savait refaire le travail d'un autre, il peut encore relire un contrôle."""
+        metiers = agent.get('metiers') or session.MINUTES
+        return agent if self.etat['preuves'] else dict(agent, metiers=tuple(m for m in metiers if m not in session.CALCULENT), relit='rejeu' in metiers)
 
     # ------------------------------------------------------------ mettre à jour cette copie
     def regarder_maj(self):
@@ -575,6 +582,7 @@ class Lanceur:
         elif action == 'dehors':
             self.dehors(o.get('adresse'))
         elif action == 'envoyer':
+            self.pas_de_maj()
             self.lancer(self.envoyer, o.get('colis'))
         elif action == 'quitter':
             self.arreter()
@@ -652,7 +660,7 @@ class Lanceur:
         s = self.session = session.Session(DEPOT, self.a_moi, agent, session.Don(genre, valeur, eq['compter'], fenetre, pris, par_point), travail, sujets,
                                            lambda **k: self.poser('session', **k), eq, argent != 'non', cle, self.deja | (self.lues if agent['cle'] == 'local' else set()), self.couts.get('secondes' if genre == 'minutes' else 'jetons'), self.plus,
                                            minutes={'controle': min(480, max(60, 2 * a['essai']['minutes']))} if agent['cle'] == 'local' else None,
-                                           relire=lambda: {f['genre']: f['pris'] for f in self.lire_limites(agent)['fenetres']}, premier=metier, parmi=lambda: self.memoire.parmi(int(time.time())))
+                                           relire=lambda: {f['genre']: f['pris'] for f in self.lire_limites(agent)['fenetres']}, premier=metier, parmi=lambda: self.memoire.parmi(int(time.time())), nom=lambda: self.reglages['nom_au_tableau'])
         if self.fini.is_set() or self.stop.is_set():
             s.arreter('fermee' if self.fini.is_set() else 'personne')
         try:
@@ -677,17 +685,17 @@ class Lanceur:
     def preparer_envoi(self):
         self.poser('envoi', True, phase='prepare')
         try:
-            colis, restent = envoi.preparer(DEPOT)
+            colis, restent = envoi.preparer(DEPOT, self.reglages['nom_au_tableau'])
         except envoi.Envoi as e:
             if not re.search('clone git|git clone|ne répond pas|ownership|unsafe repository', str(e)):
                 r = edition.Refus('inconnue', str(e))
             elif self.etat['maj']['phase'] == 'zip' or not os.path.exists(os.path.join(DEPOT, '.git')):
                 r = edition.Refus('zip', str(e))
             else:
-                r = maj.illisible(DEPOT) or edition.Refus('reseau', str(e)) if agents.places('git') else edition.Refus('sans_git', str(e))
+                r = maj.illisible(DEPOT) or edition.Refus('ecrire' if maj.panne(str(e)) == 'ecrire' else 'reseau', str(e)) if agents.places('git') else edition.Refus('sans_git', str(e))
             return self.poser('envoi', True, phase='refus', code=r.code, detail=r.detail, **r.nombres)
         if not self.etat['preuves']:                           # même un calcul fait à côté du lanceur : personne ne pourrait savoir s'il se rejoue
-            calculs = [c for c in colis if CALCUL.search(c['titre'])]
+            calculs = [c for c in colis if envoi.calcule(session.wiki(DEPOT), c)]
             colis = [c for c in colis if c not in calculs]
             restent = restent + [{'id': c['titre'].rsplit(', ', 1)[-1], 'pourquoi': 'un calcul fait ici ne se rejoue peut-être pas ailleurs. Il faut un processeur Intel ou AMD, sous Windows ou Linux.'} for c in calculs]
         self.colis = {c['nom']: c for c in colis}
@@ -723,8 +731,9 @@ class Lanceur:
         self.pause.set()
         self.stop_essai.set()
         self.fini.set()
-        if self.session:
-            self.session.arreter('fermee')
+        s = self.session                                       # lue une fois : elle finit peut-être entre deux lectures
+        if s:
+            s.arreter('fermee')
         with self.cond:
             self.cond.notify_all()
 
@@ -904,7 +913,7 @@ class Reponse(BaseHTTPRequestHandler):
         if nom.startswith('wiki/') and WIKI.fullmatch(nom[5:]):
             racine = os.path.realpath(os.path.join(DEPOT, 'wiki'))
             cible = os.path.realpath(os.path.join(racine, *nom[5:].split('/')))
-            if cible.startswith(racine + os.sep):
+            if cible.startswith(racine + os.sep) and WIKI.fullmatch(cible[len(racine) + 1:].replace(os.sep, '/')):      # un lien rangé dans le wiki peut mener à un brouillon
                 return self.fichier(cible, True)
         self.refuser(404)
 
@@ -1029,15 +1038,19 @@ def deja_ouvert(f):
         return False
 
 
-def une_seule_fin():
+def une_seule_fin(faire=None):
     """Ctrl-C, terminal fermé, ordinateur qui s'éteint : la même fin, l'agent s'arrête et le reçu s'écrit. Rend de quoi remettre les choses en place. Ce que la personne a choisi
-    d'ignorer (« nohup », cosmos.sh) le reste."""
+    d'ignorer (« nohup », cosmos.sh) le reste.
+    faire : lancé dans un fil à part, et le fil principal continue là où il en était. Une exception levée ici tomberait au milieu de n'importe quoi : dans « fini.wait » elle laissait un verrou pris
+    pour toujours, dans un « __del__ » elle disparaissait, et le lanceur restait, sourd, avec l'agent au travail. Sans faire : KeyboardInterrupt, comme Python."""
     connus = (signal.SIG_DFL, signal.default_int_handler)
     avant = {s: signal.getsignal(s) for s in (getattr(signal, n, None) for n in ('SIGINT', 'SIGTERM', 'SIGHUP')) if s and signal.getsignal(s) in connus}
 
     def partir(*_):
         taire(avant)
-        raise KeyboardInterrupt
+        if not faire:
+            raise KeyboardInterrupt
+        _thread.start_new_thread(faire, ())                    # et pas threading.Thread, qui prend des verrous : le fil principal tient peut-être l'un d'eux
     for s in avant:
         signal.signal(s, partir)
     return avant
@@ -1072,32 +1085,50 @@ def principal(argv):
         return
     s = Serveur(L, not a.sans_fenetre)
     threading.Thread(target=s.serve_forever, daemon=True).start()
-    avant = une_seule_fin()
+
+    def arreter():
+        L.fini.set()                                           # d'abord : c'est ce que regarde le fil principal (veiller)
+        L.arreter()
+        agents.couper_courtes()
+
+    def au_plus_tard():
+        time.sleep(AU_PLUS)
+        os._exit(0)
+
+    def par_un_signal():
+        """L'agent d'abord. Le fil principal range pendant ce temps. Il est retenu ailleurs, par un navigateur qui garde la main ? Le programme s'en va quand même : AU_PLUS secondes après le signal,
+        même si l'arrêt lui-même se bloque ou tombe en panne."""
+        if __name__ == '__main__':
+            _thread.start_new_thread(au_plus_tard, ())
+        arreter()
+        if __name__ == '__main__':
+            if L.fil:
+                L.fil.join(30)
+            time.sleep(10)
+            os._exit(0)
+    avant = une_seule_fin(par_un_signal)
     try:
-        try:
-            fd, neuf = tempfile.mkstemp(dir=L.a_moi)           # lisible par la personne seule
-            with os.fdopen(fd, 'w') as x:
-                json.dump({'port': s.server_address[1], 'cle': L.cle_ici}, x)
-            os.replace(neuf, f)
-            L.demarrer()
-            s.ouvrir()
-            if s.fenetre and os.name == 'posix' and sys.stdout and sys.stdout.isatty():
-                print('Pour arrêter : ferme la fenêtre du lanceur, ou Ctrl-C ici. Fermer ce terminal ne l\'arrête pas.', flush=True)
-            s.veiller()
-        finally:
-            taire(avant)
-    except KeyboardInterrupt:                                  # à n'importe quel moment, même pendant que l'adresse s'affiche
-        pass
-    L.arreter()
-    if L.travail:
-        L.travail.join(5)                                      # un chargement s'arrête tout de suite, et reprendra où il en était
-    if L.fil:
-        L.fil.join(30)                                         # l'agent rend son compte final, puis le reçu s'écrit
-    if lire_json(f, {}).get('cle') == L.cle_ici:
-        os.remove(f)
-    s.shutdown()
-    for signe, faire in avant.items():
-        signal.signal(signe, faire)
+        fd, neuf = tempfile.mkstemp(dir=L.a_moi)               # lisible par la personne seule
+        with os.fdopen(fd, 'w') as x:
+            json.dump({'port': s.server_address[1], 'cle': L.cle_ici}, x)
+        os.replace(neuf, f)
+        L.demarrer()
+        s.ouvrir()
+        if s.fenetre and os.name == 'posix' and sys.stdout and sys.stdout.isatty():
+            print('Pour arrêter : ferme la fenêtre du lanceur, ou Ctrl-C ici. Fermer ce terminal ne l\'arrête pas.', flush=True)
+        s.veiller()
+    finally:                                                   # même après une panne d'ici : l'agent ne reste pas seul
+        arreter()
+        if L.travail:
+            L.travail.join(5)                                  # un chargement s'arrête tout de suite, et reprendra où il en était
+        if L.fil:
+            L.fil.join(30)                                     # l'agent rend son compte final, puis le reçu s'écrit
+        if lire_json(f, {}).get('cle') == L.cle_ici:
+            os.remove(f)
+        s.shutdown()
+        if __name__ != '__main__':                             # le programme, lui, sort aussitôt : un signal de plus ne doit rien y lever
+            for signe, faire in avant.items():
+                signal.signal(signe, faire)
 
 
 if __name__ == '__main__':

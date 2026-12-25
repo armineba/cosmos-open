@@ -20,30 +20,38 @@ import conduite
 import edition
 
 ADRESSE, CHEMIN = 'https://github.com/%s', 'https'               # les essais y mettent un dossier de cette machine
+PAS_ECRIT = re.compile(r'Permission denied(?! \()|insufficient permission|read-only file system|no space left|unable to (?:create|write|unlink)|(?:cannot|could not) (?:open|lock|create|write)|failed to write|remove the file manually', re.I)      # « (publickey) » : c'est le site qui refuse
 SANS_OUTIL = re.compile(r'(?:wiki|atelier)/(?!outils/|consignes/).*|[^/]*\.md', re.S)       # les textes ; tout le reste compte comme un outil, et demande de relancer
 
 
 def _env(url=''):
     """L'environnement de git, et ce qu'on lui impose, quels que soient les réglages de la personne. url : l'adresse écrite dans cette copie. Le certificat est vérifié : un réglage donné pour une
     adresse l'emporte sur le réglage général, on pose donc les deux. L'adresse est suivie telle quelle : beaucoup de gens font remplacer github.com par « ssh », auquel git n'a pas droit ici.
-    Un fichier changé des deux côtés fait refuser, au lieu de recevoir des marques de conflit."""
-    e = {k: v for k, v in conduite.sans_python(os.environ).items() if k.upper() not in ('GIT_SSL_NO_VERIFY', 'GIT_CONFIG_PARAMETERS')}
+    Un fichier changé des deux côtés fait refuser, au lieu de recevoir des marques de conflit. LC_ALL : git parle anglais, et « panne » le comprend."""
+    e = {k: v for k, v in conduite.au_tableau(conduite.sans_python(os.environ)).items() if k.upper() not in ('GIT_SSL_NO_VERIFY', 'GIT_CONFIG_PARAMETERS')}
     impose = [('merge.autoStash', 'false'), ('http.sslVerify', 'true')] + ([('http.%s.sslVerify' % url, 'true'), ('url.%s.insteadOf' % url, url)] if url else [])
     deja = int(e['GIT_CONFIG_COUNT']) if re.fullmatch('[0-9]{1,4}', e.get('GIT_CONFIG_COUNT', ''), re.ASCII) else 0      # ceux de la personne restent, avant les nôtres : le dernier l'emporte
     for n, (cle, valeur) in enumerate(impose, deja):
         e['GIT_CONFIG_KEY_%d' % n], e['GIT_CONFIG_VALUE_%d' % n] = cle, valeur
-    return dict(e, GIT_CONFIG_COUNT=str(deja + len(impose)), PYTHONIOENCODING='utf-8', PYTHONDONTWRITEBYTECODE='1', GIT_ALLOW_PROTOCOL=CHEMIN, GIT_TERMINAL_PROMPT='0', GIT_ASKPASS='', GCM_INTERACTIVE='never',
+    return dict(e, GIT_CONFIG_COUNT=str(deja + len(impose)), LC_ALL='C', PYTHONIOENCODING='utf-8', PYTHONDONTWRITEBYTECODE='1', GIT_ALLOW_PROTOCOL=CHEMIN, GIT_TERMINAL_PROMPT='0', GIT_ASKPASS='', GCM_INTERACTIVE='never',
                 GIT_HTTP_LOW_SPEED_LIMIT='1000', GIT_HTTP_LOW_SPEED_TIME='60')      # un site muet pendant une minute : git abandonne de lui-même
 
 
 def _lancer(commande, dossier, duree=60, url='', erreurs=False):
-    """(code de sortie, texte), ou (None, ''). duree None : jusqu'au bout. erreurs : ce que git dit sur sa seconde sortie, en anglais."""
+    """(code de sortie, texte), ou (None, ''). duree None : jusqu'au bout. erreurs : aussi ce que git dit sur sa seconde sortie."""
     try:
-        r = subprocess.run(commande, cwd=dossier, env=dict(_env(url), **({'LC_ALL': 'C'} if erreurs else {})), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        r = subprocess.run(commande, cwd=dossier, env=_env(url), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT if erreurs else subprocess.DEVNULL, timeout=duree, **agents._SANS_FENETRE)
     except (OSError, subprocess.TimeoutExpired):
         return None, ''
     return r.returncode, r.stdout.decode('utf-8', 'replace')
+
+
+def panne(dit):
+    """Ce qui a arrêté git, d'après sa propre phrase : 'certificat' ; 'ecrire', c'est ici qu'il n'a pas pu (dossier protégé, disque plein, un autre git au travail) ; 'reseau' pour tout le reste."""
+    if re.search('certificat|CertGet|SEC_E_(?:UNTRUSTED|WRONG|CERT)|CERT_', dit, re.I):
+        return 'certificat'
+    return 'ecrire' if PAS_ECRIT.search(dit) and not re.search('https?://', dit) else 'reseau'      # une adresse dans la phrase : c'est la liaison qui a échoué, même si le système dit « denied »
 
 
 # ================================================================ une seule à la fois
@@ -166,11 +174,13 @@ def recevoir(depot, vers, verrou):
     lignes = [x for x in texte.splitlines() if x.strip()]
     dit = lignes[-1] if lignes else ''
     if re.match(r'mise à jour impossible (?:\(git (?:fetch|ls-remote) :|: le dépôt « [^»]*» ne répond pas )', dit):
-        raise edition.Refus('certificat' if re.search('certificat|CertGet|SEC_E_(?:UNTRUSTED|WRONG|CERT)|CERT_', dit, re.I) else 'reseau', dit)
+        raise edition.Refus(panne(dit), dit)
     if dit.startswith('mise à jour impossible (git merge :'):
         a_toi = [f for f in (_git(depot, 'diff', '--name-only', '-z', 'HEAD') or '').split('\0') if f and not SANS_OUTIL.fullmatch(f)]
         if a_toi:
             raise edition.Refus('a_toi', dit, a_toi=[f[:200] for f in a_toi[:5]])
+    if dit.startswith('mise à jour impossible') and panne(dit) == 'ecrire':
+        raise edition.Refus('ecrire', dit)
     if dit.startswith('rien n\'est changé : ') or dit.endswith('mettre ta version de côté, puis relancer'):
         raise edition.Refus('refuse', phrases=[x[len('rien n\'est changé : '):][:400] if x.startswith('rien n\'est changé : ') else x[:400] for x in lignes[:5]])
     raise edition.Refus('inconnue', dit or 'réponse inattendue (%s)' % code)

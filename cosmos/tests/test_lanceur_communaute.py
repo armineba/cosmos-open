@@ -309,14 +309,15 @@ def test_le_chemin(index, attendu):
 
 
 def fausses_taches(**k):
-    """{metier: [rangs]} -> ce que rend l'outil, et une session qui peut toutes les prendre."""
+    """{metier: [rangs]} -> ce que rend l'outil, et une session qui peut toutes les prendre. relire : les questions dont on refait les contrôles, deux contrôles par question."""
     T = {'metiers': [{'commande': m, 'taches': [{'vise': '%s-%d' % (m, i), 'rang': r, 'prise': None} for i, r in enumerate(l)]} for m, l in k.items()], 'voix': {}, 'porte': None}
-    return types.SimpleNamespace(tirees=lambda w, m: [(m, '%s-%d' % (m, i), None) for i in range(len(k.get(m, ())))]), T
+    relire = [('rejeu', 'controle-%d%s' % (i, x), 'prob-%d' % i) for i in range(len(k.get('relire', ()))) for x in 'ab']
+    return types.SimpleNamespace(tirees=lambda w, m, de: relire if (m, de) == ('rejeu', 'controle-') else [(m, '%s-%d' % (m, i), None) for i in range(len(k.get(m, ())))]), T
 
 
 def test_le_plus_utile():
-    """D'abord ce qui fait entrer une question ou tenir une réponse. Un second contrôle passe devant un premier, et ne compte que ceux-là."""
-    tout = {'dementi': [0], 'rejeu': [0, 1], 'controle': [-1, 0, 2, 3, 3], 'tentative': [0], 'resserrement': [0], 'relecture': [0, 0]}
+    """D'abord ce qui fait entrer une question ou tenir une réponse. La troisième voix compte des questions, pas leurs contrôles. Un second contrôle passe devant un premier, et ne compte que ceux-là."""
+    tout = {'dementi': [0], 'relire': [-1, -1, -2], 'rejeu': [0, 1], 'controle': [-1, 0, 2, 3, 3], 'tentative': [0], 'resserrement': [0], 'relecture': [0, 0]}
     vus = []
     while tout:
         S, T = fausses_taches(**tout)
@@ -324,10 +325,12 @@ def test_le_plus_utile():
         vus.append((u['quoi'], u['combien']))
         if u['quoi'] == 'second_controle':
             tout['controle'] = [2, 3, 3]
+        elif u['quoi'] == 'troisieme_voix':
+            del tout['relire']
         else:
             del tout[u['metier']]
         assert u['metier'] in session.PREMIERS[u['travail']]
-    assert vus == [('dementi', 1), ('rejeu', 2), ('second_controle', 2), ('tentative', 1), ('controle', 3), ('resserrement', 1), ('relecture', 2)]
+    assert vus == [('dementi', 1), ('troisieme_voix', 3), ('rejeu', 2), ('second_controle', 2), ('tentative', 1), ('controle', 3), ('resserrement', 1), ('relecture', 2)]
     assert co.utile(*[fausses_taches()[0], None, fausses_taches()[1]]) is None
 
 
@@ -347,6 +350,10 @@ def test_le_plus_utile_est_ce_que_cet_agent_peut_faire(tmp_path, depot, monkeypa
     L.choisi, L.deja, L.etat['preuves'] = None, set(), True
     assert calculer(L)['utile']['quoi'] == 'tentative'
     L.etat['preuves'] = False
+    assert calculer(L)['utile']['quoi'] == 'controle'
+    a_relire(W, monkeypatch)                                   # la troisième voix ne calcule rien : ce processeur peut la donner, et elle passe devant un contrôle
+    assert calculer(L)['utile'] == {'quoi': 'troisieme_voix', 'combien': 20, 'metier': 'rejeu', 'travail': 'chercher'}
+    monkeypatch.setattr(W, 'rang_rejeu', lambda w, v: 0)       # personne ne l'attend
     assert calculer(L)['utile']['quoi'] == 'controle'
 
 
@@ -482,18 +489,6 @@ def a_relire(W, monkeypatch):
     monkeypatch.setattr(W, 'rang_rejeu', lambda w, v: -1)
 
 
-def test_sans_preuve_possible_la_troisieme_voix_attend(tmp_path, depot, monkeypatch):  # noqa: F811
-    """Sur un processeur qui ne sait pas prouver un calcul, le lanceur retient à l'envoi tout colis nommé « rejeu », relecture comprise : il ne la fait donc pas faire."""
-    monkeypatch.setattr(la.processeur, 'peut_prouver', lambda: False)
-    a_relire(session.wiki(str(depot)), monkeypatch)
-    L = la.Lanceur(str(tmp_path / 'donnees'))
-    S = session.Session(str(depot), str(tmp_path), L.selon_la_machine({'cle': 'claude'}), None, 'chercher', (), None, {})
-    assert S.tirees(S.W.Wiki(S.ici), 'rejeu', 'controle-') == [] and la.CALCUL.search('Wiki : rejeu, prob-0123456789')
-    L.etat['preuves'] = True
-    S = session.Session(str(depot), str(tmp_path), L.selon_la_machine({'cle': 'claude'}), None, 'chercher', (), None, {})
-    assert S.tirees(S.W.Wiki(S.ici), 'rejeu', 'controle-')
-
-
 # ================================================================ depuis la dernière visite
 def une_session(depot, tmp_path, travail='chercher', sujets=(), **k):  # noqa: F811
     return session.Session(str(depot), str(tmp_path), {'cle': 'claude'}, session.Don('jetons', 1e9, dict.fromkeys(session.conduite.JETONS, 1)), travail, sujets, lambda **x: None, {}, **k)
@@ -568,6 +563,23 @@ def test_le_metier_prepare_part_en_premier(tmp_path, depot, metier):  # noqa: F8
     L.agir('arreter', {})
     L.fil.join(30)
     assert premier == (metier or 'controle') and recu(tmp_path)['taches'] >= 1
+
+
+@pytest.mark.parametrize('prouve', [True, False])
+def test_j_y_vais_donne_la_troisieme_voix(tmp_path, depot, monkeypatch, prouve):  # noqa: F811
+    """Même sur un processeur qui ne sait pas prouver un calcul : relire un contrôle n'en demande aucun. Le démenti, qui passerait devant, attend : la personne a choisi."""
+    monkeypatch.setattr(la.processeur, 'peut_prouver', lambda: prouve)
+    W = session.wiki(str(depot))
+    a_relire(W, monkeypatch)
+    vraies = W.taches
+    monkeypatch.setattr(W, 'taches', lambda w: dict(vraies(w), **{'démenti': [('prob-dddddddddd', 'prob-dddddddddd', None)]}))
+    L, vus = pret(tmp_path), []
+    monkeypatch.setattr(session.Session, 'faire', lambda s: (vus.append(s.prochaine()[:2]), s.recu())[1])
+    for metier in ('rejeu', None):
+        L.partir({'travail': 'chercher', 'sujets': [], 'metier': metier, 'don': {'genre': 'part', 'valeur': 5}, 'accord': None})
+        L.fil.join(30)
+        au_repos(30)                                           # il relit l'agent, entre deux sessions
+    assert vus[0][0] == 'rejeu' and vus[0][1].startswith('controle-') and vus[1] == ('dementi', 'prob-dddddddddd')
 
 
 @pytest.mark.parametrize('travail, metier', [('chercher', 'tentative'), ('resoudre', 'controle'), ('chercher', 'plan'), ('chercher', ''), ('chercher', ['controle']), ('chercher', {'x': 1}), ('chercher', '--vise prob-0'), ('chercher', 7)], ids=str)
@@ -688,6 +700,15 @@ def test_j_y_vais_prepare_et_ne_lance_rien():
     o = ecran(utile=UTILE, chemin=[67, 12, 3, 1])
     assert o['boutons'] == ['J\'Y VAIS', 'FERMER'] and o['clic'] == ['close communaute', 'choisir chercher controle', 'focus chercher'] and o['choisis'] == []
     assert ecran(utile=UTILE, session_='travaille')['boutons'] == ['FERMER']      # pendant une session, il n'y a rien à préparer
+
+
+@pytest.mark.parametrize('quoi, metier, travail', co.UTILES, ids=[x[0] for x in co.UTILES])
+def test_chaque_chose_utile_a_sa_phrase_et_son_depart(quoi, metier, travail):
+    """« rejeu » a deux sens : J'Y VAIS prépare le bon travail, et la phrase dit lequel."""
+    un, sept = (ecran(utile={'quoi': quoi, 'combien': n, 'metier': metier, 'travail': travail}, chemin=[67, 12, 3, 1]) for n in (1, 7))
+    assert '1 ' in un['lignes'][1] and '7 ' in sept['lignes'][1] and 'choisir %s %s' % (travail, metier) in sept['clic'] and metier in session.PREMIERS[travail]
+    if quoi == 'troisieme_voix':
+        assert '1 question attend qu\'un autre relise ses contrôles' in un['lignes'][1] and '7 questions attendent qu\'un autre relise leurs contrôles' in sept['lignes'][1]
 
 
 def test_ce_que_la_page_montre():

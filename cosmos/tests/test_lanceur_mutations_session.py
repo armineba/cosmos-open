@@ -183,7 +183,7 @@ def test_a_qui_les_cles_sont_donnees(depot, tmp_path, agent, monkeypatch):
         S.agent = dict(S.agent, famille=famille)
         t = S.prochaine()
         S.une_tache(*t)
-        assert bool(vus[-1][0]) == attendu and vus[-1][1:] == (str(tmp_path), os.path.join(S.ici, S.bac, '%s-%s-1' % (t[0], S.bac[7:])), t[1]), famille
+        assert bool(vus[-1][0]) == attendu and vus[-1][1:] == (str(tmp_path), os.path.join(S.ici, S.bac, '%s-%s-1' % (t[0], S.bac[7:])), t[1], None), famille      # None : la case « Mon nom au tableau », jamais touchée
 
 
 # ================================================================ la tâche suivante

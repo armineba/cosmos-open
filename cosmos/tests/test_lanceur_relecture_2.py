@@ -474,8 +474,12 @@ def test_le_dossier_prive_l_est_des_sa_creation(tmp_path, monkeypatch):
     """Sans attendre principal() : entre les deux, un autre compte de la machine pouvait y entrer."""
     vus, vrai = [], os.makedirs
     monkeypatch.setattr(os, 'makedirs', lambda d, *a, **k: (vrai(d, *a, **k), vus.append((str(d), os.stat(d).st_mode & 0o077))))
-    L = la.Lanceur(str(tmp_path / 'donnees'))
-    assert vus[0] == (L.a_moi, 0) and os.stat(L.a_moi).st_mode & 0o077 == 0
+    masque = os.umask(0o022)                                   # le plus courant ; un masque plus fermé cacherait un dossier créé ouvert
+    try:
+        L = la.Lanceur(str(tmp_path / 'donnees'))
+    finally:
+        os.umask(masque)
+    assert [m for d, m in vus if d == L.a_moi][0] == 0 and os.stat(L.a_moi).st_mode & 0o077 == 0      # celui d'au-dessus est créé avant lui, ouvert : le lanceur n'y range que l'édition, publique
 
 
 def test_un_agent_installe_pendant_que_le_lanceur_est_ouvert(tmp_path, monkeypatch):

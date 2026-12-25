@@ -24,6 +24,7 @@ DETOUR = re.compile(r'CLAUDE_CODE_USE_(BEDROCK|VERTEX|FOUNDRY|MANTLE|GATEWAY|ANT
 SORTIE_MAX, LECTURE = 4_000_000, 25                            # octets gardés d'une réponse ; secondes laissées à la lecture du pourcentage
 FINS = ('.exe', '.cmd', '.bat', '.com') if sys.platform == 'win32' else ('',)
 HORS = []                                                      # les dossiers où aucun programme n'est pris : le wiki, et ce qui est téléchargé (posés par lanceur.py)
+COURTES, FERME = set(), threading.Event()                       # les demandes courtes en cours ; posé : le lanceur s'en va, plus aucune ne s'ouvre
 os.environ['NoDefaultCurrentDirectoryInExePath'] = '1'         # la même règle pour Windows et pour tout ce que nous ouvrons : jamais un programme du dossier courant
 _SANS_FENETRE = {'creationflags': subprocess.CREATE_NO_WINDOW} if sys.platform == 'win32' else {'start_new_session': True}
 
@@ -35,9 +36,11 @@ def python():
     return c if nom.lower() == 'pythonw.exe' and os.path.isfile(c) else sys.executable
 
 
-def ouvrir(commande, dossier, avec_nous=False, **k):
+def ouvrir(commande, dossier, avec_nous=False, jusqu_au_bout=False, **k):
     """p.lien tient ensemble ce programme et tout ce qu'il ouvrira. avec_nous : si le lanceur meurt, même tué, tout s'arrête avec lui ; si ce lien ne tient pas, OSError, et sous Windows
-    le programme n'a rien fait : il dort encore."""
+    le programme n'a rien fait : il dort encore. Sans avec_nous, c'est une demande courte : quand le lanceur s'en va, plus aucune ne s'ouvre, et celles qui tournent sont coupées, sauf jusqu_au_bout."""
+    if FERME.is_set() and not avec_nous:
+        raise OSError('le lanceur se ferme')
     windows = sys.platform == 'win32'
     comment = {'creationflags': subprocess.CREATE_NO_WINDOW | 4} if windows else _SANS_FENETRE      # 4 : créé endormi. Lié d'abord, réveillé ensuite : rien de ce qu'il ouvre ne naît hors du lien
     p = subprocess.Popen(commande, cwd=dossier, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **comment, **k)
@@ -46,9 +49,15 @@ def ouvrir(commande, dossier, avec_nous=False, **k):
         if avec_nous and not p.lien.tient:
             arreter(p)
             raise OSError('lien refusé')
+        if not avec_nous and not jusqu_au_bout:
+            COURTES.add(p)
+            if FERME.is_set():                                 # regardé après l'avoir notée : ou bien couper_courtes la voit, ou bien c'est ici. Sous Windows elle dort encore : elle n'a rien demandé
+                fermer(p)
+                raise OSError('le lanceur se ferme')
         if windows and _reveiller(p):
             raise OSError('programme pas réveillé')
     except BaseException:
+        COURTES.discard(p)
         p.kill()
         raise
     return p
@@ -184,6 +193,7 @@ def arreter(p):
 
 def fermer(p):
     """Fin d'une demande courte. Un programme fini de lui-même peut avoir laissé un travail à lui, sa mise à jour par exemple : on n'y touche pas."""
+    COURTES.discard(p)
     if p.poll() is None:
         arreter(p)
     for flux in (p.stdin, p.stdout):
@@ -193,11 +203,19 @@ def fermer(p):
             pass
 
 
-def demander(commande, dossier, duree, env=None, entree='', au_plus=SORTIE_MAX):
+def couper_courtes():
+    """Le lanceur s'en va. Ces demandes ont leur propre groupe, que Ctrl-C n'atteint pas, et c'est lui qui comptait leurs secondes : sans lui, l'outil de la personne resterait seul."""
+    FERME.set()
+    for p in list(COURTES):
+        if p.poll() is None:                                   # finie d'elle-même : la règle de « fermer »
+            arreter(p)
+
+
+def demander(commande, dossier, duree, env=None, entree='', au_plus=SORTIE_MAX, jusqu_au_bout=False):
     """(code de sortie, texte) d'une commande courte, lancée dans un dossier vide ; (None, '') si elle ne part pas ou dure trop. « entree » : ce qu'elle lit. au_plus : octets gardés de sa réponse ;
-    si elle en dit beaucoup plus, elle est arrêtée."""
+    si elle en dit beaucoup plus, elle est arrêtée. jusqu_au_bout : la fermeture du lanceur ne la coupe pas."""
     try:
-        p = ouvrir(commande, dossier, env=env)
+        p = ouvrir(commande, dossier, jusqu_au_bout=jusqu_au_bout, env=env)
     except (OSError, ValueError):
         return None, ''
     trop = threading.Event()
@@ -216,13 +234,19 @@ def demander(commande, dossier, duree, env=None, entree='', au_plus=SORTIE_MAX):
         fermer(p)
 
 
+def entier(d):
+    """Ce dossier du chemin est-il écrit en entier ? Ni vide, ni « . », ni relatif : sinon, c'est là où l'on est qu'un programme serait cherché."""
+    d = d.strip('"')
+    return os.path.isabs(d) and (sys.platform != 'win32' or bool(os.path.splitdrive(d)[0]))
+
+
 def places(nom, chemin=None):
     """Tous les programmes de ce nom dans le chemin, pas seulement le premier : le premier peut être un raccourci mort. On cherche nous-mêmes : Windows, lui,
     regarde d'abord le dossier courant, où n'importe quel fichier téléchargé peut porter le nom d'un agent."""
     vus = []
     for d in (os.environ.get('PATH', '') if chemin is None else chemin).split(os.pathsep):
         d = d.strip('"')
-        if os.path.basename(nom) != nom or not os.path.isabs(d) or sys.platform == 'win32' and not os.path.splitdrive(d)[0] or any(_dans(d, h) for h in HORS):
+        if os.path.basename(nom) != nom or not entier(d) or any(_dans(d, h) for h in HORS):
             continue
         for fin in FINS:
             c = os.path.join(d, nom + fin)
@@ -458,7 +482,8 @@ def github(dossier):
     return {'phase': 'relie' if code == 0 else 'pas_relie', 'compte': None}
 
 
-if __name__ == '__main__':                                     # ce que le lanceur verrait ici, sans les chemins ni le compte
+def montrer():
+    """« python agents.py », à la main : ce que le lanceur verrait ici, sans les chemins ni le compte."""
     sys.stdout.reconfigure(encoding='utf-8')
     t = time.time()
     bons, casses = trouver(os.getcwd())
@@ -467,6 +492,15 @@ if __name__ == '__main__':                                     # ce que le lance
     print('cassés :', casses, '· GitHub :', github(os.getcwd())['phase'], '%.1f s' % (time.time() - t))
 
 
-if __name__ == '__main__':                                     # le gardien, « agents.py NUMÉRO » : le lanceur lui écrit quand tout est arrêté ; s'il meurt avant, il ne vient rien
+def garder(pid):
+    """Le gardien (_Groupe), « agents.py NUMÉRO » : le lanceur lui écrit quand tout est arrêté ; s'il meurt avant, il ne vient rien. Il attend, et ne fait rien d'autre : ce qu'il ferait avant
+    retarderait l'arrêt, et ce qu'il ouvrirait n'aurait ni l'environnement ni le dossier que la personne a choisis."""
     if not sys.stdin.buffer.read(1):
-        _arreter_tout(int(sys.argv[1]))
+        _arreter_tout(pid)
+
+
+if __name__ == '__main__':                                     # l'un ou l'autre, jamais les deux
+    if len(sys.argv) > 1:
+        garder(int(sys.argv[1]))
+    else:
+        montrer()

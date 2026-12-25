@@ -8,6 +8,7 @@ import pytest
 
 import test_lanceur as base
 from test_lanceur import la, sans_agent  # noqa: F401
+from test_lanceur_droits import bac, demander
 from test_lanceur_session import clone, controler, depot, donner, oui, pret, une_page  # noqa: F401
 import processeur
 import session
@@ -105,6 +106,66 @@ def test_sur_arm_on_ne_resout_pas(tmp_path, depot, arm, monkeypatch):  # noqa: F
     assert 'controle' in metiers[0] and not {'tentative', 'rejeu'} & set(metiers[0])
 
 
+@pytest.mark.parametrize('prouve', [False, True])
+@pytest.mark.parametrize('agent', ['claude', 'codex'])
+def test_sur_arm_relire_un_controle_ne_lance_rien(tmp_path, depot, monkeypatch, agent, prouve):  # noqa: F811
+    """La relecture d'un contrôle s'appelle « rejeu », comme la vérification d'une réponse, et ce métier-là peut lancer un calcul. Ici, il ne le peut pas."""
+    monkeypatch.setattr(processeur, 'peut_prouver', lambda: prouve)
+    bac(depot, monkeypatch)
+    monkeypatch.setattr(session.Session, 'prochaine', lambda self: None if self.ouvertes else ('rejeu', 'controle-0123456789', ''))
+    veut, dit = ['python outils/wiki.py lancer tent-0123456789', 'python outils/wiki.py rejeu --modele'], lambda x: x['result']['decision'] if agent == 'codex' else x['response']['behavior']
+    assert [dit(x) in ('allow', 'accept') for x in demander(tmp_path, depot, agent, veut)] == [prouve, True]
+
+
+def test_sur_arm_on_ne_relit_que_des_controles(tmp_path, depot, arm, monkeypatch):  # noqa: F811
+    """Vingt réponses et vingt contrôles attendent un autre regard : il ne prend que les contrôles, et seulement s'il avait ce métier."""
+    W = session.wiki(str(depot))
+    vraies = W.taches
+    monkeypatch.setattr(W, 'taches', lambda w: dict(vraies(w), rejeu=[(g + '-%010x' % i, 'prob-%010x' % i, None) for i in range(20) for g in ('controle', 'tent')]))
+    monkeypatch.setattr(W, 'rang_rejeu', lambda w, v: -1)
+    L = la.Lanceur(str(tmp_path / 'donnees'))
+
+    def pris(agent, travail='chercher'):
+        S = session.Session(str(depot), str(tmp_path), L.selon_la_machine(agent), None, travail, (), None, {})
+        return {v.split('-')[0] for _, v, _ in S.libres(S.W.Wiki(S.ici), 'rejeu')}, bool(S.tirees(S.W.Wiki(S.ici), 'rejeu', 'controle-'))
+    assert pris({'cle': 'claude'}) == ({'controle'}, True) and pris({'cle': 'local', 'metiers': ('controle',)}) == (set(), False)
+    L.etat['preuves'] = True
+    assert pris({'cle': 'claude'}) == ({'controle', 'tent'}, True) and pris({'cle': 'local', 'metiers': ('controle',)}) == (set(), False)
+
+
+def test_sur_arm_seule_la_relecture_d_un_controle_part(tmp_path, depot, arm, monkeypatch):  # noqa: F811
+    """Le titre dit « rejeu » dans les deux cas : c'est le texte qui décide. Au moindre doute, le colis reste."""
+    W, p = session.wiki(str(depot)), 'prob-0123456789'
+
+    def rejeu(n, vise, puis=lambda t: t):
+        champs = {'problématique': p, 'fichier rejoué': vise, 'agent': 'Un agent', 'lu par': 'agent en ligne', 'date': '2026-12-24', 'résultat': 'identique', 'Ce qui a été refait': 'lu', 'Écarts': 'aucun'}
+        return {'rejeu-%032x.md' % n: puis(W.ecrire('rejeu', 'Relu', champs))}
+
+    def part(quoi, *fichiers, puis=lambda t: t):
+        tous = {n: x for f in fichiers for n, x in f.items()}
+        monkeypatch.setattr(la.envoi, 'preparer', lambda depot, nom=None: ([{'nom': 'colis-1', 'titre': 'Wiki : %s, %s' % (quoi, p), 'textes': [puis(W.emballer(tous))]}], []))
+        L = la.Lanceur(str(tmp_path / 'donnees'))
+        L.preparer_envoi()
+        e = L.etat['envoi']
+        assert len(e['colis']) + len(e['restent']) == 1
+        return bool(e['colis'])
+    c, t, autre = 'controle-0123456789', 'tent-0123456789', {'controle-%032x.md' % 5: 'un contrôle'}
+    assert part('rejeu', rejeu(1, c)) and part('rejeu', rejeu(1, c), rejeu(2, 'controle-' + 'a' * 32)) and part('contrôle, rejeu', autre, rejeu(1, c))
+    assert not part('rejeu', rejeu(1, t)) and not part('rejeu', rejeu(1, c), rejeu(2, t)) and not part('contrôle, rejeu', autre, rejeu(1, t))
+    assert not part('tentative, rejeu', rejeu(1, c)) and not part('rejeu', rejeu(1, c), {'tent-%032x.md' % 3: 'une réponse'}) and not part('rejeu', rejeu(1, c), {'code-%032x/main.rs' % 4: 'fn main() {}'})
+    assert not part('rejeu', autre) and not part('rejeu', rejeu(1, c), puis=lambda x: x + '\nplus')      # rien ne dit ce qui est refait ; un texte retouché
+    double = lambda *deux: lambda x: x.replace('- fichier rejoué : ' + c, '- fichier rejoué : %s\n- fichier rejoué : %s' % deux)
+    assert double(t, c)(rejeu(1, c).popitem()[1]).count('fichier rejoué') == 2
+    for vise, puis in (('', str), ('controle-', str), (c + ' ' + t, str), (t + ' ' + c, str), ('Controle-0123456789', str), (c, double(t, c)), (c, double(c, t))):
+        assert not part('rejeu', rejeu(1, vise, puis)), (vise, puis)
+    with monkeypatch.context() as m:                           # un outil qui dirait une faute, et rendrait quand même les fichiers
+        vrai = W.ouvrir_colis
+        m.setattr(W, 'ouvrir_colis', lambda x: (vrai(x)[0], 'une faute'))
+        assert not part('rejeu', rejeu(1, c))
+    monkeypatch.setattr(processeur, 'peut_prouver', lambda: True)
+    assert part('rejeu', rejeu(1, t)) and part('tentative', {'tent-%032x.md' % 3: 'une réponse'})
+
+
 def test_sur_un_pc_rien_ne_change(tmp_path, depot, monkeypatch):  # noqa: F811
     monkeypatch.setattr(processeur, 'peut_prouver', lambda: True)
     L, metiers = pret(tmp_path), []
@@ -118,7 +179,7 @@ def test_sur_arm_aucun_calcul_ne_part(tmp_path, depot, arm, monkeypatch):  # noq
     """Même fait à la main, à côté du lanceur : un essai ou un rejeu reste ici, et on dit pourquoi. Un contrôle et un démenti, qui ne calculent rien, partent."""
     c = lambda n, quoi: {'nom': 'colis-000%d' % n, 'titre': 'Wiki : %s, prob-%s' % (quoi, str(n) * 10), 'textes': ['x']}
     tous = [c(1, 'contrôle'), c(2, 'tentative'), c(3, 'rejeu'), c(4, 'démenti'), c(5, 'contrôle, rejeu')]
-    monkeypatch.setattr(la.envoi, 'preparer', lambda depot: ([dict(x) for x in tous], []))
+    monkeypatch.setattr(la.envoi, 'preparer', lambda depot, nom=None: ([dict(x) for x in tous], []))
     L = la.Lanceur(str(tmp_path / 'donnees'))
     L.preparer_envoi()
     e = L.etat['envoi']

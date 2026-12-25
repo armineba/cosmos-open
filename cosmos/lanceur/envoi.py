@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Du travail déposé sur cette machine à un ticket public : « wiki.py envoyer » prépare les textes, la personne les relit, puis décide.
 
-  preparer(depot)               les colis prêts, et ce qui reste ici avec la raison ; n'envoie rien
+  preparer(depot, nom)          les colis prêts, et ce qui reste ici avec la raison ; n'envoie rien
   deposer(colis, vers, …)       un colis : un ticket, par l'outil « gh » de la personne, avec sa connexion à elle ; il lit le texte sur son entrée, pas dans un fichier
 Sans « gh », la page ouvre le formulaire du site dans le navigateur, et la personne colle le texte.
 """
@@ -19,13 +19,17 @@ RESTE = re.compile(r'^reste sur ta machine : ((?:prob|lot)-%s)(?:, \S+)? : (.{1,
 REFUSE = re.compile(r'^Wiki : [\w ,-]{1,200}, ((?:prob|lot)-%s) : (.{1,400})' % droits.SIGNES)                    # un colis que l'outil n'a pas voulu faire
 
 
+CALCUL = re.compile(r'\b(tentative|rejeu)\b')                   # dans le titre d'un colis : il porte peut-être un calcul
+
+
 class Envoi(RuntimeError):
     pass
 
 
-def preparer(depot):
+def preparer(depot, nom=None):
+    """nom : ce que la personne a coché pour le tableau de la communauté, « oui », « non » ou rien."""
     ici = os.path.join(depot, 'wiki')
-    env = dict(conduite.sans_python(os.environ), PYTHONIOENCODING='utf-8', PYTHONDONTWRITEBYTECODE='1')
+    env = dict(conduite.au_tableau(conduite.sans_python(os.environ), nom), LC_ALL='C', PYTHONIOENCODING='utf-8', PYTHONDONTWRITEBYTECODE='1')      # LC_ALL : git parle anglais (maj.panne)
     try:
         r = subprocess.run([agents.python(), os.path.join('outils', 'wiki.py'), 'envoyer'], cwd=ici, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=120, **agents._SANS_FENETRE)
     except (OSError, subprocess.TimeoutExpired) as e:
@@ -49,6 +53,18 @@ def preparer(depot):
     return colis, restent
 
 
+def calcule(W, colis):
+    """Ce colis porte-t-il un calcul, une réponse ou la vérification d'une réponse ? La relecture d'un contrôle s'appelle « rejeu » elle aussi, et n'est faite que de lectures : seul le texte
+    les distingue. Au moindre doute, oui."""
+    if not CALCUL.search(colis['titre']):
+        return False
+    fichiers, faute = W.ouvrir_colis('\n'.join(colis['textes']))
+    if faute or 'tentative' in colis['titre'] or any(n.startswith(('tent-', 'code-')) for n in fichiers):
+        return True
+    rejeux = [W.lire('rejeu', x, n) for n, x in fichiers.items() if n.startswith('rejeu-')]
+    return not rejeux or any(p.fautes or not re.fullmatch('controle-' + droits.SIGNES, p['fichier rejoué']) for p in rejeux)
+
+
 def deposer(colis, vers, dossier):
     """L'adresse du ticket créé. Part le texte gardé en mémoire, celui que l'écran a montré : le disque a pu changer depuis. Un texte trop long a sa suite, en commentaire du même ticket ;
     si elle ne part pas, le ticket est retenu, et un nouvel essai n'envoie qu'elle."""
@@ -56,13 +72,13 @@ def deposer(colis, vers, dossier):
     if not la:
         raise Envoi('gh absent')
     if not colis.get('ticket'):
-        code, texte = agents.demander([la[0], 'issue', 'create', '--repo', vers, '--title', colis['titre'], '--body-file', '-'], dossier, 60, entree=colis['textes'][0])
+        code, texte = agents.demander([la[0], 'issue', 'create', '--repo', vers, '--title', colis['titre'], '--body-file', '-'], dossier, 60, entree=colis['textes'][0], jusqu_au_bout=True)
         m = re.search(r'https://github\.com/%s/issues/\d+' % re.escape(vers), texte, re.I)
         if code != 0 or not m:
             raise Envoi('gh a répondu %s' % code)
         colis['ticket'] = m[0]
     if len(colis['textes']) > 1:
-        code, _ = agents.demander([la[0], 'issue', 'comment', colis['ticket'], '--body-file', '-'], dossier, 60, entree=colis['textes'][1])
+        code, _ = agents.demander([la[0], 'issue', 'comment', colis['ticket'], '--body-file', '-'], dossier, 60, entree=colis['textes'][1], jusqu_au_bout=True)
         if code != 0:
             raise Envoi('suite non déposée : ' + colis['ticket'])
     return colis['ticket']
