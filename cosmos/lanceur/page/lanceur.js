@@ -20,7 +20,7 @@
   const agir = (action, plus = {}) => demander('/api/agir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ action }, plus)) }).catch(() => null);
 
   // ---------------------------------------------------------------- ce qui ne change pas
-  $('titre').append(L.titre('C*SMOS', 6));
+  L.titre($('titre'));
   $('ouvrir-reglages').append(L.picto('reglages')); $('ouvrir-reglages').setAttribute('aria-label', M.reglages); $('ouvrir-reglages').title = M.reglages;
   $('voir').append(L.picto('voir'), el('span', '', M.voirAttend));
   $('ouvrir-communaute').append(L.picto('communaute'), el('span', '', M.communaute.titre));
