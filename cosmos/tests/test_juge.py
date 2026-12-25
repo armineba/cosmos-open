@@ -2064,8 +2064,8 @@ def test_le_juge_se_tait_devant_un_texte_libre(monkeypatch, tmp_path):
 
 # ------------------------------------------------------------------------------------------- le contrôle d'une demande de fusion
 
-def controle_fusion(tmp_path, changes, tete='a/b', depart='a/b'):
-    """Lance pour de vrai l'étape « permis » de controle.yml, sur un dépôt local."""
+def controle_fusion(tmp_path, changes, tete='a/b', depart='a/b', registre=None):
+    """Lance pour de vrai l'étape « permis » de controle.yml, sur un dépôt local. registre : les fichiers de la branche du même nom, à l'origine."""
     yaml = pytest.importorskip('yaml')
     f = os.path.join(RACINE, '.github', 'workflows', 'controle.yml')
     if not os.path.exists(f) or not shutil.which('bash'):
@@ -2084,6 +2084,16 @@ def controle_fusion(tmp_path, changes, tete='a/b', depart='a/b'):
         (d / n).write_text('x', encoding='utf-8')
     git(str(d), 'add', '-A')
     git(str(d), 'commit', '-q', '-m', 'deux')
+    if registre is not None:
+        o = d.parent / (d.name + '-origine')
+        o.mkdir()
+        git(str(o), 'init', '-q', '-b', 'registre')
+        for n in registre:
+            (o / n).parent.mkdir(parents=True, exist_ok=True)
+            (o / n).write_text(registre[n], encoding='utf-8')
+        git(str(o), 'add', '-A')
+        git(str(o), 'commit', '-q', '--allow-empty', '-m', 'registre')
+        git(str(d), 'remote', 'add', 'origin', o.as_uri())
     r = subprocess.run(['bash', '-e', '-c', etape['run']], cwd=str(d), env=dict(os.environ, BASE=base, TETE=tete, DEPOT=depart), capture_output=True)
     return r.returncode, r.stdout.decode('utf-8', 'replace')
 
@@ -2095,6 +2105,22 @@ def controle_fusion(tmp_path, changes, tete='a/b', depart='a/b'):
 def test_une_demande_de_fusion_ne_porte_ni_page_ni_copie_d_un_inconnu(tmp_path, changes, tete, bon):
     code, dit = controle_fusion(tmp_path, changes, tete)
     assert (code == 0) == bon and (bon or 'refusé' in dit), dit
+
+
+PAGES = ['wiki/problematiques/prob-1.md', 'atelier/pistes/x é.md', 'wiki/suivi/prob-1/x.md']
+
+
+@pytest.mark.parametrize('registre, bon', [({n: 'x' for n in PAGES}, True),                                             # « main » redevient la copie exacte de « registre »
+                                           ({n: 'x' for n in PAGES + ['README.md', 'wiki/outils/wiki.py']}, True),       # le reste du dépôt ne compte pas : seules les pages se comparent
+                                           (dict({n: 'x' for n in PAGES}, **{PAGES[0]: 'y'}), False),                    # une page différente
+                                           ({n: 'x' for n in PAGES[1:]}, False),                                         # une page que « registre » n'a pas
+                                           ({n: 'x' for n in PAGES + ['atelier/lots/lot-1.md']}, False),                 # une page de « registre » laissée de côté
+                                           ({}, False), (None, False)])                                                  # « registre » vide, ou illisible
+def test_des_pages_dans_une_demande_de_fusion_seulement_a_l_identique_de_registre(tmp_path, registre, bon):
+    code, dit = controle_fusion(tmp_path, PAGES + ['b.txt'], registre=registre)
+    assert (code == 0) == bon and (bon or 'refusé' in dit), dit
+    code, dit = controle_fusion(tmp_path, PAGES, tete='inconnu/b', registre=registre)                 # une copie du dépôt reste refusée, même à l'identique
+    assert code != 0 and 'copie du dépôt' in dit, dit
 
 
 def test_les_quatre_fichiers_de_lancement_tiennent_leurs_bornes():
