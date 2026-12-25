@@ -6,6 +6,7 @@ import http.server
 import io
 import json
 import os
+import random
 import re
 import shutil
 import socket
@@ -195,6 +196,121 @@ def test_une_page_interdite_sous_une_autre_ecriture_n_est_jamais_demandee(faux, 
     with pytest.raises(N.Refus, match=raison):
         r.lire(adresse)
     assert not f.pages()
+
+
+def lu_avec(tmp_path, robots, chemin):
+    """→ (la page a-t-elle été demandée, la raison sinon), quand le robots.txt est fait de ces octets."""
+    vus, dit = [], ''
+    r = N.Reseau(lambda a, e: vus.append(a) or (200, robots if a.endswith('/robots.txt') else b'{}', {}), str(tmp_path / 'o'), attendre=lambda s: None, cache=False)
+    try:
+        r.lire('https://www.exemple.org' + chemin)
+    except N.Refus as e:
+        dit = str(e)
+    assert vus[0] == 'https://www.exemple.org/robots.txt'
+    return len(vus) == 2, dit
+
+
+# petits exprès : sur l'outil d'avant, ils échouent sans remplir la mémoire (0,2 Go au plus)
+HOSTILES = {'jokers': (r"'User-agent: *\nDisallow: /' + '*a' * 20 + 'b'", '/' + 'a' * 200, True), 'jokers et fin': (r"'User-agent: *\nDisallow: /' + '*a' * 20 + '$'", '/' + 'a' * 200 + 'b', True),
+            'refus nommés': (r"''.join('User-agent: claude%d\nDisallow: /x\n' % i for i in range(5000))", '/y', True), 'refus nommés, la page': (r"''.join('User-agent: claude%d\nDisallow: /x\n' % i for i in range(5000))", '/x', False),
+            'groupe': (r"''.join('User-agent: a%d\n' % i for i in range(1000)) + 'Disallow: /x\n' * 1000", '/y', False), 'délais': (r"''.join('User-agent: a%d\n' % i for i in range(1000)) + 'Crawl-delay: 1\n' * 1000", '/y', False)}
+
+
+@pytest.mark.parametrize('nom', HOSTILES)
+def test_un_robots_hostile_ne_retient_pas_l_outil(nom):
+    """Dans un autre programme, coupé au bout de trente secondes : une comparaison qui s'emballe ne s'arrête pas de l'intérieur."""
+    texte, chemin, attendu = HOSTILES[nom]
+    p = 'import sys; sys.path.insert(0, %r)\nimport nouveaute as N\nt = %s\nprint(all(N.permis(x, %r) for x in [N.regles_robots(t)[0], *N.regles_nommees(t)]))' % (os.path.dirname(os.path.abspath(N.__file__)), texte, chemin)
+    try:
+        r = subprocess.run([sys.executable, '-c', p], capture_output=True, text=True, timeout=30)
+    except subprocess.TimeoutExpired:
+        pytest.fail('plus de trente secondes')
+    assert r.stdout.strip() == str(attendu), r.stderr[-500:]
+
+
+def test_au_dela_de_la_borne_tout_est_interdit(monkeypatch):
+    t = 'User-agent: ab\nUser-agent: *\nDisallow: /x\nCrawl-delay: 7\n'                     # deux noms : 2 × (1 + 2), puis 2 × (1 + 1)
+    monkeypatch.setattr(N, 'PAS_ROBOTS', 10, raising=False)
+    assert N.regles_robots(t) == ([(False, '/x')], 7.0)
+    monkeypatch.setattr(N, 'PAS_ROBOTS', 9, raising=False)
+    assert N.regles_robots(t) == ([(False, '/')], 0.0)
+
+
+@pytest.mark.parametrize('taille,lue', [(512_000, True), (512_001, False)])
+def test_un_robots_demesure_n_est_pas_lu(tmp_path, taille, lue):
+    """Avant, lu jusqu'à huit millions d'octets, puis coupé là sans rien dire : une interdiction écrite plus loin n'était pas vue."""
+    t = b'User-agent: *\nDisallow: /x\n#'
+    assert lu_avec(tmp_path, t + b'-' * (taille - len(t)), '/y') == (lue, '' if lue else 'robots.txt illisible (plus de 512 Ko) : hôte laissé')
+
+
+def test_un_grand_robots_honnete_se_lit(tmp_path):
+    t = ''.join('User-agent: robot%d\n' % i for i in range(200)) + ''.join('Disallow: /dossier%d/\n' % i for i in range(200)) + '\nUser-agent: *\n' + ''.join('Disallow: /dossier%d/*/page*.html$\n' % i for i in range(2000))
+    assert lu_avec(tmp_path, t.encode(), '/autre/x')[0] and not lu_avec(tmp_path / 'b', t.encode(), '/dossier1999/a/b/page3.html')[0]
+
+
+@pytest.mark.parametrize('motif,chemin,attendu', [
+    ('/a*b*c', '/a1b2c3', False), ('/a*b*c$', '/a1b2c3', True), ('/a*b*c$', '/a1b2c3c', False), ('/a*bc*c$', '/abc', True), ('/a*bc*c$', '/abcc', False), ('/a*a$', '/a', True), ('/a*a$', '/aa', False),
+    ('/a**b', '/ab', False), ('*/b', '/a/b', False), ('*', '/a', False), ('/a*$', '/abc', False), ('/a$', '/ab', True), ('/a$', '/a', False), ('/ab*ab', '/abab', False), ('/ab*ab', '/aba', True), ('a', '/a', True),
+    ('/a*b*c', '/acb', True), ('/ab*b*c', '/abc', True), ('/a*b*c$', '/a1c2c', True)])
+def test_les_jokers_sans_retour_en_arriere(motif, chemin, attendu):
+    assert dit('Disallow: ' + motif, chemin) is attendu
+
+
+@pytest.mark.parametrize('noms', [['ClaudeBot'], ['claudebot/1.0', 'Claude-Web'], ['anthropic-ai', 'GPTBot'], ['GPTBot'], ['Claude', 'ClaudeBot']])
+def test_les_refus_nommes_lus_en_une_fois(noms):
+    t = 'User-agent: *\nAllow: /\n\n' + '\n'.join('User-agent: %s\nDisallow: /%d\n' % (n, i) for i, n in enumerate(noms))
+    assert sorted(N.regles_nommees(t)) == [[(False, '/%d' % i)] for i, n in enumerate(noms) if n[0].lower() in 'ca']
+
+
+@pytest.mark.parametrize('regles,chemin,lue', [
+    ('Disallow: /privé/', '/priv%C3%A9/x', False), ('Disallow: /privé/', '/priv%E9/x', False), ('Disallow: /privé/', '/priv%e9/x', False), ('Disallow: /*é$', '/x%C3%A9', False),
+    ('Disallow: /é/x/\nAllow: /%C3%A9/', '/%C3%A9/x/1', False), ('Disallow: /é\nAllow: /%C3', '/%C3%A9', False),        # la plus longue reste la plus longue
+    ('Disallow: /privé/', '/autre/x', True), ('Disallow: /privé/', '/priv', True),
+    ('Disallow: /\nAllow: /é/', '/%C3%A9/x', False), ('Disallow: /\nAllow: /é/', '/%E9/x', False), ('Disallow: /\nAllow: /é/', '/n/x', False)])      # on ne sait pas ce qu'elle permet : rien
+def test_un_accent_qu_on_ne_sait_pas_lire_interdit_dans_le_doute(tmp_path, regles, chemin, lue):
+    """robots.txt écrit en Latin-1 : l'accent brut n'y est pas de l'UTF-8, et le motif ne correspondait à aucune adresse."""
+    assert lu_avec(tmp_path, ('User-agent: *\n%s\n' % regles).encode('latin-1'), chemin)[0] is lue
+
+
+@pytest.mark.parametrize('regles,chemin,lue', [
+    *[('Disallow: /prive/', c, False) for c in ('/a/../prive/x', '/./prive/x', '/a/./../prive/x', '/a/b/../../prive/x', '/../prive/x', '/a/../../../prive/x', '/a/%2e%2e/prive/x', '/a/.%2E/prive/x', '/%2e/prive/x',
+                                                '/a/..%2Fprive/x', '/a/%2e%2e%2fprive/x', '/a%3Fb/..%2F../prive/x', '/x/../prive/.', '/x/../prive/y/..', '/a/../prive/?q=1')],
+    ('Disallow: /privé/', '/a/../priv%c3%a9/x', False), ('Disallow: /$', '/a/..', False), ('Disallow: /*?q=', '/a/../b?q=1', False),
+    ('Disallow: /a/', '/a/../b', False), ('Disallow: /a/../', '/a/../b', False),                                          # telle qu'elle est écrite, elle est interdite aussi
+    ('Disallow: /\nAllow: /a/', '/a/../b', False), ('Disallow: /\nAllow: /b/', '/a/../b/x', False), ('Disallow: /\nAllow: /b/', '/b/./x', True),
+    ('Disallow: /prive/', '/a/../b', True), ('Disallow: /prive/', '/a/...//prive/x', True), ('Disallow: /prive/', '/x?u=/../prive/', True), ('Disallow: /prive/', '/a..b/..c/x', True)])
+def test_une_adresse_a_detours_est_comparee_resolue_et_ecrite(tmp_path, regles, chemin, lue):
+    """« /a/../prive/x » est la page « /prive/x » : le site la rend, donc son interdiction vaut."""
+    assert lu_avec(tmp_path, ('User-agent: *\n%s\n' % regles).encode(), chemin)[0] is lue
+
+
+@pytest.mark.parametrize('regles,chemin,attendu', [
+    ('Disallow: /a$', '/a%0A', False), ('Disallow: /a$', '/a%0a', False), ('Disallow: /$', '/%0a', False), ('Disallow: /*.pdf$', '/x.pdf%0A', False), ('Disallow: /a$', '/a?%0A', True), ('Disallow: /*?b$', '/a?b%0A', False),
+    ('Disallow: /a$', '/a%0A%0A', True), ('Disallow: /a$', '/a%0Ab', True), ('Disallow: /\nAllow: /a$', '/a%0A', False), ('Disallow: /b$', '/a%0A', True)])
+def test_un_saut_de_ligne_final_ne_rouvre_rien(regles, chemin, attendu):
+    """Jusqu'à la 19, « $ » acceptait un saut de ligne en plus : la 20a était là plus permissive que la 19."""
+    assert dit(regles, chemin) is attendu
+
+
+@pytest.mark.parametrize('page', ["'<html><title>x</title>' + '<script ' * 37000", "'<html>' + '<title' * 50000", "'<html>' + '<title>' * 42000", "'<html>' + '<script></style' * 20000", "'<html>' + '<style>' * 42000 + '<script>' * 100"])
+def test_une_page_aux_balises_jamais_fermees_ne_retient_pas_l_outil(page):
+    p = 'import sys; sys.path.insert(0, %r)\nimport nouveaute as N\nt = %s\nprint(N.anti_robot(t.encode(), {}) or len(N.sans_blocs(t * 12, "script|style")) > 0)' % (os.path.dirname(os.path.abspath(N.__file__)), page)      # « t * 12 » : au-delà de ce qu'anti_robot regarde, relire à chaque balise se verrait encore
+    try:
+        r = subprocess.run([sys.executable, '-c', p], capture_output=True, text=True, timeout=30)
+    except subprocess.TimeoutExpired:
+        pytest.fail('plus de trente secondes')
+    assert r.stdout.strip() == 'True', r.stderr[-500:]
+
+
+def test_les_balises_se_lisent_comme_avant():
+    """Même réponse que les deux expressions remplacées, sur trois mille pages courtes tirées au hasard."""
+    h = random.Random(20)
+    B = ['<script>', '<script src="a">', '</script>', '</SCRIPT >', '<Script', '<style>', '</style\n>', '<scripts>', '<title>', '<title lang="fr">', '<title', '</title>', '</TITLE>', '<TITLE>', '>', 'a', ' ', '\n', '<p>', 'captcha']
+    for _ in range(3000):
+        t = ''.join(h.choice(B) for _ in range(h.randint(0, 14)))
+        titre = re.search(r'<title[^>]*>(.*?)</title>', t, re.S | re.I)
+        assert N.sans_blocs(t, 'script|style') == re.sub(r'<(script|style)\b.*?</\1\s*>', ' ', t, flags=re.S | re.I), t
+        assert N.titre_de(t) == (titre and titre.group(1)), t
 
 
 def test_delai_du_robots(faux):
