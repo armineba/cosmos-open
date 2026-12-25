@@ -523,9 +523,13 @@ def dit_par_le_site(corps, tete):
     return (' ; le site dit : « %s »' % t if t else '') + (' ; délai demandé : %s%s' % (d, ' s' if d.isdigit() else '') if d else '')
 
 
-def regles_robots(texte, client=CLIENT):
-    """robots.txt → (règles [(permis, motif)], délai) du groupe le plus précis qui nous vise."""
-    nom, groupes, agents, ouvert = client.split('/')[0].lower(), {}, [], False
+ROBOTS_MAX = 512_000                       # octets : au-delà, un robots.txt n'est pas lu et l'hôte est laissé. La norme (RFC 9309) demande d'en lire 500 Kio ; le plus gros des vrais, ici, en fait 54
+PAS_ROBOTS = 1_000_000                     # signes à comparer dans un robots.txt : ceux de chaque règle, autant de fois que le groupe a de noms. Au-delà, il est fait pour nous retenir : tout est interdit
+
+
+def groupes_robots(texte):
+    """robots.txt → {nom de robot : {'regles': [(permis, motif)], 'delai'}}, lu une seule fois pour tous les noms."""
+    groupes, agents, ouvert, pas = {}, [], False, 0
     for l in texte.splitlines():
         l = l.split('#', 1)[0].strip()
         if ':' not in l:
@@ -538,21 +542,29 @@ def regles_robots(texte, client=CLIENT):
             agents.append(v.split('/')[0].strip().lower())     # « ClaudeBot/1.0 » nomme ClaudeBot
             groupes.setdefault(agents[-1], {'regles': [], 'delai': 0.0})
         elif k in ('allow', 'disallow', 'crawl-delay'):
-            ouvert = True
+            ouvert, regle = True, (k == 'allow', v)
+            pas += len(agents) * (1 + len(v))
+            if pas > PAS_ROBOTS:
+                return {'*': {'regles': [(False, '/')], 'delai': 0.0}}
             for a in agents:
                 if k == 'crawl-delay':
                     with contextlib.suppress(ValueError):
                         groupes[a]['delai'] = max(0.0, float(v)) if float(v) == float(v) else 0.0       # « nan » n'est pas un délai : la seconde ordinaire
                 elif v:
-                    groupes[a]['regles'].append((k == 'allow', v))
+                    groupes[a]['regles'].append(regle)
+    return groupes
+
+
+def regles_robots(texte, client=CLIENT):
+    """→ (règles, délai) du groupe le plus précis qui nous vise."""
+    nom, groupes = client.split('/')[0].lower(), groupes_robots(texte)
     g = next((groupes[a] for a in sorted(groupes, key=len, reverse=True) if a != '*' and a and a in nom), groupes.get('*'))
     return (g['regles'], g['delai']) if g else ([], 0.0)
 
 
 def regles_nommees(texte):
     """Ce que le robots.txt dit aux robots de l'assistant, nommément. Un site qui les refuse ne veut pas de nous, même sous un nom de client générique."""
-    noms = sorted({l.split(':', 1)[1].split('#', 1)[0].strip().lower() for l in texte.splitlines() if re.match(r'\s*user-agent\s*:\s*(claude|anthropic)', l, re.I)})
-    return [regles_robots(texte, n)[0] for n in noms]
+    return [g['regles'] for a, g in groupes_robots(texte).items() if a.startswith(('claude', 'anthropic'))]
 
 
 def vrai_robots(texte):
@@ -567,17 +579,48 @@ def ecriture(t):
     return urllib.parse.quote(t, safe="%/?:@!$&'()*+,;=[]~").encode()
 
 
-def permis(regles, chemin):
-    """La règle la plus longue l'emporte ; à longueur égale, « allow ». Jokers * et $ compris. Comparé deux fois : sous la même écriture des « % », puis tous les « % » lus
-    (« /a%2Fb » comme « /a/b »). Si l'une des deux interdit, c'est interdit."""
-    for lire in (ecriture, urllib.parse.unquote_to_bytes):
-        meilleur = (-1, True)
-        for ok, motif in regles:
-            m = [lire(x) for x in motif.rstrip('$').split('*')]        # les jokers sont mis à part avant de lire les « % » : « %2A » est une étoile, pas un joker
-            if re.match(b'.*'.join(map(re.escape, m)) + (b'$' if motif.endswith('$') else b''), lire(chemin), re.S):
-                meilleur = max(meilleur, (len(b'*'.join(m)) + motif.endswith('$'), ok))
-        if not meilleur[1]:
+def convient(morceaux, entier, c):
+    """Un motif coupé à ses jokers décrit-il le début de c (entier : tout c) ? Chaque morceau est pris au plus tôt, sans jamais revenir en arrière : cent jokers ne coûtent pas plus qu'un."""
+    if not c.startswith(morceaux[0]):
+        return False
+    i, dernier = len(morceaux[0]), morceaux[-1]
+    if len(morceaux) == 1:
+        return not entier or i == len(c)
+    for m in morceaux[1:-1]:
+        i = c.find(m, i)
+        if i < 0:
             return False
+        i += len(m)
+    return c.endswith(dernier) and len(c) - len(dernier) >= i if entier else c.find(dernier, i) >= 0
+
+
+def resolu(c):
+    """« /a/../b/./c » → « /b/c » : la page qu'un site rend pour ce chemin."""
+    L = [b'']
+    for x in c.split(b'/')[1:]:
+        if x == b'..':
+            if len(L) > 1:                                      # au-dessus de la racine : la racine
+                L.pop()
+        elif x != b'.':
+            L.append(x)
+    return b'/'.join(L + [b''] * c.endswith((b'/.', b'/..')))
+
+
+def permis(regles, chemin):
+    """La règle la plus longue l'emporte ; à longueur égale, « allow ». Jokers * et $ compris. L'adresse est comparée sous toutes ses écritures : sous la même écriture des « % » que le motif, puis
+    tous les « % » lus (« /a%2Fb » comme « /a/b ») ; chaque fois telle qu'elle est écrite, puis résolue (« /a/../b » comme « /b ») ; et sans son saut de ligne final. Si une seule est interdite, c'est interdit.
+    Un accent que l'on n'a pas su lire (« \\ufffd » : fichier écrit en Latin-1) : dans « disallow », il vaut n'importe quoi ; une règle « allow » qui en a un ne permet rien."""
+    p, q, suite = chemin.partition('?')
+    for lire in (ecriture, urllib.parse.unquote_to_bytes):
+        R = []
+        for ok, motif in regles:
+            m, entier = motif.rstrip('$'), motif.endswith('$')
+            if not (ok and '\ufffd' in m):
+                R.append(([lire(x) for x in re.split('[*\ufffd]', m)], entier, (len(lire(m)) + entier, ok)))        # les jokers sont mis à part avant de lire les « % » : « %2A » est une étoile, pas un joker
+        formes = {c + lire(q + suite) for c in (lire(p), resolu(lire(p)))}
+        for c in formes | {c[:-1] for c in formes if c.endswith(b'\n')}:
+            if not max((rang for m, entier, rang in R if convient(m, entier, c)), default=(-1, True))[1]:
+                return False
     return True
 
 
@@ -1086,6 +1129,28 @@ def declarer(adresse_, raison, dossier=None):
             'à dire': 'dans « limites » de ton avis : ce site a été fermé pendant le contrôle ; dans le doute, c\'est non'}
 
 
+def sans_blocs(t, noms):
+    """Le texte sans ses blocs « <script … </script> » : comme « <(noms)\\b.*?</\\1\\s*> », mais sans jamais relire. Une balise jamais fermée est cherchée une fois, pas à chaque ouverture."""
+    ouvre, fins, L, i = re.compile(r'<(%s)\b' % noms, re.I), {}, [], 0
+    for m in ouvre.finditer(t):
+        nom = m.group(1).lower()
+        if m.start() < i or fins.get(nom, 0) is None:           # dans un bloc déjà ôté, ou d'un nom qui n'est plus fermé après ici
+            continue
+        fins[nom] = re.compile(r'</%s\s*>' % nom, re.I).search(t, m.end())
+        if fins[nom]:
+            L.append(t[i:m.start()])
+            i = fins[nom].end()
+    return ' '.join(L + [t[i:]])
+
+
+def titre_de(t):
+    """Ce qui est entre la première balise « <title… > » et le « </title> » qui la suit ; None s'il en manque une."""
+    m = re.search(r'<title', t, re.I)
+    i = t.find('>', m.end()) if m else -1
+    fin = re.compile(r'</title>', re.I).search(t, i) if i >= 0 else None
+    return t[i + 1:fin.start()] if fin else None
+
+
 def anti_robot(corps, tete):
     """Une page « prouvez que vous êtes humain », quel que soit son code. Un vrai article peut parler de captcha : on ne juge que les pages presque vides."""
     if tete.get('cf-mitigated') == 'challenge' or tete.get('x-amzn-waf-action') in ('challenge', 'captcha'):
@@ -1093,10 +1158,10 @@ def anti_robot(corps, tete):
     t = corps[:300_000].decode('utf-8', 'replace') if corps[:4] != b'%PDF' else ''
     if '<html' not in t[:3000].lower() and '<title' not in t[:3000].lower():
         return False
-    if len(propre(re.sub(r'<(script|style)\b.*?</\1\s*>', ' ', t, flags=re.S | re.I))) > 1500:
+    if len(propre(sans_blocs(t, 'script|style'))) > 1500:
         return False
-    titre = re.search(r'<title[^>]*>(.*?)</title>', t, re.S | re.I)
-    return bool(titre and ANTI_ROBOT.search(propre(titre.group(1)))) or any(m in t.lower() for m in MARQUES_ANTI_ROBOT)
+    titre = titre_de(t)
+    return bool(titre and ANTI_ROBOT.search(propre(titre))) or any(m in t.lower() for m in MARQUES_ANTI_ROBOT)
 
 
 class Reseau:
@@ -1413,12 +1478,12 @@ class Reseau:
                     self.fermer(h, 'robots.txt refusé (code %d)' % code)
             elif code == 404 and not renvoye:
                 self.robots[hote] = ([], 0.0)                   # le seul cas où « absent » est sûr : rien n'est interdit
-            elif code == 200 and vrai_robots(texte):
+            elif code == 200 and len(corps) <= ROBOTS_MAX and vrai_robots(texte):
                 self.robots[hote], self.nommes[hote] = regles_robots(texte), regles_nommees(texte)
                 if self.robots[hote][1] > DELAI_MAX:
                     self.muettes[hote] = ('son robots.txt demande plus de %d minutes entre deux pages : hôte laissé' % (DELAI_MAX // 60), float('inf'))
             else:
-                self.muettes[hote] = ('robots.txt illisible (%s%s) : hôte laissé' % ('une page web à sa place' if code == 200 else 'code %d' % code, ', après un renvoi' if renvoye else ''), float('inf'))
+                self.muettes[hote] = ('robots.txt illisible (%s%s) : hôte laissé' % ('plus de %d Ko' % (ROBOTS_MAX // 1000) if code == 200 and len(corps) > ROBOTS_MAX else 'une page web à sa place' if code == 200 else 'code %d' % code, ', après un renvoi' if renvoye else ''), float('inf'))
                 d = attente_demandee(tete, corps, code)
                 if code == 429 or code >= 500 and d:            # ce lancement n'y revient pas ; le suivant attend ce que le site a demandé. Fichier rangé chez un autre site : c'est lui aussi qui l'a demandé
                     for h, a in {tour_de(h): (h, a) for h, a in ((urllib.parse.urlsplit(fin).netloc.lower(), fin), (hote, base + '/robots.txt'))}.values():
