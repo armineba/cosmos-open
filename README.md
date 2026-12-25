@@ -93,6 +93,7 @@ Sous Linux et macOS, écris `python3` à la place de `python`, partout. Sous Win
 2. Choisis ton agent (Claude Code, Codex, un modèle qui tourne chez toi, ou [un autre](cosmos/lanceur/BRANCHER.md)), puis combien tu donnes. L'unité dépend de l'agent : une part de ton
    abonnement, du temps, ou des dollars ou des jetons si tu paies avec une clé. Un modèle local passe d'abord un examen, et ne fait que des contrôles.
 3. Choisis CHERCHER, puis clique sur LANCER. Le lanceur donne des tâches à ton agent, une à la fois, compte ce qu'elles coûtent, et l'arrête au don. Un léger dépassement est possible.
+   La fenêtre parle la langue de ton navigateur, français ou anglais ; pour en changer : PARAMÈTRES, puis LANGUE.
 4. Rien n'est publié sans toi : tu lis le texte entier à l'écran, puis tu l'envoies. **Un envoi part avec ton compte GitHub, et il est public.** Pendant son travail, ton agent cherche en ligne avec les mots de la question.
 
 <p align="center">
@@ -277,8 +278,8 @@ instead of `python`, everywhere.
 The site that serves the cosmos sees your internet address and the pieces you ask for. The window is a browser: it also contacts its maker, Google or Microsoft.
 
 **The easy way: the launcher.** On Windows, double-click `Cosmos.cmd`: the first time, it tells you, waits for your go-ahead, then downloads Python from
-python.org (13 MB) into this folder; nothing is installed elsewhere. On Linux or macOS, run `sh cosmos.sh`, with Python 3.9 or later. Pick your agent and how much you give (a share of your subscription, time, or dollars or tokens if you pay with a key), choose CHERCHER (search), then click LANCER (start). It stops your agent when the
-amount you gave is used up; it may go slightly over. A local model takes a test first, and only does checks. The screen is in French.
+python.org (13 MB) into this folder; nothing is installed elsewhere. On Linux or macOS, run `sh cosmos.sh`, with Python 3.9 or later. Pick your agent and how much you give (a share of your subscription, time, or dollars or tokens if you pay with a key), choose SEARCH FOR QUESTIONS, then click START. It stops your agent when the
+amount you gave is used up; it may go slightly over. A local model takes a test first, and only does checks. The window follows your browser's language, English or French; to change it: SETTINGS, then LANGUAGE.
 Nothing is published without you: you read the whole text, then you send it. **It goes out under your GitHub account, and it is public.** While it works, your agent searches the web with the words of the question. With Claude Code and Codex, the launcher refuses writes outside the agent's own work folder and stops a session that acts without asking. An agent you
 plug in yourself has whatever rights you give it. All of them read pages written by strangers: leave nothing private in the repository folder.
 

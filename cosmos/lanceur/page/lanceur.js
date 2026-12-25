@@ -19,21 +19,26 @@
   const demander = (adresse, options = {}) => fetch(adresse, Object.assign(options, { headers: Object.assign({ 'X-Cosmos-Jeton': jeton || '' }, options.headers) }));
   const agir = (action, plus = {}) => demander('/api/agir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ action }, plus)) }).catch(() => null);
 
-  // ---------------------------------------------------------------- ce qui ne change pas
+  // ---------------------------------------------------------------- ce qui ne change qu'avec la langue
   L.titre($('titre'));
-  $('ouvrir-reglages').append(L.picto('reglages'), el('span', '', M.reglages));      // le mot, pas la roue seule : on ne devinait pas que c'était un bouton
-  $('voir').append(L.picto('voir'), el('span', '', M.voirAttend));
-  $('ouvrir-communaute').append(L.picto('communaute'), el('span', '', M.communaute.titre));
-  $('don-titre').textContent = M.don.titre;
-  $('lancer').textContent = M.lancer;
-  $('sujet-q').placeholder = M.sujets.cherche; $('sujet-q').setAttribute('aria-label', M.sujets.cherche);
-  for (const cle of ['chercher', 'resoudre']) $(cle).append(L.picto(cle, 3), el('strong', '', M[cle]));
-  $('choix').setAttribute('aria-label', M.travail); $('s-titre').tabIndex = -1;
+  $('ouvrir-reglages').append(L.picto('reglages'), el('span'));      // le mot, pas la roue seule : on ne devinait pas que c'était un bouton
+  $('voir').append(L.picto('voir'), el('span'));
+  $('ouvrir-communaute').append(L.picto('communaute'), el('span'));
+  for (const cle of ['chercher', 'resoudre']) $(cle).append(L.picto(cle, 3), el('strong'));
+  $('s-titre').tabIndex = -1;
+  function habiller() {
+    document.documentElement.lang = M.langue; $('etat').setAttribute('aria-label', M.etat);
+    for (const [id, mot] of [['ouvrir-reglages', M.reglages], ['voir', M.voirAttend], ['ouvrir-communaute', M.communaute.titre], ['chercher', M.chercher], ['resoudre', M.resoudre]]) $(id).lastChild.textContent = mot;
+    $('don-titre').textContent = M.don.titre; $('lancer').textContent = M.lancer; $('choix').setAttribute('aria-label', M.travail);
+    $('sujet-q').placeholder = M.sujets.cherche; $('sujet-q').setAttribute('aria-label', M.sujets.cherche);
+  }
+  habiller();
   const montrerCiel = L.ciel($('ciel'));
 
   let E = null, travail = 'chercher', premier = null, don = null, cielDe = null;     // E : l'état ; don : ce que la personne a choisi ; premier : le métier que J'Y VAIS a préparé
   const choisis = new Set(), peints = {};
   const change = (cle, ...quoi) => { const t = JSON.stringify(quoi); if (peints[cle] === t) return false; peints[cle] = t; return true; };
+  function parler(choix) { L.parler(choix); habiller(); for (const cle of Object.keys(peints)) if (cle !== 'genre') delete peints[cle]; }      // tout se redessine, sans recharger la page : le don réglé, les sujets cochés et la session en cours restent. genre : lui dit si le don choisi vaut encore
 
   // ---------------------------------------------------------------- l'état : trois mots ; une ligne de plus seulement si quelque chose bloque, ou au clic
   const TON = { cherche: ['attend', 'neutre'], chargement: ['attend', 'neutre'], controle: ['attend', 'neutre'], ouverture: ['attend', 'neutre'], pret: ['bon', 'bon'], refus: ['faux', 'faux'], pause: ['vide', 'attention'], absent: ['vide', 'neutre'],
@@ -51,7 +56,7 @@
     const marque = L.picto(picto); marque.classList.add(ton);
     const [phrase, suite, texte, action] = dire(zip(cle) ? M.zip : panne ? M.pannes[s.code] || M.pannes.inconnue : M[cle][s.phase], s), arret = bloque(cle, s), montre = arret || ouvertes.has(cle);
     const avoir = action && !(action === 'reparer' && !s.abime) && !(action === 'maj' && ['sans', 'zip'].includes(E.maj.phase));      // sans origine connue, rien à reprendre : ni la promesse, ni le bouton
-    puce.replaceChildren(marque, el('span', '', ((cle === 'agent' && s.nom) || M.noms[cle]) + (paye ? ' · ' + M.agent.paye(s) : '')), el('span', 'lu', ' : ' + phrase));
+    puce.replaceChildren(marque, el('span', '', ((cle === 'agent' && s.nom) || M.noms[cle]) + (paye ? ' · ' + M.agent.paye(s) : '')), el('span', 'lu', M.deuxPoints + phrase));
     if (cle === 'agent' && !arret) { puce.removeAttribute('aria-expanded'); puce.setAttribute('aria-haspopup', 'dialog'); } else { puce.removeAttribute('aria-haspopup'); puce.setAttribute('aria-expanded', String(montre)); }
     li.hidden = !montre; li.setAttribute('aria-live', s.phase === 'chargement' ? 'off' : 'polite');      // sinon chaque morceau reçu serait relu à voix haute
     const corps = el('div', '', phrase, suite && (avoir || action !== 'reparer') ? el('span', 'suite', suite) : '');
@@ -195,9 +200,9 @@
     const patiente = !finie && s.fait === 'prend' && Date.now() - depuis[1] > 6000;                      // un agent coupé pendant qu'il réservait laisse son verrou une minute
     if (!change('session', s.phase, s.titre, s.fait, s.sur, s.deposes, s.raison, s.code, finie && fermes, patiente)) return;
     $('s-sujet').textContent = vit ? s.titre || '' : '';
-    $('s-fait').textContent = refus ? S.refus[s.code] || S.refus.inconnue : finie ? S.raisons[s.raison] || '' : patiente ? S.patiente : (S.faits[s.fait] || '') + (s.sur ? ' : ' + s.sur : '');
+    $('s-fait').textContent = refus ? S.refus[s.code] || S.refus.inconnue : finie ? S.raisons[s.raison] || '' : patiente ? S.patiente : (S.faits[s.fait] || '') + (s.sur ? M.deuxPoints + s.sur : '');
     const l = s.deposes || [];
-    $('s-deposes').replaceChildren(...l.map((d) => el('li', '', [S.genres[d.genre] || d.genre, d.titre].filter(Boolean).join(' · '), d.verdict ? el('small', '', ' · ' + d.verdict + (d.a_confirmer ? S.aConfirmer : '')) : '')), finie && !l.length ? el('li', 'neant', E.agent.famille === 'local' && s.taches ? S.rienLocal(s.taches) : S.rien) : '');
+    $('s-deposes').replaceChildren(...l.map((d) => el('li', '', [S.genres[d.genre] || d.genre, d.titre].filter(Boolean).join(' · '), d.verdict ? el('small', '', ' · ' + M.outil.verdict(d.verdict) + (d.a_confirmer ? S.aConfirmer : '')) : '')), finie && !l.length ? el('li', 'neant', E.agent.famille === 'local' && s.taches ? S.rienLocal(s.taches) : S.rien) : '');
     const technique = refus ? s.detail : finie && ['panne', 'erreur'].includes(s.raison) ? s.panne : '';
     if (technique) $('s-fait').append(el('details', '', el('summary', '', M.detail), el('code', '', technique)));
     const garde = $('s-boutons').contains(document.activeElement);
@@ -227,7 +232,7 @@
     };
     d.replaceChildren(titre, ...(attend ? [el('p', '', V.prepare)] : e.phase === 'refus' ? [el('p', '', V[e.code] || V.inconnue), e.faire ? el('code', '', e.faire) : '', e.detail ? el('details', '', el('summary', '', M.detail), el('code', '', e.detail)) : '']
       : [e.colis.length ? el('p', ou ? '' : 'attention', ou ? V.public(ou) : V.sansDepot) : el('p', '', V.aucun), e.phase === 'envoie' ? el('p', '', V.envoie) : e.faute ? el('p', 'attention', V.faute) : '', ...e.colis.map(colis),
-        e.restent.length ? el('details', '', el('summary', '', V.restent(e.restent.length)), ...e.restent.map((x) => el('p', '', x.id + ' : ' + x.pourquoi))) : '']).filter(Boolean),
+        e.restent.length ? el('details', '', el('summary', '', V.restent(e.restent.length)), ...e.restent.map((x) => el('p', '', x.id + M.deuxPoints + M.outil.reste(x)))) : '']).filter(Boolean),
     el('div', 'boutons', !attend && relie && (e.colis || []).some((c) => !c.adresse) ? bouton(V.plusTard, () => d.close()) : bouton(V.fermer, () => d.close(), 'fort')));
   }
 
@@ -250,7 +255,7 @@
     const periode = (quand, dit) => { const b = bouton(dit, voirT('quand', quand)); b.setAttribute('aria-pressed', String(vueT.quand === quand)); return b; };
     const barres = haut ? el('span', 'barres', t.barres.map((x) => (x ? '▁▂▃▄▅▆▇█'[Math.ceil(8 * x / haut) - 1] : '·')).join('')) : ''; if (barres) { barres.setAttribute('role', 'img'); barres.setAttribute('aria-label', T.barres(t.barres)); }
     const corps = [la, moi && !moi.part && !la.includes(moi) ? [moi] : [], vus.filter((x) => x.part)].filter((l) => l.length).map((l) => el('tbody', '', ...l.map(ligne)));      // les rangs, la personne si elle est plus bas, et à part qui tient le dépôt
-    const suite = (x) => el('li', '', el('span', '', x.titre || x.id, x.admis ? '' : el('small', '', ' · ' + T.personne)), el('span', 'passe', (x.avant ? '… ▸ ' : '') + x.suite.map((s) => lui(s.qui) + ' : ' + s.mots.map((m) => T.pas[m] || m).join(', ')).join(' ▸ ') + ' · ' + T.entreLe(x.entre)), x.controlee ? el('b', '', T.controlee) : '');
+    const suite = (x) => el('li', '', el('span', '', x.titre || x.id, x.admis ? '' : el('small', '', ' · ' + T.personne)), el('span', 'passe', (x.avant ? '… ▸ ' : '') + x.suite.map((s) => lui(s.qui) + M.deuxPoints + s.mots.map((m) => T.pas[m] || m).join(', ')).join(' ▸ ') + ' · ' + T.entreLe(x.entre)), x.controlee ? el('b', '', T.controlee) : '');
     const nom = E.reglages && !E.reglages.nom_au_tableau;        // elle n'a encore rien dit : le chemin de la case, une fois
     return [panneau(T.titre, el('p', '', T.comptes(t.collaborent, t.jusqu_au)), el('p', 'activite', T.activite(t.barres[t.barres.length - 1], t.semaine), barres ? ' ' : '', barres), el('div', 'periodes', periode('mois', T.mois(t.jusqu_au)), periode('tout', T.tout)),
       corps.length ? el('table', 'tableau', el('thead', '', el('tr', '', tete(T.rang, null, 'rang'), simple(T.compte, 'nom'), ...noms.map((x, k) => tete(T.colonnes[x] || x, k, 'n')), simple(T.entre, 'quand'))), ...corps) : el('p', '', T.rien),
@@ -268,7 +273,7 @@
     const vais = u && E.session.phase === 'aucune' ? bouton(C.allerA, () => allerA(u)) : ''; if (vais) vais.id = 'j-y-vais';
     const p = [a.nombre ? compte : '',
       u || c.chemin ? panneau(C.utile, u ? el('div', 'faire', el('p', '', C.quoi[u.quoi](u.combien)), vais) : '', c.chemin ? el('p', 'etapes', ...etapes) : '',
-        c.porte && c.chemin && !c.chemin[2] ? el('details', '', el('summary', '', C.pourquoi), el('p', '', C.porte(c.porte))) : '') : '',
+        c.porte && c.chemin && !c.chemin[2] ? el('details', '', el('summary', '', C.pourquoi), el('p', '', C.porte(M.outil.porte(c)))) : '') : '',
       ...(c.tableau ? peindreTableau(c.tableau, panneau, !!vais) : []),
       l.length ? panneau(C.voix, liste, c.autres ? el('small', '', C.autres(c.autres)) : '') : '',
       c.visite ? panneau(C.visite, c.depuis ? el('small', '', M.quand(c.depuis)) : '', el('ul', '', ...Object.keys(C.recu).filter((k) => c.visite[k]).map((k) => el('li', '', C.recu[k](c.visite[k]))))) : ''].filter(Boolean);
@@ -299,18 +304,19 @@
     const autres = choix.filter((x) => x.famille === 'autre');
     const groupe = (nom, ...l) => el('fieldset', '', el('legend', '', nom), ...l);
     const depot = el('input'), faute = el('span', 'attention');
-    depot.type = 'text'; depot.id = 'depot'; depot.value = depotFaux === null ? E.reglages.depot || '' : depotFaux; depot.placeholder = 'compte/nom'; faute.textContent = depotFaux === null ? '' : R.depotFaux; depot.spellcheck = false; depot.autocomplete = 'off'; depot.setAttribute('aria-label', R.depot);
+    depot.type = 'text'; depot.id = 'depot'; depot.value = depotFaux === null ? E.reglages.depot || '' : depotFaux; depot.placeholder = R.depotForme; faute.textContent = depotFaux === null ? '' : R.depotFaux; depot.spellcheck = false; depot.autocomplete = 'off'; depot.setAttribute('aria-label', R.depot);
     depot.onchange = async () => { const r = await agir('regler', { cle: 'depot', valeur: depot.value.trim() }); depotFaux = r && r.ok && !(await r.json()).refuse ? null : depot.value; peindreReglages(); };
     const aide = el('details', '', el('summary', '', R.brancher), el('p', '', R.installer, ...R.guides.flatMap(([nom, ou], i) => { const l = el('a', '', nom); l.href = ou; return [i ? ', ' : ' ', l]; }), '.'), ...R.aide(a.dossier).map((x) => el('p', '', x)), bouton(R.encore, () => agir('agent')));
     if (sansAgent || d.querySelector('details[open]')) aide.open = true;
     const fin = bouton(R.fermer, () => d.close(), 'fort'); fin.disabled = E.maj.phase === 'cours';
     const couleurs = groupe(R.theme, ...Object.entries(R.themes).map(([v, dit]) => radio('theme', E.reglages.theme === v, regler('theme', v), el('span', '', dit)))); couleurs.className = 'enligne';
-    const sites = E.sites, fermes = sites.liste.map((s, i) => el('div', 'site', el('span', '', s.site, el('small', '', R.site(s)), sites.faute && sites.site === s.site ? el('span', 'attention', sites.faute) : ''), bouton(R.rouvrir, () => { touche = i; agir('rouvrir', { site: s.site }); })));
+    const langues = groupe(R.langue, ...Object.entries(R.langues).map(([v, dit]) => { const x = el('span', '', dit); if (v !== 'auto') x.lang = v; return radio('langue', (E.reglages.langue || 'auto') === v, regler('langue', v), x); })); langues.className = 'enligne';
+    const sites = E.sites, fermes = sites.liste.map((s, i) => el('div', 'site', el('span', '', s.site, el('small', '', R.site(s)), sites.faute && sites.site === s.site ? el('span', 'attention', M.outil.site(sites)) : ''), bouton(R.rouvrir, () => { touche = i; agir('rouvrir', { site: s.site }); })));
     if (sites.reste) fermes.splice(touche, 0, el('p', 'attention', R.reste(sites.reste)));      // à la place de la ligne partie : là où la personne regarde
     d.replaceChildren(titre,
       groupe(R.agent, ...['claude', 'codex'].map((c) => ligne(la(c), M.outils[c], c === a.cle && a.mode === 'cle' ? R.genres.cle : R.genres.officiel)), ligne(la('local'), R.local, R.genres.local, modeles), ...autres.map((x) => ligne(x, x.nom, R.genres.autre)), aide),
       a.famille === 'officiel' ? groupe(R.payer, ...Object.entries(R.payeurs).map(([v, dit]) => radio('payer', (['cle', 'abonnement'].includes(a.mode) ? a.mode : E.reglages.payer) === v, regler('payer', v), el('span', '', dit)))) : '',
-      groupe(R.depot, depot, faute), fermes.length || sites.faute ? groupe(R.sites, ...fermes, sites.faute && !sites.liste.some((s) => s.site === sites.site) ? el('p', 'attention', sites.site ? sites.faute : R.sitesPanne) : '', sites.faute && !sites.site ? el('details', '', el('summary', '', M.detail), el('code', '', sites.faute)) : '') : '', groupe(R.tableau, el('label', '', nom, el('span', '', R.nom)), nomDit), version(groupe), couleurs,
+      groupe(R.depot, depot, faute), fermes.length || sites.faute ? groupe(R.sites, ...fermes, sites.faute && !sites.liste.some((s) => s.site === sites.site) ? el('p', 'attention', sites.site ? M.outil.site(sites) : R.sitesPanne) : '', sites.faute && !sites.site ? el('details', '', el('summary', '', M.detail), el('code', '', sites.faute)) : '') : '', groupe(R.tableau, el('label', '', nom, el('span', '', R.nom)), nomDit), version(groupe), couleurs, langues,
       el('div', 'boutons', fin));
     if (rang >= 0) (touches()[rang] || d.querySelector('.boutons button')).focus();
   }
@@ -321,7 +327,7 @@
     if (m.phase === 'zip') return groupe(V.titre, el('p', '', M.zip.join(' ')));
     const b = bouton(V.bouton, () => { if (E.maj.phase !== 'cours') agir('maj'); }), dit = el('p', m.phase === 'refus' ? 'attention' : '', cours ? V.cours : m.phase === 'faite' ? V.faite(m) : m.phase === 'refus' ? V.refus[m.code] || V.refus.inconnue : '');
     b.id = 'maj'; b.disabled = enCours(); b.setAttribute('aria-disabled', String(cours)); dit.id = 'maj-dit'; b.setAttribute('aria-describedby', 'maj-dit');
-    return groupe(V.titre, el('div', 'site', el('span', '', m.du ? V.du(m.du) : ''), b), dit.textContent ? dit : '', ...[m.faire, ...(m.phrases || []), ...(m.a_toi || [])].filter(Boolean).map((x) => el('code', '', x)),
+    return groupe(V.titre, el('div', 'site', el('span', '', m.du ? V.du(m.du) : ''), b), dit.textContent ? dit : '', ...[m.faire, ...(m.phrases || []).map((x, i) => M.outil.maj(x, (m.raisons || [])[i])), ...(m.a_toi || [])].filter(Boolean).map((x) => el('code', '', x)),
       technique ? el('details', '', el('summary', '', M.detail), el('code', '', technique)) : '');
   }
   const mettreAJour = () => { reglages(); $('maj').focus(); agir('maj'); };
@@ -332,6 +338,7 @@
 
   // ---------------------------------------------------------------- l'état, au fil de l'eau
   function peindre() {
+    if (M.langue !== L.langue(E.reglages.langue)) parler(E.reglages.langue);
     for (const cle of ['cosmos', 'agent', 'github']) if (change(cle, E[cle], cle !== 'agent' && E.maj.phase)) etat(cle);
     const arrive = !['pret', 'absent', 'refus', 'pause'].includes(E.cosmos.phase), pret = E.cosmos.phase === 'pret' || (!arrive && E.wiki.sujets.length > 0);      // sans l'édition, la carte montre les sujets du wiki, s'il y en a
     if (change('voir', pret, arrive)) { $('voir').disabled = !pret; $('voir').lastChild.textContent = arrive ? M.voirAttend : M.voir; }

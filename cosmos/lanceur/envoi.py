@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Du travail déposé sur cette machine à un ticket public : « wiki.py envoyer » prépare les textes, la personne les relit, puis décide.
 
-  preparer(depot, nom)          les colis prêts, et ce qui reste ici avec la raison ; n'envoie rien
+  preparer(depot, nom)          les colis prêts, et ce qui reste ici avec la raison, en français et par son code ; n'envoie rien
   deposer(colis, vers, …)       un colis : un ticket, par l'outil « gh » de la personne, avec sa connexion à elle ; il lit le texte sur son entrée, pas dans un fichier
 Sans « gh », la page ouvre le formulaire du site dans le navigateur, et la personne colle le texte.
 """
@@ -17,6 +17,29 @@ import session
 COMMANDE = re.compile(r'^  gh issue create --repo \S+ --title "(Wiki : [\w ,-]{1,200})" --body-file "(brouillon/colis/(colis-[0-9a-f]{4,64})\.md)"$')
 RESTE = re.compile(r'^reste sur ta machine : ((?:prob|lot)-%s)(?:, \S+)? : (.{1,400})' % droits.SIGNES)      # un sujet, et parfois ce qui a été écrit dessus
 REFUSE = re.compile(r'^Wiki : [\w ,-]{1,200}, ((?:prob|lot)-%s) : (.{1,400})' % droits.SIGNES)                    # un colis que l'outil n'a pas voulu faire
+
+
+_FAIRE = r'(?:.*?« (wiki\.py [^»]+) »)?'                          # la commande que l'outil conseille, s'il en donne une
+RAISONS = (('connue', r'(?:\S+ : )?(déjà connue|en cours ailleurs), d\'après ([^\s;]+)'),      # pourquoi un travail reste ici, tel que le dit wiki.py -> un code (conduite.code_de)
+           ('seul_local', r'seul un modèle local l\'a jugée, dans ([^\s,]+)' + _FAIRE),
+           ('pas_controlee', r'pas encore contrôlée' + _FAIRE),
+           ('verdict', r'verdict « ([^»]+) »'),
+           ('autre_question', r'il ne porte pas sur la question'),
+           ('large', r'la question est trop large' + _FAIRE),
+           ('bases', r'aucune base n\'a répondu'),
+           ('web', r'il manque ta propre recherche sur le web'),
+           ('familles', r'il manque la ligne « familles cherchées'),
+           ('pas_cherche', r'pas encore cherché : (.+)'),
+           ('preuve', r'il manque la preuve'),
+           ('perimee', r'sa date « à refaire le » est passée'),
+           ('place', r'sa relecture ne tient pas dans un ticket'),
+           ('en_faute', r'pas prêt, \d+ fichiers? en faute sur ta machine : (.+?)(?: ; |$)'),
+           ('voix', r'pas prêt, le dépôt le refuserait'),
+           ('trop_gros', r'.+ ; alléger ce qui est joint'),
+           ('bientot', r'\S+ : deux contrôles, une relecture et'),
+           ('suspendu', r'\S+ : sujet suspendu' + _FAIRE),
+           ('a_refaire', r'\S+ : pas encore un sujet du wiki ; tout est là, sauf'),
+           ('pas_sujet', r'\S+ : pas (?:encore )?un sujet du wiki' + _FAIRE))
 
 
 CALCUL = re.compile(r'\b(tentative|rejeu)\b')                   # dans le titre d'un colis : il porte peut-être un calcul
@@ -35,7 +58,7 @@ def preparer(depot, nom=None):
     except (OSError, subprocess.TimeoutExpired) as e:
         raise Envoi(type(e).__name__)
     lignes = r.stdout.decode('utf-8', 'replace').splitlines()
-    colis, restent = [], [{'id': m[1], 'pourquoi': m[2]} for l in lignes for m in [RESTE.match(l) or REFUSE.match(l)] if m]
+    colis, restent = [], [dict(id=m[1], pourquoi=m[2], **conduite.code_de(m[2], RAISONS)) for l in lignes for m in [RESTE.match(l) or REFUSE.match(l)] if m]
     W = session.wiki(depot)
     for m in filter(None, map(COMMANDE.match, lignes)):
         textes = []
@@ -45,7 +68,7 @@ def preparer(depot, nom=None):
                     textes.append(x.read())
         fichiers, faute = W.ouvrir_colis('\n'.join(textes))
         if faute or m[3] != 'colis-' + W.empreinte('\n'.join(textes)):      # le nom d'un colis est l'empreinte de son texte : quelqu'un a retouché celui-ci depuis
-            restent.append({'id': m[1].rsplit(', ', 1)[-1], 'pourquoi': 'le texte prêt à partir a été changé après coup. Mets de côté wiki/%s, puis recommence.' % m[2]})
+            restent.append({'id': m[1].rsplit(', ', 1)[-1], 'pourquoi': 'le texte prêt à partir a été changé après coup. Mets de côté wiki/%s, puis recommence.' % m[2], 'code': 'retouche', 'mots': [m[2]]})
             continue
         colis.append({'nom': m[3], 'titre': m[1], 'textes': textes, 'fichiers': [[n, len(x.encode('utf-8'))] for n, x in sorted(fichiers.items())]})
     if not colis and not restent and 'rien à envoyer' not in lignes:

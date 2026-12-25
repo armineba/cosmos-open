@@ -158,6 +158,16 @@ def _le_depot(depot, vers):
     return la, url
 
 
+RAISONS = (('branche', r'se placer d\'abord sur la branche « ([^»]+) » \((git switch .+)\)'),      # pourquoi « wiki.py recevoir » n'a rien changé -> un code (conduite.code_de)
+           ('registre', r'la branche « ([^»]+) » ne devrait porter que des travaux, et elle change \d+ autres? fichiers? : (.+?)(?:\. Le dire|$)'),
+           ('recule', r'la branche « ([^»]+) » ramène le cosmos'),
+           ('courte', r'ta copie ne garde que la fin de l\'histoire du dépôt : « (git fetch [^»]+) »'),
+           ('etrangere', r'ta copie et le dépôt « ([^»]+) » n\'ont aucun passé commun'),
+           ('commits', r'ta branche « ([^»]+) » a ses propres commits'),
+           ('fichier', r'(.+) : changé ici et là-bas'),
+           ('autre_maj', r'une autre mise à jour est en cours'))
+
+
 def recevoir(depot, vers, verrou):
     """{fichiers : combien ont changé, outils : est-ce que du code est venu}. Refus : rien n'est changé."""
     if not agents.places('git'):
@@ -182,7 +192,8 @@ def recevoir(depot, vers, verrou):
     if dit.startswith('mise à jour impossible') and panne(dit) == 'ecrire':
         raise edition.Refus('ecrire', dit)
     if dit.startswith('rien n\'est changé : ') or dit.endswith('mettre ta version de côté, puis relancer'):
-        raise edition.Refus('refuse', phrases=[x[len('rien n\'est changé : '):][:400] if x.startswith('rien n\'est changé : ') else x[:400] for x in lignes[:5]])
+        phrases = [x[len('rien n\'est changé : '):][:400] if x.startswith('rien n\'est changé : ') else x[:400] for x in lignes[:5]]
+        raise edition.Refus('refuse', phrases=phrases, raisons=[conduite.code_de(x, RAISONS) for x in phrases])
     raise edition.Refus('inconnue', dit or 'réponse inattendue (%s)' % code)
 
 
