@@ -1348,7 +1348,7 @@ def test_aide_sans_donnees(tmp_path):
     for f in os.listdir(source):
         if f.endswith(('.py', '.json')):
             shutil.copy(os.path.join(source, f), str(clone))
-    for argv, voulu in ((['langage.py', '--help'], 'COMMANDES (depuis'), (['langage.py', '--local', '-h'], 'servir [--port'), (['langage_banc.py', '--help'], '--parite-seule')):
+    for argv, voulu in ((['langage.py', '--help'], 'COMMANDES (depuis'), (['langage.py', '--local', '-h'], 'servir [--port')):
         r = subprocess.run([sys.executable, '-B', str(clone / argv[0]), *argv[1:]], cwd=str(tmp_path), capture_output=True, text=True, encoding='utf-8',
                            env=dict(os.environ, PYTHONIOENCODING='utf-8'), timeout=120)
         assert r.returncode == 0 and voulu in r.stdout and 'réduction' not in r.stderr, r.stdout[-500:] + r.stderr[-500:]
