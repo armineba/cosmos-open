@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Mettre à jour cette copie du cosmos : un clic de la personne, à chaque fois. Rien n'est demandé à GitHub avant ce clic.
+"""Mettre à jour cette copie du cosmos : un clic de la personne, à chaque fois. Aucun fichier ne change avant ce clic. Sans clic, une seule chose est demandée à GitHub : y a-t-il une version plus récente ?
 
   regarder(depot, vers)            ce qui se dit sans réseau : d'où vient cette copie, et de quand elle est
+  du_neuf(depot, vers, vide)       la question à GitHub : un seul numéro. Rien n'est téléchargé, rien n'est écrit, rien de la personne ne part
+  deja_la(depot, numero)           ce numéro est-il déjà dans cette copie ? Sans réseau
   recevoir(depot, vers, verrou)    la mise à jour, par « wiki.py recevoir » : une avance simple, ou rien ; jamais de mélange, jamais de force
   en_cours(verrou)                 une mise à jour tourne-t-elle, même lancée par un lanceur refermé depuis ?
 
@@ -21,20 +23,31 @@ import edition
 
 ADRESSE, CHEMIN = 'https://github.com/%s', 'https'               # les essais y mettent un dossier de cette machine
 PAS_ECRIT = re.compile(r'Permission denied(?! \()|insufficient permission|read-only file system|no space left|unable to (?:create|write|unlink)|(?:cannot|could not) (?:open|lock|create|write)|failed to write|remove the file manually', re.I)      # « (publickey) » : c'est le site qui refuse
+UN_NUMERO = re.compile(r'([0-9a-f]{40}|[0-9a-f]{64})\t(\S+)')
+NON = re.compile(r'returned error: (?:401|403|429)\b|could not read Username|Authentication failed', re.I)      # le site refuse de répondre, ou veut savoir qui demande : on n'insiste pas
+QUESTION, REPONSE = 20, 4096                                     # secondes et octets : personne n'attend cette réponse, et elle tient en une ligne
+DE_LA_MACHINE = ('GIT_CONFIG_SYSTEM', 'GIT_CONFIG_NOSYSTEM', 'GIT_EXEC_PATH', 'GIT_SSL_CAINFO', 'GIT_SSL_CAPATH')      # où git est posé, et à qui il fait confiance
 SANS_OUTIL = re.compile(r'(?:wiki|atelier)/(?!outils/|consignes/).*|[^/]*\.md', re.S)       # les textes ; tout le reste compte comme un outil, et demande de relancer
 
 
-def _env(url=''):
+def _env(url='', base=None):
     """L'environnement de git, et ce qu'on lui impose, quels que soient les réglages de la personne. url : l'adresse écrite dans cette copie. Le certificat est vérifié : un réglage donné pour une
     adresse l'emporte sur le réglage général, on pose donc les deux. L'adresse est suivie telle quelle : beaucoup de gens font remplacer github.com par « ssh », auquel git n'a pas droit ici.
     Un fichier changé des deux côtés fait refuser, au lieu de recevoir des marques de conflit. LC_ALL : git parle anglais, et « panne » le comprend."""
-    e = {k: v for k, v in conduite.au_tableau(conduite.sans_python(os.environ)).items() if k.upper() not in ('GIT_SSL_NO_VERIFY', 'GIT_CONFIG_PARAMETERS')}
+    e = {k: v for k, v in conduite.au_tableau(conduite.sans_python(os.environ if base is None else base)).items() if k.upper() not in ('GIT_SSL_NO_VERIFY', 'GIT_CONFIG_PARAMETERS')}
     impose = [('merge.autoStash', 'false'), ('http.sslVerify', 'true')] + ([('http.%s.sslVerify' % url, 'true'), ('url.%s.insteadOf' % url, url)] if url else [])
     deja = int(e['GIT_CONFIG_COUNT']) if re.fullmatch('[0-9]{1,4}', e.get('GIT_CONFIG_COUNT', ''), re.ASCII) else 0      # ceux de la personne restent, avant les nôtres : le dernier l'emporte
     for n, (cle, valeur) in enumerate(impose, deja):
         e['GIT_CONFIG_KEY_%d' % n], e['GIT_CONFIG_VALUE_%d' % n] = cle, valeur
     return dict(e, GIT_CONFIG_COUNT=str(deja + len(impose)), LC_ALL='C', PYTHONIOENCODING='utf-8', PYTHONDONTWRITEBYTECODE='1', GIT_ALLOW_PROTOCOL=CHEMIN, GIT_TERMINAL_PROMPT='0', GIT_ASKPASS='', GCM_INTERACTIVE='never',
                 GIT_HTTP_LOW_SPEED_LIMIT='1000', GIT_HTTP_LOW_SPEED_TIME='60')      # un site muet pendant une minute : git abandonne de lui-même
+
+
+def _personne(vide):
+    """L'environnement d'une question que personne n'a posée : git n'y trouve que les réglages de la machine, posés avec lui (les certificats). Ni les réglages de la personne, où une adresse peut porter un jeton,
+    ni son « .netrc », ni ses variables « GIT_… », ni les réglages de cette copie. vide : un dossier sans rien. Derrière un relais réglé dans ses seuls réglages à elle, la question reste donc sans réponse."""
+    e = {k: v for k, v in os.environ.items() if not k.upper().startswith('GIT_') and k.upper() not in ('HOMEDRIVE', 'HOMEPATH') or k.upper() in DE_LA_MACHINE}
+    return dict(e, HOME=vide, USERPROFILE=vide, XDG_CONFIG_HOME=vide, GIT_CONFIG_GLOBAL=os.devnull, GIT_DIR=vide)      # GIT_DIR : sans lui, git remonterait de ce dossier jusqu'à la copie
 
 
 def _lancer(commande, dossier, duree=60, url='', erreurs=False):
@@ -166,6 +179,41 @@ RAISONS = (('branche', r'se placer d\'abord sur la branche « ([^»]+) » \((git
            ('commits', r'ta branche « ([^»]+) » a ses propres commits'),
            ('fichier', r'(.+) : changé ici et là-bas'),
            ('autre_maj', r'une autre mise à jour est en cours'))
+
+
+def _courte(depot, *mots, url='', base=None, **env):
+    """(code, texte) d'une question de git, sans clic : bornée en secondes et en octets, et coupée avec tout ce qu'elle a ouvert quand le lanceur se ferme."""
+    g = agents.places('git')
+    return agents.demander([g[0], *mots], depot, QUESTION, dict(_env(url, base), **env), au_plus=REPONSE, erreurs=True) if g else (None, '')
+
+
+def du_neuf(depot, vers, vide):
+    """Où en est, là-bas, la branche que suit cette copie : (ce qu'on sait, son numéro). Les gardes sont celles de « recevoir », et git ne lit en plus rien de la personne (_personne) : il demande à l'adresse
+    elle-même, depuis un dossier vide, sans mot de passe gardé ni en-tête à ajouter. Un agent peut travailler pendant ce temps : rien n'est écrit ici.
+      'dit'       le numéro est là
+      'refus'     GitHub ne veut pas répondre
+      'muet'      pas de réseau, ou une réponse qui n'en est pas une
+      'ailleurs'  cette copie ne suit pas ce dépôt, ou rien ne permet de le savoir : la question n'est pas posée"""
+    if not vers or not os.path.exists(os.path.join(depot, '.git')) or not agents.places('git') or illisible(depot):
+        return 'ailleurs', None
+    try:
+        _, url = _le_depot(depot, vers)
+    except edition.Refus:
+        return 'ailleurs', None
+    branche = _git(depot, 'symbolic-ref', '-q', 'HEAD') or ''
+    if not re.fullmatch(r'refs/heads/\S+', branche):
+        return 'ailleurs', None
+    code, texte = _courte(vide, '-c', 'credential.helper=', '-c', 'http.extraHeader=', '-c', 'http.%s.extraHeader=' % url, 'ls-remote', '--heads', '--', url, branche, url=url, base=_personne(vide))
+    if code != 0:
+        return 'refus' if NON.search(texte) else 'muet', None
+    lus = [m[1] for m in map(UN_NUMERO.fullmatch, texte.splitlines()) if m and m[2] == branche]      # git rend aussi une branche dont le nom finit pareil
+    return ('dit', lus[0]) if len(lus) == 1 else ('muet', None)
+
+
+def deja_la(depot, numero):
+    """Ce numéro est-il dans l'histoire de cette copie ? None : git ne répond pas. Sans réseau, même dans une copie prise à moitié (« git clone --filter »), où git irait chercher de lui-même ce qui manque."""
+    code, _ = _courte(depot, 'merge-base', '--is-ancestor', numero, 'HEAD', GIT_ALLOW_PROTOCOL='aucun', GIT_NO_LAZY_FETCH='1')
+    return None if code is None else code == 0
 
 
 def recevoir(depot, vers, verrou):

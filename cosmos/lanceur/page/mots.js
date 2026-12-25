@@ -153,6 +153,11 @@
       sites: 'SITES FERMÉS À TES AGENTS', sitesPanne: 'Cette liste est illisible.', rouvrir: 'rouvrir', reste: (r) => r.site + ' reste fermé' + (r.fin ? ' jusqu\'à ' + quand(r.fin) : '') + ' : nos outils l\'ont fermé aussi.', site: (s) => s.raison + (s.fin ? ', se rouvre seul ' + quand(s.fin) : s.quand ? ', ' + quand(s.quand) : ''),
     },
     maj: {
+      neuf: {                                                  // une version plus récente est là : le bouton de l'accueil et ce qu'il dit
+        mettre: 'METTRE À JOUR', armee: 'MISE À JOUR À LA FIN · ANNULER', cours: 'MISE À JOUR…',
+        la: 'Une version plus récente du cosmos est là.', prevue: 'La mise à jour se fera à la fin de la session.', pourquoi: 'voir pourquoi', relance: 'Mis à jour. Le lanceur se rouvre tout seul…',
+        retour: (n) => 'Le cosmos est à jour.' + (n === null ? '' : ' Ta session est finie : ' + (n ? n + (n > 1 ? ' travaux déposés.' : ' travail déposé.') : 'rien de déposé.')),
+      },
       titre: 'VERSION', du: (t) => 'du ' + new Date(t * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }), bouton: 'mettre à jour', cours: 'Je mets à jour…',
       faite: (m) => (m.neufs ? sujets(m.neufs) + '.' : m.fichiers ? 'À jour. Pas de sujet nouveau.' : 'Déjà à jour.'),
       outils: (m) => 'Mis à jour' + (m.neufs ? ', ' + sujets(m.neufs) : '') + '. Les outils ont changé : le lanceur s\'est fermé. Ferme cette fenêtre, puis rouvre-le.',
@@ -404,6 +409,11 @@
         sites: 'SITES CLOSED TO YOUR AGENTS', sitesPanne: 'This list cannot be read.', rouvrir: 'reopen', reste: (r) => r.site + ' stays closed' + (r.fin ? ' until ' + quand(r.fin) : '') + ': our tools closed it too.', site: (s) => s.raison + (s.fin ? ', reopens by itself ' + quand(s.fin) : s.quand ? ', ' + quand(s.quand) : ''),
       },
       maj: {
+        neuf: {
+          mettre: 'UPDATE', armee: 'UPDATE WHEN DONE · CANCEL', cours: 'UPDATING…',
+          la: 'A newer version of the cosmos is here.', prevue: 'The update will run when the session ends.', pourquoi: 'see why', relance: 'Updated. The launcher is reopening by itself…',
+          retour: (n) => 'The cosmos is up to date.' + (n === null ? '' : ' Your session is over: ' + (n ? n + (n > 1 ? ' pieces of work submitted.' : ' piece of work submitted.') : 'nothing submitted.')),
+        },
         titre: 'VERSION', du: (t) => 'from ' + new Date(t * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), bouton: 'update', cours: 'Updating…',
         faite: (m) => (m.neufs ? sujets(m.neufs) + '.' : m.fichiers ? 'Up to date. No new subject.' : 'Already up to date.'),
         outils: (m) => 'Updated' + (m.neufs ? ', ' + sujets(m.neufs) : '') + '. The tools have changed: the launcher has closed. Close this window, then open it again.',
