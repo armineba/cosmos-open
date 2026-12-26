@@ -222,6 +222,7 @@ const SCENES = {
   } },
   seance: { roles: { claude: claude({ seance: { tours: 60, pause: 0.1, monte: 0.025, depose: true } }), ...RELIE }, gestes: async (p) => {
     await p.dire(PARTIR); await p.jusqua(`Lanceur.etat.session.phase === 'travaille' && Lanceur.etat.session.points >= 1`, 20000); await pause(200); await p.capture('pendant');
+    p.attendre(await p.dire(`document.querySelector('#phrase-envoi').textContent + Lanceur.etat.reseau.accord`), 'null');      // sans dépôt où publier, la phrase n'était pas là : LANCER n'a rien accepté à la place de la personne
     p.attendre(await p.dire(`['don', 'travail', 'depart'].every((x) => !document.getElementById(x).checkVisibility()) + ' ' + /^(moins de 1|\\d) % sur 5$/.test(document.querySelector('#s-reste').textContent)`), 'true true');
     await p.jusqua(`Lanceur.etat.session.deposes.length === 1`, 30000); await pause(300); await p.capture('pendant_depot');
     await p.dire(`document.querySelector('#s-boutons button').click()`); await p.jusqua(`Lanceur.etat.session.phase === 'finie'`, 15000); await pause(400); await p.capture('apres');
@@ -289,11 +290,12 @@ const SCENES = {
   envoi_auto: { roles: { claude: claude(), ...RELIE }, avant: ENVOI, gestes: async (p) => {      // l'envoi fait par le lanceur : dit avant le départ, sous la phrase, et une case de PARAMÈTRES l'enlève
     const ligne = `document.querySelector('#phrase-envoi').textContent`, place = `(() => { const r = (x) => document.querySelector(x).getBoundingClientRect(), d = r('#depart'), f = r('#phrase'), e = r('#phrase-envoi'), b = r('#lancer'); return (e.top >= f.bottom - 1) + ' ' + (e.top >= b.bottom - 1) + ' ' + (Math.abs(e.left - f.left) < 2) + ' ' + (e.bottom <= d.bottom + 1 && e.right <= d.right + 1) + ' ' + (b.top < f.bottom && b.left > f.left); })()`;
     await p.jusqua(ligne, 5000); await pause(150); await p.capture('envoi_auto');
-    p.attendre(await p.dire(ligne), 'Chaque travail fini par cette session part tout seul au wiki : public, sous ton nom GitHub.');
+    p.attendre(await p.dire(ligne), 'Chaque travail fini par cette session part tout seul au wiki, et les autres voient sur quoi tes agents travaillent. Tout est public, sous ton nom GitHub.');
     p.attendre(await p.dire(place), 'true true true true true');      // sous la phrase et sous le bouton, alignée à gauche, dans le cadre ; le bouton reste à côté de la phrase
     await p.dire(`document.querySelector('#ouvrir-reglages').click()`); await p.jusqua(`document.querySelector('#envoi-seul')`, 5000); await p.dire(`document.querySelector('#envoi-seul').scrollIntoView({ block: 'center' })`); await pause(200); await p.capture('envoi_auto_reglages');
     p.attendre(await p.dire(`(() => { const c = document.querySelector('#envoi-seul'); return c.checked + ' ' + c.closest('fieldset').querySelector('legend').textContent + ' | ' + c.closest('label').textContent + ' | ' + /public, sous ton nom GitHub/.test(document.querySelector('#envoi-dit').textContent); })()`), 'true ENVOI AU WIKI | Envoyer tout seul chaque travail fini | true');
-    await p.dire(`document.querySelector('#envoi-seul').click()`); await p.jusqua(`Lanceur.etat.reglages.envoi === 'main'`, 5000);
+    await p.dire(`document.querySelector('#envoi-seul').click()`); await p.jusqua(`Lanceur.etat.reglages.envoi === 'main'`, 5000); await pause(150); p.attendre(await p.dire(ligne), 'Les autres voient sur quoi tes agents travaillent : un ticket public, sous ton nom GitHub.');      // l'autre case dit encore ce qu'elle fait
+    await p.dire(`document.querySelector('#dire-reseau').click()`); await p.jusqua(`Lanceur.etat.reseau.accord === 'non'`, 5000);
     await p.dire(`document.querySelector('#reglages').close()`); await p.jusqua(`!` + ligne, 5000); await pause(150); await p.capture('envoi_auto_main');
     p.attendre(await p.dire(`document.querySelector('#phrase-envoi').checkVisibility() + ' ' + document.querySelector('#envoi-seul').checked`), 'false false');      // décochée : la ligne s'en va, rien ne partira seul
   } },
@@ -409,6 +411,78 @@ SCENES.equipe = { roles: { claude: claude({ seance: { tours: 3000, pause: 0.1 } 
   await p.dire(`document.querySelector('#s-boutons button').click()`); await p.jusqua(`Lanceur.etat.session.phase === 'finie'`, 20000); await pause(200); p.attendre(await p.dire(vu), 'fini | 0 true | ');
 } };
 
+// Ce que font les autres ordinateurs. Trois sessions ailleurs, lues par le vrai chemin (reseau.py, son filtre, le faux « gh ») : l'une a un agent ouvert à la main, au nom hostile ; un quatrième ticket n'en est pas un. Ici, quatre agents, comme dans la scène d'avant.
+// Les délais de publication sont courts, sinon la scène durerait une minute ; la réception elle-même a ses essais dans test_lanceur_recevoir.py. Les règles du tableau ont les leurs dans test_lanceur_reseau.py.
+const RESEAU = EQUIPE + `ne_avant = lanceur.Lanceur.__init__
+def ne(self, *a, **k):
+    ne_avant(self, *a, **k)
+    self.source = self.reglages['depot'] = 'une-personne/cosmos'
+lanceur.Lanceur.__init__ = ne
+lanceur.communaute.numero = lambda *a: 12345678
+lanceur.reseau.GROUPER, lanceur.reseau.ECART, lanceur.reseau.BATTEMENT = 1, 0, 1
+lanceur.maj.chercher_les_pages = lambda *a, **k: {'pages': 4, 'faute': None, 'venus': set()}
+`, prise = (pour, metier, n, qui, vise = 'prob-' + String(n).padStart(10, '0')) => `- pour : ${pour}\n- vise : ${vise}\n- agent : ${qui ? metier + '-' + qui + '-' + n : '<img src=x onerror=alert(1)>'}\n`,
+  reservation = (number, id, age, ...prises) => Object.assign(TICKET(number, id, 'Wiki : réservation, prob-0123456789'), { age, body: prises.join('\n') }),
+  AILLEURS = [reservation(11, 87654321, 250, prise('contrôle', 'controle', 1, '9b1c22'), prise('tentative', 'tentative', 2, '9b1c22', 'prob-' + '0123456789abcdef'.repeat(2)), prise('relecture', 'relecture', 3, '9b1c22', 'lot-0123456789'), prise('démenti', 'dementi', 12, '9b1c22')),
+    reservation(12, 190000002, 3000, prise('rejeu', 'rejeu', 1, '0d4e77', 'controle-0123456789'), prise('resserrement', 'resserrement', 2, '0d4e77')), reservation(13, 103, 60, prise('contrôle', 'controle', 5)), TICKET(14, 9, '<img src=x onerror=alert(1)>')];
+const LIGNE_ENVOI = `document.querySelector('#phrase-envoi').textContent`, LIGNES = `document.querySelector('#s-reseau').textContent + ' | ' + document.querySelector('#s-recu').textContent`, TAILLES = [[940, 800], [1280, 900], [800, 560], [1400, 860], [360, 1500], [360, 800]];
+// Deux textes l'un sur l'autre ? Chaque mot à l'écran, par le cadre de ses lignes ; ce qui colle au bord pendant qu'on défile passe exprès devant le reste.
+const DESSUS = `(() => { const l = [], d = ${OU}, w = document.createTreeWalker(d, NodeFilter.SHOW_TEXT); for (let n; (n = w.nextNode());) { const e = n.parentElement; if (!n.data.trim() || !e.checkVisibility() || e.closest('.lu, #depart, #bandeau, dialog > .boutons, #s-boutons, select') || (d.tagName === 'MAIN' && e.closest('dialog'))) continue; const r = document.createRange(); r.selectNodeContents(n); for (const c of r.getClientRects()) l.push([c, n.data]); }
+    return l.flatMap(([a, x], i) => l.slice(i + 1).filter(([b, y]) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 6).map(([, y]) => x.slice(0, 30) + ' / ' + y.slice(0, 30))).join(' | '); })()`;
+// Une ligne par agent : le métier et ce qu'il fait en haut, l'identifiant sous le métier ; au téléphone, sous le titre.
+const RANGEE = `[...document.querySelectorAll('#s-agents li')].every((l) => { const [b, t, f, i] = [...l.children].map((x) => x.getBoundingClientRect()); return Math.abs(b.top - f.top) < 2 && f.left > b.right && i.top >= b.bottom - 1 && i.left < f.left && (innerWidth > 620 ? t.left > i.right - 1 && i.top < b.bottom + 4 : t.top >= b.bottom - 1 && i.top >= t.bottom - 1); })`;
+// Dans la boîte : l'identifiant tient sur une ligne, le métier et l'heure sont l'un en face de l'autre, ce qui est visé vient dessous, sur toute la largeur.
+const RANGEE_AILLEURS = `[...document.querySelectorAll('.autres li')].every((l) => { const [i, m, q, v] = [...l.children].map((x) => x.getBoundingClientRect()), b = l.getBoundingClientRect(); return i.height < 30 && Math.abs(m.top - q.top) < 2 && Math.abs(q.right - b.right) < 2 && v.top >= Math.max(i.bottom, m.bottom) - 1 && Math.abs(v.width - b.width) < 2; })`;
+const reseau = (langue, prefixe, gestes, plus = {}) => Object.assign({ roles: { claude: claude({ seance: { tours: 3000, pause: 0.1 } }), gh: { compte: 'une-personne', tickets: AILLEURS } }, langue, python: RESEAU, machine: [4, 32, 24], puissance: { mode: 'part', part: 1 }, gestes: (p) => {
+  const demandes = () => fs.readFileSync(path.join(p.dossier, 'faux', 'appels.txt'), 'utf8').split('\n').filter((x) => /^\["gh"/.test(x)).map((x) => JSON.parse(x).slice(2, 4).join(' '));
+  const partout = async (quoi, tailles = TAILLES) => { for (const [l, h] of tailles) { await p.taille(l, h); if (quoi === 'case') await p.dire(`document.querySelector('#dire-reseau').scrollIntoView({ block: 'center' })`); await pause(200); const ou = quoi + ' ' + l + 'x' + h + ' : '; await p.capture(prefixe + quoi + '_' + l + 'x' + h); p.attendre(ou + await p.dire(DEBORDE), ou); p.attendre(ou + await p.dire(DESSUS), ou); if (['session', 'panneau'].includes(quoi)) p.attendre(ou + await p.dire(quoi === 'session' ? RANGEE : RANGEE_AILLEURS), ou + 'true'); if (langue === 'en-US') p.attendre(ou + await p.dire(FRANCAIS), ou); } await p.taille(...TAILLES[0]); };
+  const case_ = async () => { await p.dire(`document.querySelector('#ouvrir-reglages').click()`); await p.dire(`document.querySelector('#dire-reseau').scrollIntoView({ block: 'center' })`); }, au_travail = () => p.jusqua(`(Lanceur.etat.session.agents || []).length === 4 && Lanceur.etat.session.agents.every((x) => x.fait === 'cherche') && Lanceur.etat.reseau.ici`, 30000);
+  return gestes(p, { demandes, partout, case_, au_travail });
+} }, plus);
+SCENES.reseau = reseau('fr-FR', 'reseau_', async (p, { demandes, partout, case_, au_travail }) => {
+  p.attendre(await p.dire(`Lanceur.etat.reseau.accord + ' ' + Lanceur.etat.reseau.phase + ' ' + ${LIGNE_ENVOI}`), 'null sans Chaque travail fini par cette session part tout seul au wiki, et les autres voient sur quoi tes agents travaillent. Tout est public, sous ton nom GitHub.');
+  await partout('depart'); await case_(); await partout('case');
+  p.attendre(await p.dire(`(() => { const c = document.querySelector('#dire-reseau'); return c.checked + ' ' + c.closest('fieldset').contains(document.querySelector('#envoi-seul')) + ' | ' + c.closest('label').textContent + ' | ' + document.getElementById(c.getAttribute('aria-describedby')).textContent + ' | ' + Lanceur.etat.reseau.accord; })()`),
+    'true true | Dire aux autres sur quoi mes agents travaillent | Un ticket public, sous ton nom GitHub. Il dit seulement quelles tâches sont en cours, et jusqu\'à quand : aucun texte, aucun nom de machine. | null');      // cochée à l'écran, et rien d'enregistré : seul LANCER, ou un clic sur la case, le fait
+  await p.dire(`document.querySelector('#reglages').close(); document.querySelector('#lancer').click(); [...document.querySelectorAll('#avertir button')].at(-2).click()`); await pause(300);
+  p.attendre(await p.dire(`Lanceur.etat.reseau.accord + ' ' + Lanceur.etat.session.phase`), 'null aucune');      // « annuler » n'enregistre rien
+  await p.dire(PARTIR); await p.jusqua(`Lanceur.etat.reseau.accord === 'oui'`, 5000); await au_travail(); await p.jusqua(`Lanceur.etat.reseau.publie`, 15000); await pause(300);
+  p.attendre(demandes().filter((x) => x === 'issue create').length > 0, true);
+  p.attendre((await p.dire(LIGNES)).replace(/\d+ min/g, 'N min'), '3 autres sessions · 7 agents · lu il y a N min | ');      // après la barre, ce qui est reçu des autres : ce lanceur ne reçoit encore rien, la ligne reste vide
+  p.attendre(await p.dire(`[...document.querySelectorAll('#s-agents .qui')].map((x) => x.textContent.replace(Lanceur.etat.reseau.ici.session, 'x')).join(' ') + ' ' + /^[0-9a-f]{6}$/.test(Lanceur.etat.reseau.ici.session)`), '12345678/s-x/1 12345678/s-x/2 12345678/s-x/3 12345678/s-x/4 true');
+  await partout('session'); await p.dire(`document.querySelector('#s-reseau').focus(); document.querySelector('#s-reseau').click()`); await partout('panneau');
+  p.attendre(await p.dire(`(() => { const d = document.querySelector('#reseau'); return d.open + ' ' + d.getAttribute('aria-labelledby') + ' ' + d.querySelectorAll('img').length + ' ' + [...d.querySelectorAll('.autres li')].map((x) => [...x.children].map((y) => y.textContent).join(', ')).join(' ; ').replace(/\\d+ min/g, 'N min'); })()`), 'true reseau-titre 0 '
+    + ['compte 103, contrôle, il y a N min, prob-0000000005', ...['1, contrôle, il y a N min, prob-0000000001', '2, réponse, il y a N min, prob-' + '0123456789abcdef'.repeat(2), '3, relecture, il y a N min, lot-0123456789', '12, démenti, il y a N min, prob-0000000012'].map((x) => '87654321/s-9b1c22/' + x), '190000002/s-0d4e77/1, vérification, il y a N min, controle-0123456789', '190000002/s-0d4e77/2, à préciser, il y a N min, prob-0000000002'].join(' ; '));      // le nom hostile n'est nulle part : son métier et sa cible, et rien d'autre
+  p.attendre(await p.dire(`(() => { const [a, b, c] = document.querySelectorAll('#reseau .panneau'); return a.textContent.replace(/s-[0-9a-f]{6}/, 's-x') + ' | ' + [...b.children].filter((x) => x.tagName !== 'UL').map((x) => x.textContent.replace(/\\d+ min/, 'N min')).join(' ') + ' | ' + c.querySelector('h3').textContent + ' ' + (c.querySelectorAll('li').length > 0); })()`).then((x) => x.replace(/(?:petite|grosse) session|session moyenne/, 'X')),
+    'toi12345678/s-x · XTon ticket est ouvert : les autres te voient. | 3 autres sessions · 7 agents lu il y a N min On ne voit que ceux qui le disent. | ce que le wiki attend le plus true');
+  await p.dire(`document.querySelector('#reseau .boutons button').click()`); p.attendre(await p.dire(`document.querySelector('#reseau').open + ' ' + document.activeElement.id`), 'false s-reseau');      // le clavier revient sur la ligne
+  await case_(); await p.dire(`document.querySelector('#dire-reseau').focus(); document.querySelector('#dire-reseau').click()`); await p.jusqua(`Lanceur.etat.reseau.accord === 'non' && !Lanceur.etat.reseau.publie`, 10000); p.attendre(demandes().includes('issue close'), true);      // décochée en route : le ticket se ferme
+  p.attendre(await p.dire(`document.querySelector('#dire-reseau').checked + ' ' + document.activeElement.id`), 'false dire-reseau'); await p.dire(`document.querySelector('#reglages').close(); document.querySelector('#s-reseau').click()`); p.attendre(await p.dire(`document.querySelector('#reseau .panneau .dit').textContent`), 'Les autres ne te voient pas. La case est dans PARAMÈTRES.');
+  await p.dire(`document.querySelector('#reseau').close(); document.querySelector('#s-boutons button').click()`); await p.jusqua(`Lanceur.etat.session.phase === 'finie'`, 20000); await pause(200); p.attendre(await p.dire(`document.querySelector('#s-autres').checkVisibility()`), false);
+});
+SCENES.reseau_anglais = reseau('en-US', 'reseau_en_', async (p, { partout, case_, au_travail }) => {
+  p.attendre(await p.dire(LIGNE_ENVOI), 'Each piece of work this session finishes is sent to the wiki by itself, and others see what your agents are working on. All of it is public, under your GitHub name.');
+  await partout('depart'); await case_(); await partout('case'); await p.dire(`document.querySelector('#reglages').close()`);
+  await p.dire(PARTIR); await au_travail(); await p.jusqua(`Lanceur.etat.reseau.publie`, 15000); await pause(300);
+  p.attendre((await p.dire(LIGNES)).replace(/\d+ min/g, 'N min'), '3 other sessions · 7 agents · read N min ago | ');
+  await partout('session'); await p.dire(`document.querySelector('#s-reseau').click()`); await partout('panneau');
+});
+// La case décochée avant le départ : la phrase s'en va, « non » est gardé, et aucun ticket ne part. Puis chaque chose que la ligne peut dire, posée dans la réponse du lanceur ; et un seul agent, sur l'écran d'une session à un seul.
+SCENES.reseau_non = reseau('fr-FR', 'reseau_non_', async (p, { demandes, partout, case_, au_travail }) => {
+  await case_(); await p.dire(`document.querySelector('#dire-reseau').click()`); await p.jusqua(`Lanceur.etat.reseau.accord === 'non'`, 5000); await p.dire(`document.querySelector('#reglages').close()`); await pause(150);
+  p.attendre(await p.dire(LIGNE_ENVOI), 'Chaque travail fini par cette session part tout seul au wiki : public, sous ton nom GitHub.'); await p.capture('reseau_non_depart');
+  await p.dire(PARTIR); await p.jusqua(`(Lanceur.etat.session.agents || []).length === 1 && Lanceur.etat.reseau.ici && Lanceur.etat.reseau.phase === 'lu'`, 30000); await pause(4000);      // quatre fois le délai de publication
+  p.attendre(await p.dire(`Lanceur.etat.reseau.accord + ' ' + Lanceur.etat.reseau.publie`) + ' ' + demandes().filter((x) => x.startsWith('issue')).length, 'non false 0');
+  p.attendre(await p.dire(`document.querySelector('#s-agents').checkVisibility() + ' ' + / 12345678\\/s-[0-9a-f]{6}\\/1$/.test(document.querySelector('#s-sujet').textContent)`), 'false true'); await partout('un_seul', [[940, 800], [360, 800]]);
+  await p.dire(`(() => { const vrai = fetch; window.fetch = async (u, ...o) => { const r = await vrai(u, ...o); if (!String(u).startsWith('/api/etat')) return r; const e = await r.json(), ici = Date.now() / 1000; Object.assign(e.reseau, { lu: ici - (window.dit.age || 240) }, window.dit); e.session.recu = window.recu && Object.assign({ quand: ici - 120 }, window.recu); return new Response(JSON.stringify(e)); }; })()`);
+  const poser = async (dit, recu) => { await p.dire(`window.dit = ${JSON.stringify(dit)}; window.recu = ${JSON.stringify(recu)}; fetch('/api/agir', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cosmos-Jeton': sessionStorage.getItem('jeton') }, body: JSON.stringify({ action: 'reseau', accord: 'non' }) }).then((r) => r.status)`); await pause(700); return p.dire(LIGNES); };
+  const personne = { sessions: 0, agents: 0, liste: [], metiers: {}, comptes: 0 };
+  for (const [dit, recu, voulu] of [[personne, { pages: 0, faute: null }, 'personne d\'autre pour l\'instant · lu il y a 4 min | reçu des autres : rien de nouveau, il y a 2 min'], [{ sessions: 1, agents: 1 }, { pages: 1, faute: 'clic' }, '1 autre session · 1 agent · lu il y a 4 min | reçu des autres : 1 travail, il y a 2 min. La suite attend METTRE À JOUR.'],
+    [Object.assign({ phase: 'vieux', age: 11000 }, personne), null, 'on ne sait plus ce que font les autres · lu il y a 3 h | '], [{ phase: 'sans' }, null, ' | '], ...[['conflit', 'Un fichier a changé ici et là-bas.'], ['refus', 'GitHub a refusé. Nouvel essai à la prochaine session.'], ['reseau', 'GitHub n\'a pas répondu à temps.'], ['occupe', 'Le wiki était occupé.'], ['registre', 'Leur branche porte autre chose que des travaux.'], ['copie', 'Cette copie du cosmos ne peut pas recevoir.'], ['panne', 'Une panne que je ne connais pas.'], ['un-code-de-demain', 'Une panne que je ne connais pas.']].map(([faute, x]) => [{ phase: 'sans' }, { pages: 0, faute }, ' | reçu des autres : rien, il y a 2 min. ' + x])]) p.attendre(await poser(dit, recu), voulu);
+  await poser(Object.assign({ plein: true, manque: {} }, personne), { pages: 2, faute: 'clic' }); await p.dire(`document.querySelector('#s-reseau').click()`); await partout('panneau', [[940, 800], [360, 800]]);
+  p.attendre(await p.dire(`document.querySelectorAll('#reseau .panneau').length + ' ' + [...document.querySelectorAll('#reseau .dit')].pop().textContent`), '2 Il y en a peut-être d\'autres : je ne lis que les 100 derniers tickets.');
+}, { machine: undefined, puissance: undefined });
+
 let rang = 0;
 const LENT = /^\[\.WebGL-\w+\]GL Driver Message \(OpenGL, Performance,/;               // sans carte graphique, le pilote prévient que c'est lent : ce n'est pas une faute de la page
 async function scene(nom, s, place) {
@@ -447,6 +521,7 @@ async function scene(nom, s, place) {
   const largeur = s.largeur || 940, hauteur = s.hauteur || 800;
   const p = { dossier: d,
     dire: async (e) => { const r = await cdp('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error((r.exceptionDetails.exception || {}).description || e); return r.result.value; },
+    taille: (width, height) => cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 500 }),
     aller: (a) => cdp('Page.navigate', { url: new URL(a, sortie).href }),
     jusqua: async (e, ms) => { for (const fin = Date.now() + ms; Date.now() < fin; await pause(80)) if (await p.dire('!!(' + e + ')').catch(() => false)) return; fautes.push('jamais vrai : ' + e + '\n   état : ' + await p.dire(`JSON.stringify(Lanceur.etat && ['cosmos', 'agent', 'limites', 'github'].map((k) => Lanceur.etat[k].phase)) + document.querySelector('#coupe').textContent + document.readyState`).catch((x) => x.message)); },
     capture: async (nomImage) => { const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.mkdirSync(path.join(TRAVAIL, 'captures'), { recursive: true }); fs.writeFileSync(path.join(TRAVAIL, 'captures', nomImage + '.png'), Buffer.from(r.data, 'base64')); },

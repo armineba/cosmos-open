@@ -177,11 +177,23 @@ def jq(filtre):
             f = champ(m[1:])
         elif m.isdigit() or m == 'null':
             return lambda x: [int(m) if m.isdigit() else None]
-        elif m in ('test', 'startswith', 'split'):
+        elif m == 'limit':                                     # limit(20; f) : les vingt premiers de f
+            suivant('(')
+            n = int(suivant())
+            suivant(';')
+            g = suite()
+            suivant(')')
+            return lambda x: g(x)[:n]
+        elif m == 'scan':                                      # chaque morceau trouvé, l'un après l'autre
             suivant('(')
             g = suite()
             suivant(')')
-            return lambda x: [{'test': lambda t: re.search(t, x) is not None, 'startswith': lambda t: x.startswith(t), 'split': lambda t: x.split(t)}[m](g(x)[0])]
+            return lambda x: re.findall(g(x)[0], x)
+        elif m in ('test', 'startswith', 'split', 'join'):
+            suivant('(')
+            g = suite()
+            suivant(')')
+            return lambda x: [{'test': lambda t: re.search(t, x) is not None, 'startswith': lambda t: x.startswith(t), 'split': lambda t: x.split(t), 'join': lambda t: t.join(x)}[m](g(x)[0])]
         else:
             simple = lambda y: '' if y is None else str(y).lower() if isinstance(y, bool) else str(y).replace('\\', '\\\\').replace('\t', '\\t').replace('\n', '\\n').replace('\r', '\\r')
             faire = {'length': len, 'last': lambda x: x[-1], 'implode': lambda x: ''.join(map(chr, x)), 'tostring': lambda x: x if isinstance(x, str) else json.dumps(x), '@tsv': lambda x: '\t'.join(map(simple, x))}[m]
@@ -429,6 +441,8 @@ def jouer(dossier, nom, a):
             print('https://github.com/%s/issues/7' % (a[a.index('--repo') + 1] if '--repo' in a else 'x'))      # une adresse à l'écran ne veut pas dire que c'est fait
             sys.exit('HTTP 403')
         return print('https://github.com/%s/issues/7' % a[a.index('--repo') + 1] if a[1] == 'create' else a[2] + '#c1')
+    if nom == 'gh' and a[:2] == ['issue', 'close']:
+        return sys.exit('HTTP 403') if r.get('refuse') in (True, 'close') else None
     if nom == 'mien':
         s = r.get('seance', {})
         ordre = json.loads(sys.stdin.readline())['ordre'] if r.get('ecoute') else sys.stdin.read()

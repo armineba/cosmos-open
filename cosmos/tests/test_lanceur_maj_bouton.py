@@ -23,7 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from test_lanceur import Fenetre, la, sans_agent  # noqa: F401
+from test_lanceur import Fenetre, au_repos, la, sans_agent  # noqa: F401
 from test_lanceur_maj import NODE, VERS, copie, g, la_bas, ouvert, reglages  # noqa: F401
 from test_lanceur_relecture_2 import attendre_que
 from test_lanceur_session import GIT, clone, depot, poser, pret  # noqa: F401
@@ -178,7 +178,7 @@ def test_une_session_ratee_ne_met_rien_a_jour(tmp_path, depot, monkeypatch, comm
         L.poser('session', phase='finie', raison='erreur', deposes=[])
     monkeypatch.setattr(L, 'donner', donner)
     monkeypatch.setattr(maj, 'recevoir', lambda *a: parties.append(1) or {'fichiers': 0, 'outils': len(parties) == 0})
-    monkeypatch.setattr(L, 'chercher_du_neuf', lambda: None)   # posée après une session finie, la question n'est pas le sujet ici
+    monkeypatch.setattr(L, 'chercher_du_neuf', lambda *a: None)   # posée après une session finie, la question n'est pas le sujet ici
     monkeypatch.setattr(L, 'essaye', 'un modèle')              # quelque chose se sert des outils : inutile de l'attendre, rien ne partira
     L.agir('partir', dict(SEANCE))
     L.agir('armer', {'oui': True})
@@ -478,6 +478,122 @@ def test_un_refus_et_plus_rien_avant_la_prochaine_ouverture(tmp_path, copie, sit
     site.numero('a' * 40)
     M.chercher_du_neuf()
     assert len(site.vus) == 2 and M.etat['neuf']['la'] is True
+
+
+@pytest.mark.parametrize('code', [401, 403, 429, 500])
+@pytest.mark.parametrize('geste', ['mettre_a_jour', 'preparer_envoi'])
+def test_un_refus_a_un_clic_fait_taire_la_question(tmp_path, copie, monkeypatch, site, geste, code):  # noqa: F811
+    """[D] La personne met à jour, ou prépare un envoi, et GitHub refuse : la question sans clic ne part plus avant la prochaine ouverture. Un clic, lui, redemande. Une simple panne (500) ne fait rien taire."""
+    L, refus = ouvert(tmp_path), code != 500
+    for k, v in {'GIT_ALLOW_PROTOCOL': 'http', 'GIT_TERMINAL_PROMPT': '0', 'GCM_INTERACTIVE': 'never'}.items():      # l'envoi prend git tel qu'il est ici, et l'essai ne lui laisse que « file » : ce site-ci est sur cette machine
+        monkeypatch.setenv(k, v)
+    site.dit = lambda r: site.rendre(r, b'non', code)
+    getattr(L, geste)()
+    vus = len(site.vus)
+    assert vus and L.etat['maj' if geste == 'mettre_a_jour' else 'envoi']['phase'] == 'refus' and L.refusee is refus
+    getattr(L, geste)()
+    assert len(site.vus) == 2 * vus and L.refusee is refus
+    site.numero('a' * 40)
+    L.chercher_du_neuf()
+    assert len(site.vus) == 2 * vus + (not refus) and L.etat['neuf']['la'] is not refus
+    M = ouvert(tmp_path)
+    M.chercher_du_neuf()
+    assert M.etat['neuf']['la'] is True
+
+
+@pytest.mark.parametrize('geste', ['mettre_a_jour', 'preparer_envoi'])
+def test_jamais_deux_demandes_a_la_fois(tmp_path, copie, monkeypatch, geste):  # noqa: F811
+    """[C] La question sans clic est en route : le clic attend qu'elle finisse, puis part. Le clic est en route : la question passe son tour, sans attendre."""
+    L, ordre, partie, finir = ouvert(tmp_path), [], threading.Event(), threading.Event()
+    question = lambda: threading.Thread(target=L.chercher_du_neuf, daemon=True)
+
+    def clic(*a):
+        ordre.append('clic')
+        q = question()
+        q.start()
+        q.join(10)
+        ordre.append('elle attend' if q.is_alive() else 'clic fini')
+        return {'fichiers': 0, 'outils': False} if geste == 'mettre_a_jour' else ([], [])
+    monkeypatch.setattr(maj, 'du_neuf', lambda *a: (ordre.append('question'), partie.set(), finir.wait(20), ordre.append('question finie'), ('muet', None))[-1])
+    monkeypatch.setattr(maj, 'recevoir', clic)
+    monkeypatch.setattr(la.envoi, 'preparer', clic)
+    q, c = question(), threading.Thread(target=getattr(L, geste), daemon=True)
+    q.start()
+    assert partie.wait(10)
+    c.start()
+    time.sleep(0.5)
+    assert ordre == ['question']
+    finir.set()
+    q.join(20)
+    c.join(20)
+    assert ordre == ['question', 'question finie', 'clic', 'clic fini'] and not c.is_alive()
+
+
+def _envoi_en_route(L, monkeypatch):
+    """Une session vient de finir, et un envoi tient git. Rend ce qui s'est passé, dans l'ordre, et de quoi finir l'envoi : bien, ou par cette erreur."""
+    ordre, partie, finir, faute = [], threading.Event(), threading.Event(), []
+
+    def preparer(*a):
+        ordre.append('envoi')
+        partie.set()
+        assert finir.wait(30)
+        ordre.append('envoi fini')
+        if faute:
+            raise la.envoi.Envoi(faute[0])
+        return [], []
+    monkeypatch.setattr(la.envoi, 'preparer', preparer)
+    monkeypatch.setattr(maj, 'du_neuf', lambda *a: ordre.append('question') or ('muet', None))
+    L.poser('session', True, phase='finie', raison='fini', deposes=[])
+    L.lancer(L.preparer_envoi)
+    assert partie.wait(10)
+    return ordre, lambda x=None: (faute.extend([x] if x else []), finir.set())
+
+
+def test_a_la_fin_d_une_session_la_question_attend_l_envoi(tmp_path, copie, monkeypatch):  # noqa: F811
+    """[D] L'envoi de fin de session et la question partent au même moment. Elle passait son tour à chaque fois : elle part maintenant, une fois, après lui et jamais pendant."""
+    L = ouvert(tmp_path)
+    ordre, finir = _envoi_en_route(L, monkeypatch)
+    L.apres_la_session()                                       # ce fil-ci n'attend pas : la session est finie, LANCER est libre
+    time.sleep(0.5)
+    assert ordre == ['envoi']
+    finir()
+    au_repos()
+    assert ordre == ['envoi', 'envoi fini', 'question']
+
+
+@pytest.mark.parametrize('quoi', ['GitHub refuse', 'le lanceur se ferme'])
+def test_ce_qui_arrive_pendant_l_attente_arrete_la_question(tmp_path, copie, monkeypatch, quoi):  # noqa: F811
+    """[D] Elle attend l'envoi, et pendant ce temps il est refusé, ou la personne ferme la fenêtre : son tour vient, elle ne demande rien."""
+    L = ouvert(tmp_path)
+    ordre, finir = _envoi_en_route(L, monkeypatch)
+    L.apres_la_session()
+    time.sleep(0.5)
+    if quoi == 'le lanceur se ferme':
+        L.fini.set()
+    finir('rien n\'est prêt : le dépôt « origin » ne répond pas (git fetch : fatal: The requested URL returned error: 429)' if quoi == 'GitHub refuse' else None)
+    au_repos()
+    assert ordre == ['envoi', 'envoi fini'] and L.refusee is (quoi == 'GitHub refuse')
+
+
+@pytest.mark.parametrize('quand', ['l\'ouverture', 'les trois heures'])
+def test_les_autres_rendez_vous_passent_leur_tour(tmp_path, copie, monkeypatch, quand):  # noqa: F811
+    """[D] Git est en ligne pour un envoi : à l'ouverture et toutes les trois heures, la question n'attend pas, et ne part pas non plus après."""
+    L = ouvert(tmp_path)
+    ordre, finir = _envoi_en_route(L, monkeypatch)
+    for autre in ('preparer', 'regarder_agents', 'regarder_github', 'regarder_sites', 'regarder_maj', 'suivre_la_machine'):
+        monkeypatch.setattr(L, autre, lambda *a: None)
+    coups = []
+    if quand == 'les trois heures':                            # une horloge à nous : le premier rendez-vous est là, le second ferme
+        monkeypatch.setattr(L, 'fini', types.SimpleNamespace(is_set=lambda: False, wait=lambda s: coups.append(s) or len(coups) > 1))
+    f = threading.Thread(target=L.demarrer if quand == 'l\'ouverture' else L.guetter, daemon=True)
+    f.start()
+    f.join(5)
+    time.sleep(0.5)
+    assert not f.is_alive() and ordre == ['envoi'] and coups == ([] if quand == 'l\'ouverture' else [la.TROIS_HEURES] * 2)
+    finir()
+    au_repos()
+    assert ordre == ['envoi', 'envoi fini']
+    L.arreter() if quand == 'l\'ouverture' else None
 
 
 def test_une_panne_d_ici_se_tait(tmp_path, copie, monkeypatch):  # noqa: F811

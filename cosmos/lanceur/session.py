@@ -241,13 +241,14 @@ class Poste:
 
 class Session:
     def __init__(self, depot, a_moi, agent, don, travail, sujets, dire, equivalences, payant=False, payer_avec_la_cle=False, deja=(), couts=None, plus=(), minutes=None, relire=lambda: None, premier=None, parmi=lambda: None, nom=lambda: None,
-                 places=lambda ages: (1, 'reglage'), annonce=1):
+                 places=lambda ages: (1, 'reglage'), annonce=1, reseau=None):
         self.depot, self.a_moi, self.agent, self.don, self.travail, self.sujets = depot, a_moi, agent, don, travail, list(sujets)
         self.dire, self.payant, self.payer, self.plus = dire, payant, payer_avec_la_cle, plus
         self.premier, self.parmi = premier, parmi              # le métier à faire d'abord, si la personne l'a dit ; combien d'ordinateurs travaillent, demandé à chaque tirage
         self.nom = nom                                         # « Mon nom au tableau », relu à chaque tâche : la personne a pu changer d'avis
         self.places = places                                   # (combien d'agents l'ordinateur permet maintenant, ce qui limite), d'après l'âge de ceux qui travaillent (ressources.py). Sans rien dire : un à la fois
         self.annonce = annonce                                 # le nombre d'agents que l'écran a montré quand la personne a cliqué : jamais plus, du début à la fin, quoi que dise l'ordinateur ensuite
+        self.reseau = reseau                                   # ce que font les autres sessions (reseau.py), ou None : elle travaille alors comme si elle était seule
         self.minutes, self.relire, self.metiers = dict(MINUTES, **(minutes or {})), relire, agent.get('metiers') or tuple(MINUTES)      # un modèle local n'a qu'un métier
         self.W, self.ici = wiki(depot), os.path.join(depot, 'wiki')
         self.couts, self.payes, self.prix = dict(couts or {}), [], float(equivalences.get('dollars_par_million') or 0) / 1e6
@@ -296,12 +297,25 @@ class Session:
                 if (metier in self.metiers or metier == 'rejeu' and self.agent.get('relit') and v.startswith(REFAIT['chercher'])) and not prise and v not in self.ouvertes and (v in self.sujets or v not in nous) and (v if v.startswith('tent-') else i) not in dites
                 and i not in occupees and not (local and self.W.pas_a_un_local(w, nom, v, i))]
 
+    def _conseil(self, demander, sinon):
+        """Ce que le tableau du réseau en pense, ou « sinon » : une faute chez lui n'arrête pas la session, qui choisit alors comme si elle était seule. La page en reçoit le code."""
+        try:
+            return demander()
+        except Exception:
+            self.reseau.en_faute('choix')
+            return sinon
+
     def tirees(self, w, metier, de='tent-'):
         """Les tâches libres de ce métier, celle à faire d'abord en tête. de : ce qu'on refait, une réponse ou un contrôle. Un contrôle, seulement si une question l'attend : il lui manque sa troisième
-        voix, ou un seul avis « déjà fait » l'arrête. L'outil range ceux-là sous zéro (« rang_rejeu ») ; les autres, presque tous sur des questions closes, passeraient devant celles qui restent à contrôler."""
+        voix, ou un seul avis « déjà fait » l'arrête. L'outil range ceux-là sous zéro (« rang_rejeu ») ; les autres, presque tous sur des questions closes, passeraient devant celles qui restent à contrôler.
+        Le tirage se fait entre les tâches que personne d'autre n'a prises ; celles des autres viennent après, et ne se tirent que s'il ne reste qu'elles (reseau.py)."""
         nom = {v: k for k, v in self.W.SANS_ACCENT.items()}.get(metier, metier)
         liste = [(v, i, None) for _, v, i in self.libres(w, metier) if metier != 'rejeu' or v.startswith(de) and (de == 'tent-' or self.W.rang_rejeu(w, v) < 0)]
-        return [(metier, v, i) for v, i, _ in en_tete(self.W, w, nom, liste, '%s-%d' % (self.bac, self.tour), self.parmi())]
+        a_eux, parmi = [], self.parmi()
+        if self.reseau:
+            (liste, a_eux), parmi = self._conseil(lambda: (self.reseau.separer(metier, liste, self.bac), self.reseau.parmi(parmi, self.W, w, self.bac)), ((liste, []), parmi))
+            liste, a_eux = (liste, a_eux) if liste else (a_eux, [])
+        return [(metier, v, i) for v, i, _ in en_tete(self.W, w, nom, liste, '%s-%d' % (self.bac, self.tour), parmi) + a_eux]
 
     def prochaine(self):
         w = self._lire()
@@ -315,6 +329,8 @@ class Session:
             tour = ('controle', 'relecture', 'resserrement')
             for k in range(len(tour)):
                 suite += self.tirees(w, tour[(self.tour + k) % len(tour)])[:1]
+        if self.reseau and not self.sujets:                    # ce que d'autres ont pris à la fin, ce qui manque le plus d'abord, puis selon la force de cet ordinateur et du don. Un sujet choisi par la personne ne bouge pas
+            suite = self._conseil(lambda: self.reseau.ordonner(self, w, suite), suite)
         if self.premier and not self.sujets:
             suite = self.tirees(w, self.premier, REFAIT[self.travail])[:1] + suite
         for m, v, i in suite:
@@ -413,7 +429,7 @@ class Session:
         n = int(self.minutes[metier])
         outil, voisin = ('python ' + droits.refaire([os.path.join(self.depot, *x)]) for x in (('wiki', 'outils', 'wiki.py'), ('cosmos', 'nouveaute.py')))
         return W.ORDRE.format(nom=nom, ici=self.ici.replace(os.sep, '/'), pour='%s --vise %s' % (metier, vise), consigne=W.CONSIGNES[long], bac=ou, minutes=n, prise=n + W.ESSAIM_MARGE,
-                              outil=outil, fin=W.FINS.get(long, W.RENDS).format(bac=ou, outil=outil, voisin=voisin)) + PLUS.format(bac=ou, lire='Get-Content -Encoding utf8' if sys.platform == 'win32' else 'cat')
+                              outil=outil, fin=W.FINS.get(long, W.RENDS).format(bac=ou, outil=outil, voisin=voisin)) + PLUS.format(bac=ou, lire='Get-Content -Encoding utf8' if sys.platform == 'win32' else 'cat') + (self.reseau.accueillir(self, nom) if self.reseau else '')
 
     def arreter(self, raison='personne'):
         """Tous les agents : le garde de chacun regarde « raison ». Sans verrou : un signal peut passer par ici."""
