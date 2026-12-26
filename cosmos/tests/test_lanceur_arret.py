@@ -437,7 +437,7 @@ def test_un_envoi_parti_va_au_bout(tmp_path, lent, ouvert_ensuite):
 
 
 def test_seul_un_envoi_va_au_bout():
-    """Rien d'autre que les deux textes d'un ticket ne continue après la fermeture."""
+    """Rien d'autre que ce qui s'écrit chez GitHub ne continue après la fermeture : les deux textes d'un ticket, et la fin d'une réservation (coupée, elle resterait ouverte et dirait qu'on travaille encore)."""
     d = os.path.dirname(os.path.abspath(la.__file__))
     l = [x for f in sorted(os.listdir(d)) if f.endswith('.py') for x in open(os.path.join(d, f), encoding='utf-8') if re.search(r'jusqu_au_bout\s*=\s*True', x)]
-    assert [re.search(r"'issue', '(\w+)'", x)[1] for x in l] == ['create', 'comment']
+    assert [re.search(r"'issue', '(\w+)'", x)[1] for x in l] == ['create', 'comment', 'close']

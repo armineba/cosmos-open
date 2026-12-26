@@ -68,6 +68,8 @@ const EXEMPLES = {
   'avertir.points': agents.flatMap((a) => [[a, '5', 1], [a, '5', 6]]), 'avertir.suite': agents.map((a) => [a]), 'avertir.payer': agents.map((a) => [a, '5']),
   'reg.aide': [[null], ['X']], 'reg.reste': [[{ site: 'x.org' }], [{ site: 'x.org', fin: T0 }]], 'reg.site': [[{ raison: 'X' }], [{ raison: 'X', fin: T0 }], [{ raison: 'X', quand: T0 }]],
   'maj.du': [[T0]], 'maj.neuf.retour': [[null], [0], [1], [3]], 'maj.faite': [[{ neufs: 1 }], [{ neufs: 3 }], [{ fichiers: 2 }], [{}]], 'maj.outils': [[{}], [{ neufs: 1 }], [{ neufs: 3 }]],
+  'reseau.quand': [[T0 - 300], [T0 - 7200], [T0 - 400000]], 'reseau.lu': [[T0 - 300], [T0 - 400000]], 'reseau.autres': [[{ phase: 'vieux' }], [{ phase: 'lu', sessions: 0, agents: 0 }], [{ phase: 'lu', sessions: 1, agents: 1 }], [{ phase: 'lu', sessions: 3, agents: 7 }]],
+  'reseau.recu': [[{ quand: T0 - 120, pages: 0, faute: null }], [{ quand: T0 - 120, pages: 0, faute: 'refus' }], [{ quand: T0 - 120, pages: 1, faute: null }], [{ quand: T0 - 120, pages: 4, faute: 'clic' }]], 'reseau.compte': [[103]],
   'communaute.combien': [[{ genre: 'moins', nombre: 40 }], [{ genre: 'plus', nombre: 1000 }], [{ genre: 'juste', nombre: 1 }]], 'communaute.lu': [[T0]], 'communaute.etapes.1': [[]], 'communaute.porte': [['X']], 'communaute.cases': [[1], [2]],
   'communaute.tableau.comptes': [[{ mois: 1, semaine: 1 }, '2026-12-25'], [{ mois: 1234, semaine: 9 }, '2026-12-24']], 'communaute.tableau.activite': [[1, 1], [2, 9]], 'communaute.tableau.barres': [[[1, 2, 3]]], 'communaute.tableau.mois': [[null], ['2026-12-24'], ['2025-12-24']],
   'communaute.tableau.quand': [[['2026-12-24', null]], [['2026-12-25', T0 - 300]], [['2026-12-25', T0 - 7200]], [['X', null]]], 'communaute.tableau.trier': [['X']], 'communaute.tableau.entreLe': [[['2026-12-24', null]], [['2026-12-25', T0 - 7200]]],
@@ -198,12 +200,12 @@ const fetch = async (adresse, o) => {                          // le serveur : i
   if (rendu === E.version) await new Promise((ok) => { reveil = ok; }); rendu = E.version; return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(E)) }; };
 new Function('window', 'document', 'sessionStorage', 'location', 'history', 'fetch', 'addEventListener', 'setInterval', 'screen', require('fs').readFileSync(page, 'utf8'))(window, document, { getItem: () => 'x', setItem() {} }, { search: '' }, {}, fetch, () => {}, () => {}, {});
 const attendre = async () => { for (let i = 0; i < 20; i++) await new Promise(setImmediate); };
-const photo = () => ({ lang: document.documentElement.lang, don: $('don-valeur').textContent, phrase: $('phrase').textContent, titre: $('ouvrir-reglages').textContent, coches: $('sujet-liste').tous().filter((x) => x.checked).length, ouvert: ['reglages', 'communaute', 'envoi'].filter((x) => $(x).open),
+const photo = () => ({ lang: document.documentElement.lang, don: $('don-valeur').textContent, phrase: $('phrase').textContent, titre: $('ouvrir-reglages').textContent, coches: $('sujet-liste').tous().filter((x) => x.checked).length, ouvert: ['reglages', 'communaute', 'envoi', 'reseau'].filter((x) => $(x).open),
   textes: Object.keys(ids).sort().map((k) => ids[k]).flatMap((x) => [x, ...x.tous()]).flatMap((x) => [...x.l.filter((y) => !(y instanceof Elt)), x.attr['aria-label'], x.attr['aria-valuetext'], x.attr['data-mot'], x.title, x.placeholder]).filter(Boolean).map(String) });
 const langue = (mot) => $('reglages').tous().find((x) => x.nom === 'label' && x.textContent === mot).children[0];
 (async () => { const r = {}; await attendre(); r.accueil = photo();
   $('curseur').value = 40 + 12; $('curseur').suit.input(); $('resoudre').onclick(); const c = $('sujet-liste').tous().find((x) => x.nom === 'input'); if (c) { c.checked = true; c.onchange(); }
-  $('ouvrir-reglages').onclick(); $('ouvrir-communaute').onclick(); if (cas.envoi) { $('puce-github').onclick(); $('ligne-github').tous().find((x) => x.nom === 'button' && x.textContent === L.mots.envoi.voir).onclick(); } await attendre(); r.ouvert = photo();
+  $('ouvrir-reglages').onclick(); $('ouvrir-communaute').onclick(); if (cas.envoi) { $('puce-github').onclick(); $('ligne-github').tous().find((x) => x.nom === 'button' && x.textContent === L.mots.envoi.voir).onclick(); } if (cas.reseau) $('s-reseau').onclick(); await attendre(); r.ouvert = photo();
   r.coche = ['auto', 'fr', 'en'].filter((v) => langue(L.mots.reg.langues[v]).checked);
   langue(L.mots.reg.langues[cas.choix]).onchange(); await attendre(); r.apres = photo(); r.demande = demandes.filter((x) => x.action === 'regler');
   langue(L.mots.reg.langues.auto).onchange(); await attendre(); r.auto = photo(); console.log(JSON.stringify(r)); })();
@@ -277,9 +279,44 @@ def test_un_envoi_en_anglais(tmp_path):
     assert {'prob-1: no publication database answered.', 'open GitHub', '1 stays here'} <= set(r['apres']['textes'])
 
 
+Q = 'prob-0123456789'
+RESEAU = {'phase': 'lu', 'lu': 1798203660, 'plein': True, 'sessions': 2, 'agents': 3, 'comptes': 2, 'attente': 0, 'metiers': {'controle': 2, 'autre': 1}, 'accord': 'oui', 'publie': True, 'manque': {'dementi': 1, 'second': 2, 'premier': 9, 'tentative': 4},
+          'ici': {'compte': 12345678, 'session': 'a11ce5', 'ordinateur': 'gros', 'don': 'moyen', 'niveau': 'moyen'},
+          'liste': [{'compte': 7, 'session': '9b1c22', 'numero': 3, 'metier': 'controle', 'vise': Q, 'depuis': 1798203000}, {'compte': 8, 'session': None, 'numero': None, 'metier': None, 'vise': Q, 'depuis': 1798200000}]}
+
+
+@avec_node
+@pytest.mark.parametrize('langue', ['en', 'fr'])
+def test_le_reseau_dans_les_deux_langues(tmp_path, langue):
+    """La ligne de la session et sa boîte : tout est là, dans l'ordre de reseau.py, trois attentes au plus ; en anglais, aucun mot français. Le compte de quelqu'un reste un numéro."""
+    s = dict({'titre': 'X', 'numero': 4, 'debut': 1798203000, 'recu': {'quand': 1798203780, 'pages': 4, 'faute': 'clic'}}, **SESSIONS[0])
+    r = ecran(etat(la.Lanceur(str(tmp_path / 'donnees')), session=s, reseau=RESEAU), choix={'en': 'fr', 'fr': 'en'}[langue], navigateur=langue, reseau=True)
+    t = r['ouvert']['textes']
+    assert r['ouvert']['ouvert'] == ['reglages', 'communaute', 'reseau'] and {'12345678/s-a11ce5/4', '12345678/s-a11ce5', '7/s-9b1c22/3', Q} <= set(t)
+    voulu = {'en': ['2 other sessions · 3 agents · read 4 min ago', 'received from others: 4 pieces of work, 2 min ago. The rest is waiting for UPDATE.', 'account 8', 'task not given', '15 min ago', 'medium session', 'and 1 other', 'Your issue is open: others can see you.', 'There may be more: I only read the last 100 issues.',
+                    '1 question is waiting for someone to try to refute it', '2 questions are waiting for a second check', '9 leads are waiting for a check'],
+             'fr': ['2 autres sessions · 3 agents · lu il y a 4 min', 'reçu des autres : 4 travaux, il y a 2 min. La suite attend METTRE À JOUR.', 'compte 8', 'tâche pas précisée', 'il y a 15 min', 'session moyenne', 'et 1 autre', 'Ton ticket est ouvert : les autres te voient.', 'Il y en a peut-être d\'autres : je ne lis que les 100 derniers tickets.',
+                    '1 question attend une recherche de démenti', '2 questions attendent un second contrôle', '9 pistes attendent un contrôle']}[langue]
+    assert [x for x in voulu if not any(x in y for y in t)] == [] and not [x for x in t if re.match('4 (?:subjects|sujets)', x)]
+    if langue == 'en':
+        assert [x for x in t if FRANCAIS.search(x) and x != 'Français'] == []
+
+
+def test_les_chiffres_dits_a_la_personne_sont_ceux_du_moteur():
+    """L'écran et README.md disent des nombres que reseau.py décide : l'un change, l'autre doit suivre."""
+    import reseau
+    mots, accueil = lire(PAGE, 'mots.js'), lire(RACINE, 'README.md')
+    assert 'les %d derniers tickets.' % reseau.UNE_PAGE in mots and 'the last %d issues.' % reseau.UNE_PAGE in mots
+    assert 'les %d derniers tickets ouverts' % reseau.UNE_PAGE in accueil and 'the last %d open issues' % reseau.UNE_PAGE in accueil
+    assert (reseau.TOUTES_LES, reseau.communaute.REPOS, reseau.GROUPER, reseau.ECART) == (300, 3600, 60, 1800) and all(x in accueil for x in ('une fois toutes les cinq minutes au plus', 'at most once every five minutes', 'une minute au moins, puis un par demi-heure au plus', 'at least a minute, then at most one every half hour'))
+    assert 'et %d au plus en 24 heures depuis cet ordinateur' % reseau.PAR_JOUR in accueil and 'at most %d in 24 hours from this computer' % reseau.PAR_JOUR in accueil
+    agents = reseau.session.wiki(RACINE).ESSAIM_AGENTS
+    assert 'les tâches en cours de tes agents, %d au plus' % agents in accueil and 'the tasks your agents are working on, %d at most' % agents in accueil
+    assert all('« %s »' % x in accueil or '"%s"' % x in accueil for x in re.findall(r"\bdire: '((?:Dire|Tell)[^']*)'", mots)) and len(re.findall(r"\bdire: '(?:Dire|Tell)", mots)) == 2
+
+
 # ================================================================ ce que disent les autres outils : le code, puis la phrase anglaise
 WIKI, NOUVEAUTE = ('wiki', 'outils', 'wiki.py'), ('cosmos', 'nouveaute.py')
-Q = 'prob-0123456789'
 PHRASES = [                                                    # (la table, le code, l'outil, un bout de la phrase tel qu'il l'écrit, la phrase entière, ce qu'elle a de propre)
     (envoi.RAISONS, 'connue', WIKI, "'%s, d\\'après %s ; elle s\\'arrête ici'", 'déjà connue, d\'après controle-a ; elle s\'arrête ici', ['déjà connue', 'controle-a']),
     (envoi.RAISONS, 'connue', WIKI, "'%s : %s, d\\'après %s'", Q + ' : en cours ailleurs, d\'après suivi/x/controle-a.md', ['en cours ailleurs', 'suivi/x/controle-a.md']),
