@@ -122,8 +122,8 @@ input[type="radio"] { transform: rotate(45deg) scale(.82); }
 #sujet-note { color: var(--encre2); }
 
 /* ---------------------------------------------------------------- le départ */
-#depart { position: sticky; bottom: var(--p); z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 12px 21px 12px 18px; }
-#phrase b { color: var(--soleil); }
+#depart { position: sticky; bottom: var(--p); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 18px; padding: 12px 21px 12px 18px; }
+#phrase { flex: 1 1 0; min-width: 0; } #phrase b { color: var(--soleil); } #phrase-envoi { order: 1; flex-basis: 100%; margin: 0; color: var(--encre2); font-size: .85em; } #phrase-envoi:empty { display: none; }      /* la ligne de l'envoi : sous la phrase, sur toute la largeur */
 
 /* ---------------------------------------------------------------- réglages, avertissement, coupure */
 dialog { margin: auto; border: 0; color: inherit; width: min(620px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 22px 24px; overflow: auto; }
@@ -163,7 +163,7 @@ dialog > .boutons { position: sticky; bottom: -22px; margin: 8px -24px -22px; pa
   #s-agents li { grid-template-columns: max-content minmax(0, 1fr); } #s-agents small { text-align: right; } #s-agents span { grid-column: 1 / -1; grid-row: 2; padding-left: 2ch; }
   main { padding: 12px 12px 20px; gap: 16px; }
   .ligne { flex-direction: column; } #puces { gap: 4px 20px; }
-  #choix { grid-template-columns: 1fr; } #depart { flex-direction: column; align-items: stretch; } #depart button { justify-content: center; }
+  #choix { grid-template-columns: 1fr; } #depart { flex-direction: column; flex-wrap: nowrap; align-items: stretch; } #phrase { flex: 0 1 auto; } #phrase-envoi { order: 0; } #depart button { justify-content: center; }
   #bandeau { height: 158px; } #ciel { opacity: .6; }
   .tableau, .tableau tbody { display: block; } .tableau tr { display: flex; flex-wrap: wrap; gap: 0 2ch; padding: 4px 0 4px 4ch; } .tableau thead tr { padding-left: 0; } .tableau th, .tableau td { padding: 0; }      /* deux lignes par compte : qui, puis ses nombres avec leur mot */
   .tableau th.n { max-width: none; } .tableau td.rang { width: 4ch; margin: 0 -2ch 0 -4ch; text-align: left; } .tableau td.nom { flex: 1; } .tableau tr::after { content: ""; flex-basis: 100%; } .tableau td.n { order: 1; } .tableau td.n::after { content: " " attr(data-mot); }

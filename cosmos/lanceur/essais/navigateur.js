@@ -286,6 +286,17 @@ const SCENES = {
     await p.dire(`document.querySelector('#puce-github').click(); document.querySelector('#ligne-github button').click()`); await p.jusqua(`document.querySelectorAll('#envoi .colis').length === 2`, 5000); await pause(200); await p.capture('envoi_seul');
     p.attendre(await p.dire(`[...document.querySelectorAll('#envoi .colis button, #envoi .colis a')].map((x) => x.textContent)`).then(String), 'copier,ouvrir GitHub,copier la suite, à coller en commentaire,envoyé');
   } },
+  envoi_auto: { roles: { claude: claude(), ...RELIE }, avant: ENVOI, gestes: async (p) => {      // l'envoi fait par le lanceur : dit avant le départ, sous la phrase, et une case de PARAMÈTRES l'enlève
+    const ligne = `document.querySelector('#phrase-envoi').textContent`, place = `(() => { const r = (x) => document.querySelector(x).getBoundingClientRect(), d = r('#depart'), f = r('#phrase'), e = r('#phrase-envoi'), b = r('#lancer'); return (e.top >= f.bottom - 1) + ' ' + (e.top >= b.bottom - 1) + ' ' + (Math.abs(e.left - f.left) < 2) + ' ' + (e.bottom <= d.bottom + 1 && e.right <= d.right + 1) + ' ' + (b.top < f.bottom && b.left > f.left); })()`;
+    await p.jusqua(ligne, 5000); await pause(150); await p.capture('envoi_auto');
+    p.attendre(await p.dire(ligne), 'Chaque travail fini par cette session part tout seul au wiki : public, sous ton nom GitHub.');
+    p.attendre(await p.dire(place), 'true true true true true');      // sous la phrase et sous le bouton, alignée à gauche, dans le cadre ; le bouton reste à côté de la phrase
+    await p.dire(`document.querySelector('#ouvrir-reglages').click()`); await p.jusqua(`document.querySelector('#envoi-seul')`, 5000); await p.dire(`document.querySelector('#envoi-seul').scrollIntoView({ block: 'center' })`); await pause(200); await p.capture('envoi_auto_reglages');
+    p.attendre(await p.dire(`(() => { const c = document.querySelector('#envoi-seul'); return c.checked + ' ' + c.closest('fieldset').querySelector('legend').textContent + ' | ' + c.closest('label').textContent + ' | ' + /public, sous ton nom GitHub/.test(document.querySelector('#envoi-dit').textContent); })()`), 'true ENVOI AU WIKI | Envoyer tout seul chaque travail fini | true');
+    await p.dire(`document.querySelector('#envoi-seul').click()`); await p.jusqua(`Lanceur.etat.reglages.envoi === 'main'`, 5000);
+    await p.dire(`document.querySelector('#reglages').close()`); await p.jusqua(`!` + ligne, 5000); await pause(150); await p.capture('envoi_auto_main');
+    p.attendre(await p.dire(`document.querySelector('#phrase-envoi').checkVisibility() + ' ' + document.querySelector('#envoi-seul').checked`), 'false false');      // décochée : la ligne s'en va, rien ne partira seul
+  } },
   sans_empreinte: { roles: { claude: claude() }, sansEmpreinte: true, gestes: async (p) => {
     await p.dire(`document.querySelector('#puce-cosmos').click()`); await pause(100); await p.capture('sans_empreinte');
     p.attendre(await p.dire(`/vérifié/.test(document.querySelector('#ligne-cosmos').textContent)`), false);
