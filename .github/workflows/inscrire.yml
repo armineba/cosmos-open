@@ -1,6 +1,8 @@
 # Inscrit dans la branche « registre » ce qu'une personne a accepté, et ce que juge/inscrire.py a le droit d'inscrire seul : les dépôts jugés bons des comptes de juge/confiance.json, jamais un sujet de plus
 # ou de moins dans la liste. Se lance sur un commentaire « /admettre … », tous les quarts d'heure (le rythme visé : l'horloge de GitHub peut sauter un passage), à la main, ou quand « main » avance : le registre prend alors l'outil et les consignes de « main »,
-# jamais ses pages. Aucun passage n'est lancé par ce qu'un inconnu poste : l'horloge seule fait entrer les dépôts des comptes de confiance.
+# jamais ses pages. Aucun passage n'est lancé par ce qu'un inconnu poste. Les dépôts des comptes de confiance entrent par l'horloge, ou dès la fin d'un contrôle que le propriétaire du dépôt a lancé (« workflow_run »).
+# Trois champs de cet événement-là sont comparés, dans la file et dans « if », et aucun n'est rendu : le compte qui a lancé le contrôle ; sa fin, un succès ; ce qui l'a lancé, un ticket ou un commentaire, car une
+# demande de fusion peut apporter son propre fichier nommé « juger ». Un autre compte n'y gagne rien : sa file est à lui, et la tâche est sautée. Lui ouvrir cette porte, c'était lui laisser vider les demandes de l'heure et remplir la file.
 # N'exécute rien de ce qu'un ticket contient. Le premier filtre, ici, n'évite que des lancements inutiles : c'est juge/inscrire.py qui demande au site le vrai droit de la personne.
 # Une seule à la fois ; « queue: max » garde les suivantes au lieu de les annuler, cent au plus. Un commentaire qui n'est pas un accord a donc sa file à lui, et n'y fait rien : une rafale de
 # commentaires n'y prend pas la place d'un accord. Chaque passage traite d'abord le ticket qui l'a lancé, puis les autres tickets acceptés : une foule de tickets vides ne cache pas celui qu'on vient
@@ -13,6 +15,9 @@ on:
     types: [created]
   schedule:
     - cron: '4,19,34,49 * * * *'
+  workflow_run:
+    workflows: [juger]
+    types: [completed]
   workflow_dispatch:
     inputs:
       numero:
@@ -20,7 +25,9 @@ on:
         default: '0'
 permissions: {}
 concurrency:
-  group: ${{ (github.event_name != 'issue_comment' || (startsWith(github.event.comment.body, '/admettre ') && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association))) && 'inscrire' || github.run_id }}
+  group: >-
+    ${{ ((github.event_name != 'issue_comment' && github.event_name != 'workflow_run') || (startsWith(github.event.comment.body, '/admettre ') && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)) ||
+    (github.event.workflow_run.actor.login == github.repository_owner && github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["issues", "issue_comment"]'), github.event.workflow_run.event))) && 'inscrire' || github.run_id }}
   queue: max
 env:
   # Quand le site demande un mot de passe (dépôt privé, ou envoi), git prend celui de l'étape en cours. Une étape sans GH_TOKEN n'en a pas, et rien n'en reste sur le disque.
@@ -31,9 +38,11 @@ env:
 jobs:
   inscrire:
     if: >-
-      github.event_name != 'issue_comment' ||
+      (github.event_name != 'issue_comment' && github.event_name != 'workflow_run') ||
       (!github.event.issue.pull_request && startsWith(github.event.comment.body, '/admettre ') &&
-       contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association))
+       contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)) ||
+      (github.event.workflow_run.actor.login == github.repository_owner && github.event.workflow_run.conclusion == 'success' &&
+       contains(fromJSON('["issues", "issue_comment"]'), github.event.workflow_run.event))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -51,6 +60,12 @@ jobs:
           git config --global user.email 'github-actions[bot]@users.noreply.github.com'
           git clone -q --depth 1 "https://github.com/$DEPOT.git" code
           git clone -q --branch registre "https://github.com/$DEPOT.git" registre
+          # Après un contrôle, ce passage est en plus de ceux de l'horloge, et des inconnus peuvent le rendre cher (cent demandes, pour cent tickets ouverts). Il laisse donc aux autres ce qui reste sous 600 : les 400
+          # de portier.py (RESTE), ses cent à lui (DEMANDES), et une marge. Pas de réponse en vingt secondes ? Il se tait aussi. L'horloge fera le travail. Demander ce reste ne compte pas.
+          if [ "$GITHUB_EVENT_NAME" = workflow_run ] && ! [ "$(timeout 20 gh api rate_limit --jq .resources.core.remaining)" -ge 600 ]; then
+            echo '::notice::Peu de demandes restent pour cette heure : ce passage laisse la place, un des suivants fera le travail.'
+            exit 0
+          fi
           # Coupé à huit minutes (124), le passage envoie quand même ce qu'il a déjà inscrit, mais aucune de ses réponses ne part. Au passage suivant, un ticket déjà inscrit lit « Tout était déjà là : rien à
           # ajouter. », et, pour un compte de confiance, où voir qui a donné l'accord ; puis il se ferme. Un refus, lui, est recalculé, puis dit. Après sept minutes (TEMPS), inscrire.py ne commence plus de
           # ticket, mais il finit celui qui est en cours : c'est lui que cette coupure arrête.

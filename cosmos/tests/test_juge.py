@@ -2346,6 +2346,36 @@ def test_un_accord_ne_se_perd_pas_dans_une_rafale():
     assert j['concurrency']['queue'] == 'max' and re.fullmatch(r'\d+(?:,\d+){3} \* \* \* \*', (j.get(True) or j['on'])['schedule'][0]['cron'])     # et un passage régulier reprend ce qui se serait perdu
 
 
+@pytest.mark.parametrize('autre, part', [
+    ({}, True), ({'event': 'issue_comment'}, True),                                                                  # un ticket ouvert, ou sa suite collée en commentaire
+    ({'actor': {'login': 'x'}}, False), ({'actor': {'login': 'chef2'}}, False), ({'actor': {'login': 'chef[bot]'}}, False), ({'actor': None}, False), ({'actor': {'login': 'x'}, 'triggering_actor': {'login': 'chef'}}, False),
+    ({'conclusion': 'failure'}, False), ({'conclusion': 'cancelled'}, False), ({'conclusion': 'skipped'}, False), ({'conclusion': None}, False),
+    ({'event': 'pull_request'}, False), ({'event': 'pull_request_target'}, False), ({'event': 'push'}, False), ({'event': None}, False)])
+def test_la_fin_d_un_controle_ne_lance_un_passage_que_pour_le_proprietaire(autre, part):
+    """Un inconnu lance autant de contrôles qu'il veut : modifier un ticket suffit. S'il lançait ainsi des passages, il vidait les demandes de l'heure, et prenait dans la file la place d'un accord."""
+    j = lancement('inscrire')
+    e = {'event_name': 'workflow_run', 'run_id': 77, 'repository_owner': 'chef', 'event': {'action': 'completed', 'workflow_run': dict({'name': 'juger', 'event': 'issues', 'conclusion': 'success', 'actor': {'login': 'chef'},
+         'display_title': '/admettre ' + 'a' * 64, 'head_branch': 'main'}, **autre)}}
+    assert (file_d_attente(j, e), bool(vaut(j['jobs']['inscrire']['if'], e))) == (('inscrire', True) if part else ('77', False))
+
+
+@pytest.mark.parametrize('quoi, reste, passe', [('workflow_run', '600', True), ('workflow_run', '599', False), ('workflow_run', '', False), ('workflow_run', 'muet', False), *((x, '0', True) for x in ('schedule', 'issue_comment', 'push', 'workflow_dispatch'))])
+def test_un_passage_de_plus_laisse_leurs_demandes_aux_autres(tmp_path, quoi, reste, passe):
+    """Cent tickets ouverts d'inconnus rendent chaque passage cher : dix dépôts du propriétaire dans l'heure feraient taire le juge. La vraie étape, avec de faux programmes. '' : le site refuse. « muet » : il ne répond
+    ni oui ni non ; sans délai, cette question tenait la file jusqu'à la fin de la tâche."""
+    etape = lancement('inscrire')['jobs']['inscrire']['steps'][0]['run']
+    assert int(re.search(r' -ge (\d+) \]', etape)[1]) >= PO.RESTE + I.DEMANDES + 50                                   # ce que le portier garde, ce passage, et l'histoire de la branche
+    if not shutil.which('bash'):
+        pytest.skip('pas de bash')
+    faux = 'git() { echo "git $*" >> vu; }; python3() { echo "python3 $*" >> vu; }; timeout() { [ "$1 $2 $RESTE" = "20 gh muet" ] && return 124; shift; "$@"; }; ' \
+           'gh() { echo "gh $*" >> vu; [ "$RESTE" = muet ] && echo 1000 || echo "$RESTE"; [ -n "$RESTE" ]; }\n'
+    r = subprocess.run(['bash', '-e', '-c', faux + etape], cwd=str(tmp_path), env=dict(os.environ, DEPOT='a/b', NUMERO='', GITHUB_EVENT_NAME=quoi, RESTE=reste), capture_output=True)
+    vu = (tmp_path / 'vu').read_text()
+    assert r.returncode == 0 and vu.count('git clone') == 2, r.stderr                                                # les deux clones sont faits quand même : l'étape du tableau, après, s'en sert
+    assert (vu.count('inscrire.py'), vu.count('push'), b'::notice::' in r.stdout) == ((2, 1, False) if passe else (0, 0, True)), vu
+    assert vu.count('gh api rate_limit') == vu.count('gh ') == (quoi == 'workflow_run' and reste != 'muet') and vu.count('--premier 0 ') == passe, vu
+
+
 def test_les_pages_que_rend_gh():
     """« --paginate » rend une liste par page : une seule liste avec un gh récent, plusieurs à la suite avec un plus vieux."""
     assert J.pages('[{"a": 1}]') == [{'a': 1}] and J.pages('{"a": 1}\n') == {'a': 1} and J.pages('[1, 2][3]\n[]') == [1, 2, 3] and J.pages('[]') == [] and J.pages('') == []
