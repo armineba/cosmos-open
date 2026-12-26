@@ -688,7 +688,7 @@ def test_les_reglages(f):
         assert f.agir({'action': 'regler', 'cle': cle, 'valeur': v})[1] in (b'{"refuse":true}', b'{"erreur":400}'), (cle, v)
     assert f.agir({'action': 'regler', 'cle': 'depot', 'valeur': 'une-personne/son.depot'})[1] == b'{}'
     garde = json.load(open(os.path.join(f.L.a_moi, 'reglages.json'), encoding='utf-8'))
-    assert garde == {'depot': 'une-personne/son.depot', 'agent': None, 'modele': None, 'payer': 'abonnement', 'theme': 'auto', 'averti': [], 'nom_au_tableau': None, 'langue': 'auto', 'puissance': {'mode': 'adaptatif'}}
+    assert garde == {'depot': 'une-personne/son.depot', 'agent': None, 'modele': None, 'payer': 'abonnement', 'theme': 'auto', 'averti': [], 'nom_au_tableau': None, 'langue': 'auto', 'puissance': {'mode': 'adaptatif'}, 'envoi': 'auto'}
 
 
 @pytest.mark.parametrize('corps', [{'action': 'partir'}, {'action': 'partir', 'travail': 'chercher', 'sujets': [], 'don': {'genre': None, 'valeur': 3}, 'accord': None}, {'action': 'partir', 'travail': 'chercher', 'sujets': [], 'don': [1]}, {'action': 'partir', 'travail': 'chercher', 'sujets': [[]], 'don': {}},

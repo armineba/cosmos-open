@@ -169,9 +169,12 @@
     const x = examen(), local = E.agent.famille === 'local' && travail === 'resoudre', autre = [M.autre, reglages];
     geste = ['absent', 'casse'].includes(E.agent.phase) ? [M.brancher, reglages] : local ? autre : !x ? [M.lancer, lancer] : { aucun: [M.essayer, () => agir('essayer')], cours: [M.session.arreter, () => agir('arreter')], panne: [M.encore, () => agir('essayer')], fini: autre }[x.phase];
     $('lancer').textContent = geste[0]; const rien = [P.zip, P.maj].includes(non); $('lancer').disabled = rien || !(local || x || geste[1] === reglages) && !!non;
+    $('phrase-envoi').textContent = '';
     if (local || x || non) { p.textContent = rien ? non : local ? P.essai.resoudre : x ? dire(P.essai[x.phase === 'fini' ? 'rate' : x.phase], x) : non; return; }
     p.replaceChildren((travail === 'chercher' ? P.chercher : choisis.size ? P.choisis(choisis.size) : P.file) + ' · ' + (premier ? S.metiers[premier] + ' · ' : ''), el('b', '', combien), ' · ' + P.agents(annonce()));
+    $('phrase-envoi').textContent = envoiSeul() ? P.envoi : '';
   }
+  const envoiSeul = () => (E.reglages.envoi || 'auto') === 'auto' && ['relie', 'cherche'].includes(E.github.phase) && !!E.reglages.depot;      // chaque travail fini partira sans autre clic : dit avant le départ, et déjà pendant que GitHub se lit
   let geste = [M.lancer, () => {}];
   $('lancer').onclick = () => geste[1]();
   function lancer() {
@@ -222,11 +225,12 @@
     $('s-deposes').replaceChildren(...l.map((d) => el('li', '', [S.genres[d.genre] || d.genre, d.titre].filter(Boolean).join(' · '), d.verdict ? el('small', '', ' · ' + M.outil.verdict(d.verdict) + (d.a_confirmer ? S.aConfirmer : '')) : '')), finie && !l.length ? el('li', 'neant', E.agent.famille === 'local' && s.taches ? S.rienLocal(s.taches) : S.rien) : '');
     const technique = refus ? s.detail : finie && ['panne', 'erreur'].includes(s.raison) ? s.panne : '';
     if (technique) $('s-fait').append(el('details', '', el('summary', '', M.detail), el('code', '', technique)));
-    if (!change('boutons', vit, s.phase === 'arrete', finie && fermes, finie && !!l.length, E.maj.phase === 'cours')) return;      // un agent bouge sans arrêt : ARRÊTER ne disparaît pas sous le doigt
+    const v = E.envoi, seul = finie && !!v.seul, recap = seul && { phase: v.phase, tout: !!v.tout, envoyes: v.envoyes || 0, a_envoyer: v.a_envoyer || 0, total: v.total || 0, reste: (v.colis || []).filter((c) => !c.adresse).length };
+    if (!change('boutons', vit, s.phase === 'arrete', finie && fermes, finie && !!l.length, E.maj.phase === 'cours', recap)) return;      // un agent bouge sans arrêt : ARRÊTER ne disparaît pas sous le doigt
     const garde = $('s-boutons').contains(document.activeElement);
-    $('s-boutons').replaceChildren(...(vit ? [bouton(S.arreter, () => agir('arreter'), 'fort')] : [bouton(S.retour, () => agir('ranger')), finie && fermes ? bouton(S.sites(fermes), () => { reglages(); const s = $('reglages').querySelector('.site'); if (s) { s.querySelector('button').focus(); s.parentElement.scrollIntoView(); } }) : '', finie && l.length ? bouton(S.envoyer, () => envoyer(), 'fort') : '']).filter(Boolean));
+    $('s-boutons').replaceChildren(...(vit ? [bouton(S.arreter, () => agir('arreter'), 'fort')] : [bouton(S.retour, () => agir('ranger')), finie && fermes ? bouton(S.sites(fermes), () => { reglages(); const s = $('reglages').querySelector('.site'); if (s) { s.querySelector('button').focus(); s.parentElement.scrollIntoView(); } }) : '', seul ? bouton(S.envoyes(recap), () => envoyer(true), 'fort') : finie && l.length ? bouton(S.envoyer, () => envoyer(), 'fort') : '']).filter(Boolean));
     if (s.phase === 'arrete') $('s-boutons').firstChild.disabled = true;
-    if (finie && l.length) $('s-boutons').lastChild.disabled = E.maj.phase === 'cours';
+    if (finie && l.length && !seul) $('s-boutons').lastChild.disabled = E.maj.phase === 'cours';
     if (garde) $('s-boutons').lastChild.focus();
   }
   setInterval(() => { if (E && enCours() && E.session.genre === 'minutes') peindreSession(); }, 1000);
@@ -238,22 +242,22 @@
 
   // ---------------------------------------------------------------- envoyer au wiki : la personne lit, puis décide, un colis à la fois
   const voirEnvoi = () => { const b = bouton(M.envoi.voir, () => envoyer()); b.disabled = E.maj.phase === 'cours'; return b; };      // les outils changent : on envoie après
-  function envoyer() { agir('preparer_envoi'); delete peints.envoi; peindreEnvoi(true); $('envoi').showModal(); }
+  function envoyer(compte) { const tel = compte || E.envoi.tout; if (!tel) agir('preparer_envoi'); delete peints.envoi; peindreEnvoi(!tel); $('envoi').showModal(); }      // tel : ce que le lanceur a envoyé seul, ou envoie en ce moment, se lit tel quel
   const copier = (t, b) => navigator.clipboard.writeText(t).then(() => { b.textContent = M.envoi.copie; });
   function peindreEnvoi(debut) {
-    const V = M.envoi, e = E.envoi, d = $('envoi'), titre = el('h2', '', V.titre), relie = E.github.phase === 'relie', ou = E.reglages.depot, attend = debut || e.phase === 'prepare' || e.phase === 'aucun'; titre.id = 'envoi-titre';
+    const V = M.envoi, e = E.envoi, d = $('envoi'), titre = el('h2', '', V.titre), relie = E.github.phase === 'relie', ou = E.reglages.depot, attend = debut || e.phase === 'prepare' || e.phase === 'aucun', aPartir = (e.colis || []).filter((c) => !c.adresse).length; titre.id = 'envoi-titre';
     const colis = (c) => {
       const lire = [el('h3', '', c.titre.replace(/^Wiki : /, '')), ...(c.adresse ? [] : [el('p', 'joints', V.fichiers(c.fichiers.length)), el('ul', '', ...c.fichiers.map(([n, o]) => el('li', '', n + ', ' + V.poids(o)))), ...c.textes.map((t) => el('pre', '', t))])];
       const lien = c.adresse ? el('a', '', V.parti) : ''; if (lien) lien.href = c.adresse;
       const gestes = c.adresse ? [lien] : relie ? [bouton(V.envoyer, () => agir('envoyer', { colis: c.nom }), 'fort')]
         : c.textes.flatMap((t, i) => { const b = bouton(i ? V.suite : V.copier, () => copier(t, b)); return i ? [b] : [b, bouton(V.site, () => agir('site', { colis: c.nom }))]; });      // dans l'ordre des gestes : la suite se colle une fois le ticket ouvert
-      for (const b of gestes) if (b.type) b.disabled = e.phase === 'envoie' || !ou;
+      for (const b of gestes) if (b.type) b.disabled = e.phase === 'envoie' || !ou || !!e.tout;
       return el('div', 'colis', ...lire, el('div', 'boutons', ...gestes));
     };
     d.replaceChildren(titre, ...(attend ? [el('p', '', V.prepare)] : e.phase === 'refus' ? [el('p', '', V[e.code] || V.inconnue), e.faire ? el('code', '', e.faire) : '', e.detail ? el('details', '', el('summary', '', M.detail), el('code', '', e.detail)) : '']
-      : [e.colis.length ? el('p', ou ? '' : 'attention', ou ? V.public(ou) : V.sansDepot) : el('p', '', V.aucun), e.phase === 'envoie' ? el('p', '', V.envoie) : e.faute ? el('p', 'attention', V.faute) : '', ...e.colis.map(colis),
+      : [e.colis.length ? el('p', ou ? '' : 'attention', ou ? V.public(ou) : V.sansDepot) : el('p', '', V.aucun), e.seul && !e.tout ? el('p', '', V.seul(e.total || 0)) : '', e.plein && !e.tout ? el('p', 'attention', V.plein(aPartir)) : '', e.tout ? el('p', '', V.envoieTout(e.envoyes || 0, e.a_envoyer || 0)) : e.phase === 'envoie' ? el('p', '', V.envoie) : e.faute ? el('p', 'attention', V.faute) : '', ...e.colis.map(colis),
         e.restent.length ? el('details', '', el('summary', '', V.restent(e.restent.length)), ...e.restent.map((x) => el('p', '', x.id + M.deuxPoints + M.outil.reste(x)))) : '']).filter(Boolean),
-    el('div', 'boutons', !attend && relie && (e.colis || []).some((c) => !c.adresse) ? bouton(V.plusTard, () => d.close()) : bouton(V.fermer, () => d.close(), 'fort')));
+    el('div', 'boutons', ...[!attend && relie && ou && e.phase === 'pret' && !e.tout && aPartir > 1 ? bouton(V.tout(aPartir), () => agir('envoyer_tout'), 'fort') : '', !attend && relie && aPartir ? bouton(V.plusTard, () => d.close()) : bouton(V.fermer, () => d.close(), 'fort')].filter(Boolean)));
   }
 
   // ---------------------------------------------------------------- la communauté : des nombres, des heures, et nos mots ; un inconnu a pu écrire le titre d'une question : du texte, jamais du HTML ni un lien
@@ -321,6 +325,8 @@
     }
     const nom = el('input'), nomDit = el('p', 'dit', R.nomDit[E.reglages.nom_au_tableau || 'avant']); nom.type = 'checkbox'; nom.id = 'nom-au-tableau'; nom.checked = E.reglages.nom_au_tableau === 'oui'; nomDit.id = 'nom-dit'; nom.setAttribute('aria-describedby', 'nom-dit');
     nom.onchange = async () => { const r = await agir('regler', { cle: 'nom_au_tableau', valeur: nom.checked ? 'oui' : 'non' }); if (!r || !r.ok) nom.checked = E.reglages.nom_au_tableau === 'oui'; };      // pas gardé : la case dit ce qui vaut
+    const seul = el('input'), seulDit = el('p', 'dit', R.envoiDit); seul.type = 'checkbox'; seul.id = 'envoi-seul'; seul.checked = (E.reglages.envoi || 'auto') === 'auto'; seulDit.id = 'envoi-dit'; seul.setAttribute('aria-describedby', 'envoi-dit');
+    seul.onchange = async () => { const r = await agir('regler', { cle: 'envoi', valeur: seul.checked ? 'auto' : 'main' }); if (!r || !r.ok) seul.checked = (E.reglages.envoi || 'auto') === 'auto'; };
     const autres = choix.filter((x) => x.famille === 'autre');
     const groupe = (nom, ...l) => el('fieldset', '', el('legend', '', nom), ...l);
     const depot = el('input'), faute = el('span', 'attention');
@@ -336,7 +342,7 @@
     d.replaceChildren(titre,
       groupe(R.agent, ...['claude', 'codex'].map((c) => ligne(la(c), M.outils[c], c === a.cle && a.mode === 'cle' ? R.genres.cle : R.genres.officiel)), ligne(la('local'), R.local, R.genres.local, modeles), ...autres.map((x) => ligne(x, x.nom, R.genres.autre)), aide),
       a.famille === 'officiel' ? groupe(R.payer, ...Object.entries(R.payeurs).map(([v, dit]) => radio('payer', (['cle', 'abonnement'].includes(a.mode) ? a.mode : E.reglages.payer) === v, regler('payer', v), el('span', '', dit)))) : '',
-      puissance(), groupe(R.depot, depot, faute), fermes.length || sites.faute ? groupe(R.sites, ...fermes, sites.faute && !sites.liste.some((s) => s.site === sites.site) ? el('p', 'attention', sites.site ? M.outil.site(sites) : R.sitesPanne) : '', sites.faute && !sites.site ? el('details', '', el('summary', '', M.detail), el('code', '', sites.faute)) : '') : '', groupe(R.tableau, el('label', '', nom, el('span', '', R.nom)), nomDit), version(groupe), couleurs, langues,
+      puissance(), groupe(R.depot, depot, faute), groupe(R.envoi, el('label', '', seul, el('span', '', R.envoiSeul)), seulDit), fermes.length || sites.faute ? groupe(R.sites, ...fermes, sites.faute && !sites.liste.some((s) => s.site === sites.site) ? el('p', 'attention', sites.site ? M.outil.site(sites) : R.sitesPanne) : '', sites.faute && !sites.site ? el('details', '', el('summary', '', M.detail), el('code', '', sites.faute)) : '') : '', groupe(R.tableau, el('label', '', nom, el('span', '', R.nom)), nomDit), version(groupe), couleurs, langues,
       el('div', 'boutons', fin));
     if (rang >= 0) (touches()[rang] || d.querySelector('.boutons button')).focus();
   }
@@ -412,7 +418,7 @@
     if (change('preuves', E.preuves)) { $('resoudre').disabled = !E.preuves; $('preuves').hidden = E.preuves; $('preuves').textContent = M.preuves; }
     if (change('wiki', E.wiki) && travail === 'resoudre') choisir(travail, premier);
     if (change('theme', E.reglages.theme)) { if (E.reglages.theme === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = E.reglages.theme; }
-    if (change('depart', E.agent, E.limites, E.cosmos.phase, E.wiki, E.session.phase, E.maj.phase, E.machine, E.reglages.puissance)) peindreDepart();
+    if (change('depart', E.agent, E.limites, E.cosmos.phase, E.wiki, E.session.phase, E.maj.phase, E.machine, E.reglages.puissance, envoiSeul())) peindreDepart();
     peindreSession();
     if (change('neuf', E.neuf, E.maj, E.session.phase, occupe())) peindreNeuf();
     if (change('envoi', E.envoi, E.github, E.reglages.depot) && $('envoi').open) peindreEnvoi();

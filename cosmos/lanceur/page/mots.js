@@ -104,7 +104,7 @@
     phrase: {
       sansAgent: 'Il faut un agent connecté.', zip: 'Il faut une copie prise avec git.', maj: 'Une mise à jour se termine…', lecture: 'Je lis ce qu\'il te reste…', plein: 'Rien à donner pour l\'instant.', resoudre: 'Aucun sujet vérifié pour l\'instant.',
       agents: (n) => (n > 1 ? 'jusqu\'à ' + n + ' agents' : '1 agent'), file: 'Résoudre', choisis: (n) => 'Résoudre · ' + (n > 1 ? n + ' sujets' : '1 sujet'), chercher: 'Chercher',
-      change: 'Quelque chose a changé. Regarde, puis relance.',
+      change: 'Quelque chose a changé. Regarde, puis relance.', envoi: 'Chaque travail fini par cette session part tout seul au wiki : public, sous ton nom GitHub.',
       essai: { aucun: 'Je vérifie d\'abord ce que ce modèle sait faire. Gratuit.', cours: (e) => (e.sur ? 'Question ' + e.fait + ' sur ' + e.sur : 'Le modèle se réveille…'),
         rate: (e) => 'Ce modèle se trompe trop : ' + e.justes + (e.justes < 2 ? ' réponse juste' : ' réponses justes') + ' sur ' + e.vus + '. Prends-en un plus grand.', panne: (e) => e.detail, resoudre: 'Résoudre est trop difficile pour un modèle local.' },
     },
@@ -114,6 +114,7 @@
     session: {
       metiers: { controle: 'vérification d\'une question', relecture: 'relecture d\'un lot', resserrement: 'question à préciser', tentative: 'recherche d\'une réponse', rejeu: 'vérification du travail d\'un autre', dementi: 'recherche d\'un démenti', plan: 'préparation d\'un essai' },
       prepare: 'préparation', arrete: 'arrêt en cours', arreter: 'ARRÊTER', attente: 'en attente',
+      envoyes: (e) => (e.phase === 'prepare' ? 'ENVOI…' : e.tout ? 'ENVOI… ' + e.envoyes + ' SUR ' + e.a_envoyer : e.phase === 'refus' ? 'ENVOI IMPOSSIBLE · VOIR' : (e.total > 1 ? e.total + ' ENVOYÉS' : e.total ? '1 ENVOYÉ' : 'RIEN D\'ENVOYÉ') + (e.reste ? ' · ' + e.reste + ' EN ATTENTE' : '') + ' · VOIR'),
       auTravail: (n) => nb.format(n) + ' agents au travail', courts: { controle: 'contrôle', relecture: 'relecture', resserrement: 'à préciser', tentative: 'réponse', rejeu: 'vérification', dementi: 'démenti', plan: 'plan', bases: 'interroge les bases', rend: 'rend sa place' },      // à plusieurs, une ligne par agent : un mot par métier, et ce qu'il fait sans se replier
       place: (ici, permis, sur, raison) => [sur ? plusieurs(ici, 'agent', 'agents') + ' sur ' + sur : '', ici && ici !== permis && permis < sur ? (permis ? permis + ' au plus pour l\'instant' : 'le suivant attend') : '', ici >= permis || permis < sur ? raison : ''].filter(Boolean).join(' · '),      // sur : ce qui était annoncé au départ. La place manque : les agents au travail finissent, c'est le suivant qui ne part pas
       limites: { memoire: 'limité par la mémoire', coeurs: 'limité par le processeur', plafond: 'le lanceur n\'en ouvre jamais plus', reglage: 'limité par ton réglage', don: 'limité par ton don', taches: 'aucune autre tâche libre', modele_local: 'un modèle local en fait un à la fois', agent: 'ta commande travaille seule', mesure: 'cet ordinateur ne se mesure pas', annonce: 'c\'est ce qui était annoncé au départ' },
@@ -130,7 +131,9 @@
       genres: { prob: 'question', controle: 'contrôle', relecture: 'relecture', plan: 'plan', tent: 'tentative', rejeu: 'vérification' }, rien: 'Rien de déposé.', aConfirmer: ', à confirmer par un autre agent', rienLocal: (n) => 'Aucune réponse trouvée pour ' + (n > 1 ? 'ces ' + n + ' questions' : 'cette question') + '. Rien de déposé.', envoyer: 'ENVOYER AU WIKI', retour: 'revenir', sites: (n) => (n > 1 ? n + ' sites fermés à tes agents' : 'un site fermé à tes agents'),
     },
     envoi: {
-      titre: 'ENVOYER AU WIKI', prepare: 'Je prépare…', aucun: 'Rien à envoyer.', public: (d) => 'Chaque envoi est public, sous ton nom, sur ' + d + '. Relis avant.', sansDepot: 'Écris d\'abord dans ' + PARAMETRES + ' le wiki où envoyer.', envoyer: 'envoyer', envoie: 'J\'envoie…', parti: 'envoyé',
+      titre: 'ENVOYER AU WIKI', prepare: 'Je prépare…', aucun: 'Rien à envoyer.', public: (d) => 'Chaque envoi est public, sous ton nom, sur ' + d + '. Relis avant.', sansDepot: 'Écris d\'abord dans ' + PARAMETRES + ' le wiki où envoyer.', envoyer: 'envoyer', envoie: 'J\'envoie…', parti: 'envoyé', tout: (n) => 'tout envoyer (' + n + ')', envoieTout: (n, sur) => 'J\'envoie tout : ' + n + ' sur ' + sur + '…',
+      seul: (n) => (n > 1 ? n + ' travaux sont partis tout seuls' : n ? '1 travail est parti tout seul' : 'Rien n\'est parti tout seul') + ' pendant cette session.',
+      plein: (n) => 'Le wiki accepte 20 envois par compte en 24 heures. ' + (n > 1 ? n + ' travaux attendent ici : ils partiront' : '1 travail attend ici : il partira') + ' à une prochaine session, ou à ton clic, demain.',
       fichiers: (n) => (n > 1 ? 'Ces ' + n + ' fichiers partent, en entier :' : 'Ce fichier part, en entier :'), poids: (o) => (o < 1000 ? o + ' octets' : Math.round(o / 1000) + ' ko'),
       copier: 'copier', copie: 'copié', site: 'ouvrir GitHub', suite: 'copier la suite, à coller en commentaire', restent: (n) => (n > 1 ? n + ' restent ici' : '1 reste ici'), faute: 'GitHub a refusé. Réessaie, ou passe par ton navigateur.', sans_git: 'Il manque « git » sur cet ordinateur. Prends-le sur git-scm.com. Ton travail est gardé.', reseau: 'Je n\'arrive pas à joindre le dépôt. Vérifie ta connexion, puis réessaie. Ton travail est gardé.', zip: 'Copie prise en ZIP : rien ne peut en partir. Reprends le cosmos avec git (README.md), puis copies-y ton dossier wiki/brouillon.',
       compte: 'Ce dossier vient d\'un autre compte, ou d\'une clé, et git refuse de le lire. S\'il est bien à toi, dans un terminal :', ecrire: 'Rien n\'est prêt : ' + PAS_ECRIT + ' Ton travail est gardé.', inconnue: 'Je n\'ai pas pu préparer l\'envoi.', voir: 'voir ce qui est prêt à partir', fermer: 'FERMER', plusTard: 'plus tard',
@@ -157,6 +160,8 @@
       aide: (d) => ['Modèle local : ouvre Ollama, LM Studio ou llama.cpp avec un modèle.', 'Une autre commande : pose un petit fichier dans ' + (d || 'le dossier des agents') + '. Mode d\'emploi : cosmos/lanceur/BRANCHER.md.'],
       payer: 'PAYER AVEC', payeurs: { abonnement: 'l\'abonnement', cle: 'une clé d\'API, à l\'usage' },
       depot: 'WIKI SUR GITHUB', depotForme: 'compte/nom', depotFaux: 'Écris-le comme ceci : compte/nom',
+      envoi: 'ENVOI AU WIKI', envoiSeul: 'Envoyer tout seul chaque travail fini',
+      envoiDit: 'Dès qu\'un travail est fini, le lanceur l\'envoie lui-même : un ticket public, sous ton nom GitHub. Les autres le voient tout de suite. Ce qui était là avant, ou n\'a pas pu partir, attend ton clic. Décoche pour tout relire et envoyer toi-même.',
       tableau: 'TABLEAU DE LA COMMUNAUTÉ', nom: 'Mon nom au tableau',      // la case, et sa phrase : jamais touchée, cochée, décochée
       nomDit: { avant: 'Ton nom GitHub sera écrit dans le tableau, que tout le monde peut lire. Les tickets que tu déposes sont déjà publics.', oui: 'Ton nom sera écrit à ton prochain dépôt accepté.', non: 'Ton nom partira à ton prochain dépôt accepté.' },
       theme: 'COULEURS', themes: { auto: 'auto', clair: 'clair', sombre: 'sombre' }, fermer: 'FERMER',
@@ -371,7 +376,7 @@
       phrase: {
         sansAgent: 'You need an agent that is signed in.', zip: 'You need a copy made with git.', maj: 'An update is finishing…', lecture: 'Reading how much you have left…', plein: 'Nothing to give for now.', resoudre: 'No checked subject for now.',
         agents: (n) => (n > 1 ? 'up to ' + n + ' agents' : '1 agent'), file: 'Answer', choisis: (n) => 'Answer · ' + plusieurs(n, 'subject', 'subjects'), chercher: 'Search',
-        change: 'Something has changed. Have a look, then start again.',
+        change: 'Something has changed. Have a look, then start again.', envoi: 'Each piece of work this session finishes is sent to the wiki by itself: public, under your GitHub name.',
         essai: { aucun: 'First, I test what this model can do. Free.', cours: (e) => (e.sur ? 'Question ' + e.fait + ' of ' + e.sur : 'The model is waking up…'),
           rate: (e) => 'This model makes too many mistakes: ' + plusieurs(e.justes, 'right answer', 'right answers') + ' out of ' + e.vus + '. Pick a bigger one.', panne: (e) => dit(e, e.detail, '.'), resoudre: 'Answering is too hard for a local model.' },
       },
@@ -381,6 +386,7 @@
       session: {
         metiers: { controle: 'checking a question', relecture: 'reviewing a batch', resserrement: 'narrowing down a question', tentative: 'looking for an answer', rejeu: 'checking someone else\'s work', dementi: 'looking for a refutation', plan: 'preparing a test' },
         prepare: 'getting ready', arrete: 'stopping', arreter: 'STOP', attente: 'waiting',
+        envoyes: (e) => (e.phase === 'prepare' ? 'SENDING…' : e.tout ? 'SENDING… ' + e.envoyes + ' OF ' + e.a_envoyer : e.phase === 'refus' ? 'COULD NOT SEND · SEE' : (e.total ? e.total + ' SENT' : 'NOTHING SENT') + (e.reste ? ' · ' + e.reste + ' WAITING' : '') + ' · SEE'),
         auTravail: (n) => nb.format(n) + ' agents at work', courts: { controle: 'check', relecture: 'review', resserrement: 'narrowing', tentative: 'answer', rejeu: 'verification', dementi: 'refutation', plan: 'plan', bases: 'querying databases', rend: 'handing back' },
         place: (ici, permis, sur, raison) => [sur ? plusieurs(ici, 'agent', 'agents') + ' out of ' + sur : '', ici && ici !== permis && permis < sur ? (permis ? 'at most ' + permis + ' for now' : 'the next one is waiting') : '', ici >= permis || permis < sur ? raison : ''].filter(Boolean).join(' · '),
         limites: { memoire: 'limited by memory', coeurs: 'limited by the processor', plafond: 'the launcher never opens more', reglage: 'limited by your setting', don: 'limited by the amount you give', taches: 'no other task is free', modele_local: 'a local model does one at a time', agent: 'your command works alone', mesure: 'this computer cannot be measured', annonce: 'as announced when you started' },
@@ -397,7 +403,9 @@
         genres: { prob: 'question', controle: 'check', relecture: 'review', plan: 'plan', tent: 'attempt', rejeu: 'verification' }, rien: 'Nothing submitted.', aConfirmer: ', to be confirmed by another agent', rienLocal: (n) => 'No answer found for ' + (n > 1 ? 'these ' + n + ' questions' : 'this question') + '. Nothing submitted.', envoyer: 'SEND TO THE WIKI', retour: 'back', sites: (n) => (n > 1 ? n + ' sites closed to your agents' : 'one site closed to your agents'),
       },
       envoi: {
-        titre: 'SEND TO THE WIKI', prepare: 'Getting it ready…', aucun: 'Nothing to send.', public: (d) => 'Everything you send is public, under your name, on ' + d + '. Read it first.', sansDepot: 'First, write in ' + PARAMETRES + ' which wiki to send to.', envoyer: 'send', envoie: 'Sending…', parti: 'sent',
+        titre: 'SEND TO THE WIKI', prepare: 'Getting it ready…', aucun: 'Nothing to send.', public: (d) => 'Everything you send is public, under your name, on ' + d + '. Read it first.', sansDepot: 'First, write in ' + PARAMETRES + ' which wiki to send to.', envoyer: 'send', envoie: 'Sending…', parti: 'sent', tout: (n) => 'send all (' + n + ')', envoieTout: (n, sur) => 'Sending everything: ' + n + ' of ' + sur + '…',
+        seul: (n) => (n > 1 ? n + ' pieces of work were sent' : n ? '1 piece of work was sent' : 'Nothing was sent') + ' automatically during this session.',
+        plein: (n) => 'The wiki accepts 20 submissions per account in 24 hours. ' + (n > 1 ? n + ' pieces of work are waiting here: they' : '1 piece of work is waiting here: it') + ' will go during a later session, or when you click, tomorrow.',
         fichiers: (n) => (n > 1 ? 'These ' + n + ' files will be sent, in full:' : 'This file will be sent, in full:'), poids: (o) => (o < 1000 ? plusieurs(o, 'byte', 'bytes') : Math.round(o / 1000) + ' KB'),
         copier: 'copy', copie: 'copied', site: 'open GitHub', suite: 'copy the rest, to paste as a comment', restent: (n) => (n > 1 ? n + ' stay here' : '1 stays here'), faute: 'GitHub refused. Try again, or go through your browser.', sans_git: 'git is missing on this computer. Get it from git-scm.com. Your work is kept.', reseau: 'I cannot reach the repository. Check your connection, then try again. Your work is kept.', zip: 'This copy came as a ZIP: nothing can leave from it. Get the cosmos again with git (README.md), then copy your wiki/brouillon folder into it.',
         compte: 'This folder comes from another account, or from a USB stick, and git refuses to read it. If it really is yours, in a terminal:', ecrire: 'Nothing is ready: ' + PAS_ECRIT + ' Your work is kept.', inconnue: 'I could not get your work ready to send.', voir: 'see what is ready to send', fermer: 'CLOSE', plusTard: 'later',
@@ -424,6 +432,8 @@
         aide: (d) => ['Local model: open Ollama, LM Studio or llama.cpp with a model.', 'Another command: put a small file in ' + (d || 'the agents folder') + '. Instructions, in French: cosmos/lanceur/BRANCHER.md.'],
         payer: 'PAY WITH', payeurs: { abonnement: 'the subscription', cle: 'an API key, per use' },
         depot: 'WIKI ON GITHUB', depotForme: 'account/name', depotFaux: 'Write it like this: account/name',
+        envoi: 'SENDING TO THE WIKI', envoiSeul: 'Send each finished piece of work automatically',
+        envoiDit: 'As soon as a piece of work is finished, the launcher sends it itself: a public issue, under your GitHub name. Others see it at once. What was there before, or could not be sent, waits for your click. Untick to read everything and send it yourself.',
         tableau: 'COMMUNITY BOARD', nom: 'My name on the board',
         nomDit: { avant: 'Your GitHub name will be written on the board, which anyone can read. The issues you submit are already public.', oui: 'Your name will be written with your next accepted submission.', non: 'Your name will be removed with your next accepted submission.' },
         theme: 'COLOURS', themes: { auto: 'auto', clair: 'light', sombre: 'dark' }, fermer: 'CLOSE',
