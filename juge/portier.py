@@ -110,12 +110,20 @@ etat = J.etat                                                 # 'depot', 'attend
 
 def titre(texte):
     """Celui que l'outil donne à ce dépôt : des mots fixes, et l'identifiant d'une page."""
-    pages = [W.lire(n.split('-')[0], t, n) for n, t in W.ouvrir_colis(texte)[0].items() if '/' not in n]
+    fichiers = W.ouvrir_colis(texte)[0]
+    pages = [*W.pages_de(fichiers).values()]
+    lot = next(filter(W.est_lot, fichiers), None)
+    if lot:
+        return 'Wiki : lot, ' + lot[:-5]
     sujets = [s for s in (W.sujet_de(types.SimpleNamespace(suivi={}), p, pages) for p in pages) if s]
     return 'Wiki : %s, %s' % (', '.join(dict.fromkeys(map(W.metier, pages))), sujets[0] if sujets else 'réservation')
 
 
-def titre_permis(t):
+def titre_permis(t, texte=''):
+    """Un titre que l'outil donne. Celui d'un lot ne va qu'au ticket qui porte ce lot, texte."""
+    lot = re.fullmatch(r'Wiki : lot, (lot-[0-9a-f]{32})', t or '')
+    if lot:
+        return lot.group(1) + '.json' in W.fichiers_du_texte(J.normal(texte))
     mots = '|'.join(re.escape(x) for x in {g['mot'] for g in W.GENRES.values()} | {'démenti'})
     return bool(re.fullmatch(r'Wiki : (?:%s)(?:, (?:%s))*, (?:(?:prob|lot)-[0-9a-f]{10}(?:[0-9a-f]{22})?|réservation)' % (mots, mots), t or ''))
 
@@ -165,7 +173,7 @@ def gestes(depot, t, commentaires, maintenant, repetition=False):
         quoi = sort(t, texte, commentaires, maintenant)
     elif quoi == 'libre' and not fusion and J.juge_sur(J.dernier_verdict([J.aplatir(c) for c in commentaires])[2])[0] == J.empreinte(texte):
         # le juge se tait sur un texte libre : s'il a répondu sur celui-ci, c'était un dépôt ce jour-là. Déjà fermé, donc inscrit ou abandonné : il reste tel quel
-        quoi = 'depot' if t.get('state') == 'closed' and titre_permis(t.get('title')) else 'outil'
+        quoi = 'depot' if t.get('state') == 'closed' and titre_permis(t.get('title'), texte) else 'outil'
     relire = quoi in ('refus', 'fini', 'attend', 'oubli', 'outil')
     if intouchable(t, repetition):
         quoi = 'à nous'
@@ -181,7 +189,7 @@ def gestes(depot, t, commentaires, maintenant, repetition=False):
         if verrou:
             r.append((note('ticket %d fermé' % n, t, '%s\n%s' % (t.get('title') or '', corps)), verrou, relire))
     elif quoi == 'depot':
-        if not titre_permis(t.get('title')):
+        if not titre_permis(t.get('title'), texte):
             verrou = [('PATCH', '%s%d' % (ici, n), {'title': titre(texte)})] + verrou
         if verrou:
             r.append((note('ticket %d rangé' % n, t, t.get('title') or ''), verrou, False))

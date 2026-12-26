@@ -28,7 +28,7 @@
     python outils/wiki.py lancer tent-…            refait le calcul d'une tentative : même réponse, même nombre de pas ?
     python outils/wiki.py envoyer                  met tes fichiers en colis, et montre la commande qui les dépose ; n'envoie rien
     python outils/wiki.py deballer colis.md [suite.md]     pour qui accepte un dépôt : contrôle un colis, puis met ses fichiers à leur place
-    python outils/wiki.py lots liste.json          (pour qui a la carte) découpe une liste de liens absents en lots à relire
+    python outils/wiki.py lots liste.json          (pour qui a la carte) découpe une liste de liens absents en lots à relire ; « envoyer » les met ensuite en colis, un par lot
 
 « - » à la place de champs.json : lire sur l'entrée standard.
 
@@ -275,6 +275,9 @@ ESSAIM_AGENTS, ESSAIM_MINUTES, ESSAIM_DUREE = 20, 240, 60                       
 CODE_FICHIERS, CODE_SIGNES = 40, 40000                        # au plus, pour le code joint à une tentative : il voyage dans un seul texte, le colis
 COLIS_OCTETS = 1 << 20                                        # au-delà, un fichier donné à « deballer » n'est pas un colis : on ne le lit pas en entier
 COLIS_FICHIERS, COLIS_SIGNES = 60, 60000                      # au plus ; notre choix : GitHub n'écrit nulle part la taille qu'un ticket accepte. Deux fois 60 000 signes, avec la suite
+LOT_SIGNES = 50000                                            # au plus, pour un lot : le plus lourd des 80 premiers en a 37 258. Il tient donc toujours dans le texte d'un seul ticket, et n'a jamais de suite
+RANG_CHIFFRES = 6                                             # au plus, pour le rang d'un couple : une relecture n'en lit pas de plus long, et la porte des lots n'en laisse pas entrer
+LOT_NOMBRE = 10 ** 9                                          # aucun compte d'un lot n'y arrive : la base entière a 312 millions de publications
 
 
 # --------------------------------------------------------------------------------------------------------- identifiants
@@ -305,6 +308,10 @@ def mot_mele(texte):
     return '' if texte.isascii() else next((m for m in cle_mot(texte) if MOT_MELE.search(m)), '')
 
 
+def deux_alphabets(mele):
+    return '« %s » mêle deux alphabets qui se ressemblent (%s) ; le retaper au clavier' % (mele[:40], ' '.join('U+%04X' % ord(x) for x in dict.fromkeys(mele) if x in JUMELLES))
+
+
 def sujet_normal(nom):
     """« Operating reserves », « operating-reserve » : même sujet. Le s final tombe aux mots de plus de trois lettres."""
     return ' '.join(m[:-1] if len(m) > 3 and m.endswith('s') and not m.endswith('ss') else m for m in cle_mot(nom))
@@ -315,6 +322,11 @@ def lire_nom(valeur):
     v = valeur.strip()
     m = re.match(r'^(.*?)(?:\s*\[([KTWSMG]\d+)\])?$', v) if len(v) <= ENTETE_SIGNES else None          # plus long, il est refusé ailleurs ; l'expression prendrait un temps carré sur des blancs
     return (m.group(1).strip(), m.group(2)) if m else (v, None)
+
+
+def sujet_lu(valeur):
+    """Le sujet que ce nom désigne, sans sa clé : « [K1] » n'en désigne aucun."""
+    return sujet_normal(lire_nom(valeur)[0])
 
 
 SIGNES = r'[0-9a-f]{10}(?:[0-9a-f]{22})?'                     # un identifiant : 32 signes ; 10 dans les fichiers d'avant le 24/12/2026, qui restent tels quels. Rien de neuf n'entre avec 10
@@ -334,7 +346,7 @@ def id_couple(a, b, large='', depart=''):
     """L'ordre ne compte pas : « A × B » et « B × A » sont la même absence de lien. Une page « plus étroite que » une autre peut
     garder le même couple : l'identifiant de la page large entre alors dans le sien. Une « autre question » sur le même couple y met
     l'empreinte de sa première phrase, qui ne bouge plus même si la question est réécrite."""
-    return 'prob-' + empreinte('\n'.join(sorted((sujet_normal(lire_nom(a)[0]), sujet_normal(lire_nom(b)[0]))) + [large] * bool(large) + ['question ' + str(depart)] * bool(depart)))
+    return 'prob-' + empreinte('\n'.join(sorted((sujet_lu(a), sujet_lu(b))) + [large] * bool(large) + ['question ' + str(depart)] * bool(depart)))
 
 
 def id_prob(p):
@@ -617,11 +629,25 @@ def textes_de(j):
     return r
 
 
+def lectures(nom, texte):
+    """[(ligne, ce qu'un agent y lit)]. Une page se lit ligne par ligne. La ligne d'un lot porte tout un couple, en JSON, et un agent la reçoit de plusieurs façons : telle quelle, s'il ouvre le fichier ; texte par texte ;
+    dans les lignes que « lire », « trouver » et « nouvelle --modele » en font. Une consigne coupée entre deux champs peut n'être entière que dans l'une d'elles : on les lit toutes, et jusqu'au bout, car la recherche
+    s'arrête à 4 000 signes."""
+    vues = [[l] for l in texte.split('\n')]
+    if not est_lot(nom) or fautes_de_lot(nom, texte):
+        return [*enumerate(vues, 1)]
+    j = json.loads(texte)
+    vues[0] += [j['donnees'], j['origine']]
+    for ls, c in zip(vues[2:], j['couples']):
+        ls += [*textes_de([c, champs_du_couple(c)]), '%s × %s' % (c['A']['nom'], c['B']['nom']), *lignes_du_couple(c)]
+    return [(i, [l[k:k + 4000] for l in map(en_clair, ls) for k in range(0, len(l), 3500)]) for i, ls in enumerate(vues, 1)]
+
+
 def a_lire_de_pres(fichiers):
     """« fichier : … » : les lignes qui parlent à un agent, ou qui lui donnent une commande à lancer. Une personne doit les lire avant d'accepter ; les refuser refuserait des pages honnêtes."""
     r = []
     for n, x in sorted(fichiers.items()):
-        ou = [i for i, l in enumerate(x.split('\n'), 1) if PARLE_A_UN_AGENT.search(en_clair(l)[:4000]) or mot_mele(l)]
+        ou = [i for i, ls in lectures(n, x) if any(PARLE_A_UN_AGENT.search(en_clair(l)[:4000]) or mot_mele(l) for l in ls)]
         r += ['%s : on dirait une consigne pour un agent, ou une commande à lancer, %s %s%s' % (n, 'lignes' if len(ou) > 1 else 'ligne', ', '.join(map(str, ou[:8])), '…' * (len(ou) > 8))] * bool(ou)
     return r
 
@@ -928,6 +954,11 @@ def ligne_de_formule(lignes):
             return '$'.join(bouts[:i]).count('\n')
 
 
+def balise_html(l, bloc=False):
+    """La faute, si cette ligne porte une balise ou un commentaire : le site les cache, un agent les lit ; '' sinon. bloc : dans un bloc de code, une balise se voit."""
+    return 'balise ou commentaire HTML : l\'écrire en texte simple (une espace après « < », les adresses sans chevrons)' if '<!--' in l or not bloc and re.search(r'<[A-Za-z/!?]', l) else ''
+
+
 def fautes_de_page(texte, haut):
     """[(ligne, faute)] d'un texte que GitHub met en forme : une page, ou une note jointe. haut : combien de dossiers la séparent de la racine du dépôt."""
     texte = texte.replace('\r\n', '\n')
@@ -946,8 +977,7 @@ def fautes_de_page(texte, haut):
             continue
         if '```' in l or re.match(r'\s*~~~', l):
             r.append((i, 'bloc de code : mettre « ``` » en début de ligne, seul'))
-        if '<!--' in l or not bloc and re.search(r'<[A-Za-z/!?]', l):
-            r.append((i, 'balise ou commentaire HTML : l\'écrire en texte simple (une espace après « < », les adresses sans chevrons)'))
+        r += [(i, balise_html(l, bloc))] * bool(balise_html(l, bloc))
         if not bloc and l != RENVOI:
             if '![' in l:
                 r.append((i, 'image : donner son adresse en texte'))
@@ -998,7 +1028,7 @@ def valeur_juste(p, c, v, ligne):
     elif c.genre in ('nom', 'noms'):
         if c.genre == 'nom' and ';' in v:
             p.faute(ligne, '%s : un seul sujet, sans « ; »' % dit)
-        elif not all(sujet_normal(lire_nom(n)[0]) for n in v.split(';')):
+        elif not all(map(sujet_lu, v.split(';'))):
             p.faute(ligne, '%s : un nom vide ; écrire « nom » ou « nom [K123] »' % dit)
     elif c.genre == 'question':
         if '?' not in v and '？' not in v:
@@ -1023,7 +1053,7 @@ def controler(p, texte):
             valeur_juste(p, c, v[0], v[1])
             mele = mot_mele(v[0]) if c in g['entete'] or c.genre == 'question' else ''
             if mele:
-                p.faute(v[1], 'champ « %s » : « %s » mêle deux alphabets qui se ressemblent (%s) ; le retaper au clavier' % (c.nom, mele[:40], ' '.join('U+%04X' % ord(x) for x in dict.fromkeys(mele) if x in JUMELLES)))
+                p.faute(v[1], 'champ « %s » : %s' % (c.nom, deux_alphabets(mele)))
             elif c.nom == 'agent' and v[0] != INCONNU and not ''.join(cle_mot(v[0])).isascii():
                 p.faute(v[1], 'champ « agent » : des lettres de a à z, avec ou sans accent, et des chiffres ; deux noms qui se ressemblent passeraient pour deux agents')
         elif not c.facultatif:
@@ -1254,7 +1284,7 @@ class Wiki:
                 l = l.strip()
                 if not l or l.lower() in ('aucun', '- aucun'):
                     continue
-                m = re.match(r'-?\s*(\d{1,6}(?:\s*,\s*\d{1,6})*)\s*:\s*([^;]*[^;\s])\s*(?:;.*)?$', l)
+                m = re.match(r'-?\s*(\d{1,%d}(?:\s*,\s*\d{1,%d})*)\s*:\s*([^;]*[^;\s])\s*(?:;.*)?$' % (RANG_CHIFFRES, RANG_CHIFFRES), l)
                 rangs = [int(x) for x in m.group(1).split(',')] if m else []
                 if not m:
                     p.faute(p.ligne(section), '%s : « %s » ; écrire « - 12 : %s »' % (section, l[:40], 'prob-…' if section == 'Gardés' else 'motif'))
@@ -2250,29 +2280,31 @@ def lire_champs(genre, champs):
     return titre, valeurs, fautes
 
 
-def modele_lot(w, lot, rang):
-    """Le JSON d'une page, rempli avec ce que le lot sait déjà : il reste à écrire ce qui demande de comprendre."""
-    c, j = w.lots[lot][rang], modele('prob')
+def champs_du_couple(c):
+    """Ce qu'une page reprend d'un couple. « nouvelle --modele » l'écrit, et « a_lire_de_pres » y cherche une consigne : les ponts y tiennent sur une seule ligne."""
     def nom(x):
         return x['nom'] + (' [%s]' % x['cle'] if x.get('cle') else '')
 
     def dit(v):
         return INCONNU if v is None else ('%s' % v).replace('.', ',')
     ponts = c.get('ponts') or []
-    j.update({'cible A': nom(c['A']), 'source B': nom(c['B']), 'intermédiaires': [nom(x) for x in ponts] or INCONNU, 'publications communes': dit(c.get('communes')),
-              'attendues au hasard': dit(c.get('attendues')), 'citations entre A et B': dit(c.get('citations')), 'outil': '%s, rang %d' % (lot, rang),
-              'données': json.loads(w.texte_lot(lot)).get('donnees') or INCONNU,
-              'Preuves de l\'absence': ['Mots exacts : %s publication commune, %s attendue au hasard ; %s publications pour A, %s pour B.'
-                                       % (dit(c.get('communes')), dit(c.get('attendues')), dit(c['A'].get('n')), dit(c['B'].get('n')))]
-              + (['Mots voisins (%s) : %s publication commune, %s attendue au hasard.' % (
-                  ' ; '.join('%s : %s' % (x, ', '.join(v)) for x, v in c['mots_voisins'].items()), dit(c.get('communes_voisines')), dit(c.get('attendues_voisines')))]
-                 if c.get('mots_voisins') else [])
-              + ['Ponts : ' + ' ; '.join('%s (%s publications avec A, %s avec B)' % (x['nom'], dit(x.get('avec_A')), dit(x.get('avec_B'))) for x in ponts)] * bool(ponts),
-              'Sources': ['%s, rang %d' % (lot, rang)]})
-    del j['plus étroite que'], j['autre question que']        # un couple de lot n'a pas encore de page
     lire = ['%s (%s) « %s »' % (x['id'], x['annee'], re.sub(r'<[^>]*>', '', x['titre'])) for x in c.get('a_lire') or []]
-    if lire:
-        j['À lire'] = lire
+    return {'cible A': nom(c['A']), 'source B': nom(c['B']), 'intermédiaires': [nom(x) for x in ponts] or INCONNU, 'publications communes': dit(c.get('communes')),
+            'attendues au hasard': dit(c.get('attendues')), 'citations entre A et B': dit(c.get('citations')),
+            'Preuves de l\'absence': ['Mots exacts : %s publication commune, %s attendue au hasard ; %s publications pour A, %s pour B.'
+                                     % (dit(c.get('communes')), dit(c.get('attendues')), dit(c['A'].get('n')), dit(c['B'].get('n')))]
+            + (['Mots voisins (%s) : %s publication commune, %s attendue au hasard.' % (
+                ' ; '.join('%s : %s' % (x, ', '.join(v)) for x, v in c['mots_voisins'].items()), dit(c.get('communes_voisines')), dit(c.get('attendues_voisines')))]
+               if c.get('mots_voisins') else [])
+            + ['Ponts : ' + ' ; '.join('%s (%s publications avec A, %s avec B)' % (x['nom'], dit(x.get('avec_A')), dit(x.get('avec_B'))) for x in ponts)] * bool(ponts),
+            **({'À lire': lire} if lire else {})}
+
+
+def modele_lot(w, lot, rang):
+    """Le JSON d'une page, rempli avec ce que le lot sait déjà : il reste à écrire ce qui demande de comprendre."""
+    j = modele('prob')
+    j.update({**champs_du_couple(w.lots[lot][rang]), 'outil': '%s, rang %d' % (lot, rang), 'données': json.loads(w.texte_lot(lot)).get('donnees') or INCONNU, 'Sources': ['%s, rang %d' % (lot, rang)]})
+    del j['plus étroite que'], j['autre question que']        # un couple de lot n'a pas encore de page
     return j
 
 
@@ -2306,26 +2338,28 @@ def modele_resserre(w, ident):
     return j
 
 
+def lignes_du_couple(c):
+    """Un couple tel que l'agent le lit. « a_lire_de_pres » cherche une consigne dans ces lignes-là."""
+    def dit(v):
+        return INCONNU if v is None else ('%s' % v).replace('.', ',')
+    ligne = ['  %s : %s ; %s publications ; theme : %s' % (x, c[x]['nom'], dit(c[x].get('n')), c[x].get('theme') or INCONNU) for x in 'AB']
+    ligne.append('  communes : %s ; attendues : %s ; citations : %s' % tuple(dit(c.get(k)) for k in ('communes', 'attendues', 'citations')))
+    if c.get('mots_voisins'):
+        ligne.append('  mots_voisins : ' + ' ; '.join('%s = %s' % (k, ', '.join(v)) for k, v in c['mots_voisins'].items()))
+        ligne.append('  communes_voisines : %s ; attendues_voisines : %s' % (dit(c.get('communes_voisines')), dit(c.get('attendues_voisines'))))
+    ligne += ['  pont : %s (%s publications avec A, %s avec B)' % (x['nom'], dit(x.get('avec_A')), dit(x.get('avec_B'))) for x in c.get('ponts') or []]
+    return ligne + ['  a_lire : %s (%s) %s' % (x['id'], x['annee'], ' '.join(re.sub(r'<[^>]*>', '', x['titre']).split())) for x in c.get('a_lire') or []]
+
+
 def cmd_lire(w, lot, rang):
     """Un lot en clair. Les noms des lignes sont ceux de consignes/relecture.md."""
     couples = w.lots.get(lot, {})
     if not couples or rang is not None and rang not in couples:
         dire('%s%s : aucun lot de ce nom ; voir « wiki.py taches relecture »' % (lot, '' if rang is None else ', rang %s' % rang))
         return 1
-
-    def dit(v):
-        return INCONNU if v is None else ('%s' % v).replace('.', ',')
     for r, c in sorted(couples.items()):
-        if rang not in (None, r):
-            continue
-        ligne = ['', 'rang %d' % r] + ['  %s : %s ; %s publications ; theme : %s' % (x, c[x]['nom'], dit(c[x].get('n')), c[x].get('theme') or INCONNU) for x in 'AB']
-        ligne.append('  communes : %s ; attendues : %s ; citations : %s' % tuple(dit(c.get(k)) for k in ('communes', 'attendues', 'citations')))
-        if c.get('mots_voisins'):
-            ligne.append('  mots_voisins : ' + ' ; '.join('%s = %s' % (k, ', '.join(v)) for k, v in c['mots_voisins'].items()))
-            ligne.append('  communes_voisines : %s ; attendues_voisines : %s' % (dit(c.get('communes_voisines')), dit(c.get('attendues_voisines'))))
-        ligne += ['  pont : %s (%s publications avec A, %s avec B)' % (x['nom'], dit(x.get('avec_A')), dit(x.get('avec_B'))) for x in c.get('ponts') or []]
-        ligne += ['  a_lire : %s (%s) %s' % (x['id'], x['annee'], ' '.join(re.sub(r'<[^>]*>', '', x['titre']).split())) for x in c.get('a_lire') or []]
-        dire(*ligne)
+        if rang in (None, r):
+            dire('', 'rang %d' % r, *lignes_du_couple(c))
     dire('', AVERTI)
     return 0
 
@@ -2367,6 +2401,11 @@ def cmd_trouver(w, mots, combien=12):
     return 0
 
 
+def sans_balise(titre):
+    """Un titre de publication porte parfois « <i> » : la porte des lots n'en veut pas, et « lire » les retirait déjà. « a <b » reste, avec une espace."""
+    return titre and re.sub(r'<(?=[A-Za-z/!?])', '< ', re.sub(r'<[A-Za-z/!?][^<>]*>', '', titre))
+
+
 def couple_lot(p):
     """Un lien absent de la liste, dans le vocabulaire du wiki : A est l'arrivée, B vient d'ailleurs."""
     def sujet(x):
@@ -2376,20 +2415,120 @@ def couple_lot(p):
         'attendues': p.get('attendu_au_hasard'), 'citations': p.get('citations_entre_les_deux'),
         **{k: p[k] for k in ('communes_voisines', 'attendues_voisines', 'mots_voisins') if k in p},       # comptes faits avec d'autres mots
         'ponts': [{'nom': x['nom'], 'cle': x.get('cle'), 'avec_A': x.get('n_avec_source'), 'avec_B': x.get('n_avec_cible')} for x in p.get('intermediaires', [])],
-        'a_lire': [{k: x[k] for k in ('id', 'annee', 'titre')} for cote in ('source_intermediaire', 'intermediaire_cible')
+        'a_lire': [{'id': x['id'], 'annee': x['annee'], 'titre': sans_balise(x['titre'])} for cote in ('source_intermediaire', 'intermediaire_cible')
                    for x in (p.get('publications') or {}).get(cote, [])]}
 
 
+def texte_de_lot(couples, donnees, origine, le=''):
+    """Un couple par ligne : le lot se lit et se compare ligne à ligne. le : le jour où il a été écrit ; les premiers ne le disent pas."""
+    return '{"format": "cosmos-lot", "version": 1, %s"donnees": %s, "origine": %s,\n "couples": [\n%s\n]}\n' % (
+        '"le": %s, ' % json.dumps(le, ensure_ascii=False) if le else '', json.dumps(donnees, ensure_ascii=False), json.dumps(origine, ensure_ascii=False), ',\n'.join(json.dumps(c, ensure_ascii=False) for c in couples))
+
+
 def ecrire_lots(w, couples, taille, donnees, origine):
-    """-> les lots écrits, dans l'ordre. Un couple par ligne : le lot se lit et se compare ligne à ligne."""
+    """-> les lots écrits, dans l'ordre."""
     faits = []
     for i in range(0, len(couples), taille):
-        texte = '{"format": "cosmos-lot", "version": 1, "le": "%s", "donnees": %s, "origine": %s,\n "couples": [\n%s\n]}\n' % (
-            aujourdhui(), json.dumps(donnees, ensure_ascii=False), json.dumps(origine, ensure_ascii=False),
-            ',\n'.join(json.dumps(c, ensure_ascii=False) for c in couples[i:i + taille]))
+        texte = texte_de_lot(couples[i:i + taille], donnees, origine, aujourdhui())
         faits.append('lot-' + empreinte(texte))
         deposer(vrai_chemin(w.dossier, '%s/%s.json' % (LOTS, faits[-1])), texte)
     return faits
+
+
+# -- un lot qui arrive par un ticket. Le texte vient d'un inconnu tant que le juge n'a pas dit de quel compte : rien n'en est cru, ni son nom, ni une clé que l'outil n'écrit pas.
+LOT_NOM = r'lot-[0-9a-f]{32}\.json'
+
+
+def est_lot(nom):
+    return re.fullmatch(LOT_NOM, nom) is not None
+
+
+def _mots(n):
+    return lambda x: '' if type(x) is str and x.strip() and len(x) <= n else 'un texte de 1 à %d signes' % n
+
+
+def _code(lettres):
+    return lambda x: '' if type(x) is str and re.fullmatch('[%s][0-9]{1,12}' % lettres, x) else 'un identifiant comme « %s123 »' % lettres[0]
+
+
+def _compte(x):
+    return '' if x is None or type(x) in (int, float) and 0 <= x < LOT_NOMBRE else 'un nombre, de zéro à un milliard, ou null'
+
+
+def _rang(x):
+    return '' if type(x) is int and 0 <= x < 10 ** RANG_CHIFFRES else 'un nombre entier, de zéro à %d' % (10 ** RANG_CHIFFRES - 1)
+
+
+def _domaine(x):
+    return '' if type(x) is str and x in domaines().values() else 'un des %d domaines de la carte' % len(domaines())
+
+
+# Ce que « lots » écrit, clé par clé et dans cet ordre. Une liste : la forme d'un élément, et combien au plus. Les plus longs des 80 premiers lots : 83 signes pour un nom, 1 877 pour un titre, 25 mots voisins.
+_NOM = _mots(120)                                             # comme « cible A » d'une page : une page peut naître de ce couple
+_SUJET = {'nom': _NOM, 'cle': _code('KT'), 'n': _compte, 'champ': _domaine, 'theme': _NOM}
+_VOISINS = {'communes_voisines': _compte, 'attendues_voisines': _compte, 'mots_voisins': {'A': [_NOM, 50], 'B': [_NOM, 50]}}
+_AVANT = {'rang': _rang, 'A': _SUJET, 'B': _SUJET, 'communes': _compte, 'attendues': _compte, 'citations': _compte}
+_APRES = {'ponts': [{'nom': _NOM, 'cle': _code('KT'), 'avec_A': _compte, 'avec_B': _compte}, 10], 'a_lire': [{'id': _code('W'), 'annee': _compte, 'titre': _mots(2000)}, 10]}
+_JOUR = {'le': lambda x: '' if type(x) is str and est_date(x) and PREMIER_JOUR <= x <= demain() else 'un jour, AAAA-MM-JJ, du %s à demain' % PREMIER_JOUR}
+LOT_FORME = {'format': lambda x: '' if x == 'cosmos-lot' else '« cosmos-lot »', 'version': lambda x: '' if type(x) is int and x == 1 else '1', **_JOUR, 'donnees': _mots(200), 'origine': _mots(120),
+             'couples': [lambda c: {**_AVANT, **(_VOISINS if type(c) is dict and 'mots_voisins' in c else {}), **_APRES}, LOT_COUPLES]}
+
+
+def hors_forme(x, forme, ou=''):
+    """La première chose qui n'est pas ce que l'outil écrit, et où ; '' si tout va."""
+    if type(forme) is dict:
+        if type(x) is not dict:
+            return '%s : attendu un objet' % (ou or 'le lot')
+        if list(x) != list(forme):
+            trop, manque = [k for k in x if k not in forme], [k for k in forme if k not in x]
+            return '%s : %s' % (ou or 'le lot', 'champ inconnu, %s' % cite(trop[0], 60) if trop else 'il manque « %s »' % manque[0] if manque else 'les champs ne sont pas dans l\'ordre de l\'outil')
+        return next(filter(None, (hors_forme(x[k], f, (ou + ', ' if ou else '') + k) for k, f in forme.items())), '')
+    if type(forme) is list:
+        if type(x) is not list or len(x) > forme[1]:
+            return '%s : attendu une liste, de %d au plus' % (ou, forme[1])
+        return next(filter(None, (hors_forme(y, forme[0], '%s %d' % (ou, i)) for i, y in enumerate(x, 1))), '')
+    attendu = forme(x)
+    return hors_forme(x, attendu, ou) if type(attendu) is dict else '%s : attendu %s' % (ou, attendu) if attendu else ''
+
+
+def fautes_de_lot(nom, texte):
+    """[pourquoi ce lot n'entre pas]. Ce que « verifier » demande d'un lot déjà là, et tout ce que l'outil n'écrit jamais : celui-ci arrive d'ailleurs."""
+    if len(texte) > LOT_SIGNES:
+        return ['%d signes, %d au plus ; refaire les lots avec « --taille %d »' % (len(texte), LOT_SIGNES, LOT_COUPLES // 2)]
+    if any(invisible(c) or c == '\t' for c in set(texte) - {'\n'}):
+        return ['un signe invisible, ou de contrôle, dans le texte']
+    faute = json_refuse(texte)
+    if faute:
+        return [a_la_ligne('ligne', faute[0]) + ' : ' + faute[1]]
+    j = lire_net(texte)
+    faute = hors_forme(j, {k: f for k, f in LOT_FORME.items() if k not in _JOUR or type(j) is not dict or k in j})      # « le » est permis, pas demandé : les lots d'avant ne l'ont pas
+    if faute:
+        return [faute]
+    mots, noms = textes_de(j), [x['nom'] for c in j['couples'] for x in (c['A'], c['B'], *c['ponts'])]
+    faits = [id_couple(c['A']['nom'], c['B']['nom']) for c in j['couples']]
+    fautes = ['un signe de contrôle dans %s' % cite(x, 60) for x in mots if any(invisible(c) or c == '\t' for c in x)] or ['%s : %s' % (cite(x, 60), y) for x in mots for y in prive_ou_cache(x)]
+    fautes += ['%s : %s' % (cite(x, 60), balise_html(x)) for x in mots if balise_html(x)] + ['%s : ce nom est vide, sans lettre ni chiffre' % cite(x, 60) for x in noms if not sujet_lu(x)]
+    # Un titre est celui d'une vraie publication, et quelques-uns mêlent vraiment deux alphabets : « a_lire_de_pres » le montre. Le reste, l'outil l'écrit.
+    fautes += ['%s : %s' % (cite(x, 60), deux_alphabets(mot_mele(x))) for x in textes_de([j['donnees'], j['origine'], *({**c, 'a_lire': []} for c in j['couples'])]) if mot_mele(x)]
+    fautes += ['rang %d : un sujet avec lui-même' % c['rang'] for c in j['couples'] if sujet_lu(c['A']['nom']) == sujet_lu(c['B']['nom'])]
+    fautes += ['rang %d : ce couple est déjà plus haut dans ce lot' % c['rang'] for i, c in enumerate(j['couples']) if faits[i] in faits[:i]]
+    if not j['couples'] or len({c['rang'] for c in j['couples']}) < len(j['couples']):
+        fautes.append('aucun couple, ou deux fois le même rang')
+    if not fautes and texte != texte_de_lot(j['couples'], j['donnees'], j['origine'], j.get('le', '')):
+        fautes.append('ce n\'est pas, au signe près, ce que « wiki.py lots » écrit')
+    if not fautes and nom != 'lot-%s.json' % empreinte(texte):
+        fautes.append('ce nom n\'est pas celui de son contenu : lot-%s.json' % empreinte(texte))
+    return fautes[:5]
+
+
+def lot_deja_la(w, nom, texte):
+    """Le nom que ce lot porte déjà ici, ou ''. Ceux d'avant le 24/12/2026 n'ont que dix signes : le même contenu entrerait une seconde fois."""
+    return next((x for x in (nom[:-5], nom[:-27]) if x in w.lots and w.texte_lot(x) == texte), '')
+
+
+def couples_connus(w):
+    """Les identifiants des couples qui ont déjà une page, ou une place dans un lot."""
+    return {id_prob(p) for p in w.prob.values()} | {id_couple(c['A']['nom'], c['B']['nom']) for l in w.lots.values() for c in l.values()}
 
 
 CHAMPS_VUS = 12                                               # « lots » nomme ces champs-là, les plus fréquents, et compte les autres
@@ -2406,7 +2545,7 @@ def cmd_lots(w, source, taille, donnees):
     except (KeyError, TypeError, AttributeError) as e:
         dire('%s : ce n\'est pas une liste de liens absents (%s)' % (cite(source), cite('%s : %s' % (type(e).__name__, e))))
         return 1
-    connus, couples = {id_prob(p) for p in w.prob.values()} | {id_couple(c['A']['nom'], c['B']['nom']) for l in w.lots.values() for c in l.values()}, []
+    connus, couples = couples_connus(w), []
     for c in pistes:
         ident = id_couple(c['A']['nom'], c['B']['nom'])
         if ident not in connus:
@@ -3736,6 +3875,9 @@ def ouvrir_colis(texte):
         if {n.lower() for n in lus} & {n.lower() for n in fichiers}:
             return {}, 'trop de fichiers, ou deux fois le même nom'
         fichiers.update(lus)
+    lots = [n for n in fichiers if est_lot(n)]
+    if lots:                                                      # seul : une personne accepte une liste, ou des pages, jamais l'une cachée par les autres
+        return ({}, 'un lot se dépose seul : ni page, ni autre lot dans le même ticket') if len(fichiers) > 1 else (fichiers, '')
     if va_en_ligne(fichiers):
         return {}, d_une_ligne(va_en_ligne(fichiers)[0])
     pousse = next((n for n, x in sorted(fichiers.items()) if blancs_de_suite(n.rsplit('/', 1)[-1], x)), None)
@@ -3748,6 +3890,11 @@ def ouvrir_colis(texte):
     if longues:
         return {}, '%s : %d signes, %d au plus' % (longues[0], len(fichiers[longues[0]]), TAILLE_MAX)
     return fichiers, ''
+
+
+def pages_de(fichiers):
+    """{nom: page lue} de ce que porte un colis, sans les fichiers joints ni les lots."""
+    return {n: lire(n.split('-')[0], t, n) for n, t in fichiers.items() if '/' not in n and not est_lot(n)}
 
 
 def sujet_de(w, p, autres=()):
@@ -3860,6 +4007,11 @@ PREMIER_JOUR = '2026-12-21'                                   # rien n'a été c
 REFAIRE_JOURS = 366                                           # le plus long délai que donne cosmos/nouveaute.py, pour un « voisin »
 
 
+def demain():
+    """Ici, il est peut-être déjà demain chez qui dépose."""
+    return (maintenant() + datetime.timedelta(days=1)).date().isoformat()
+
+
 def dates_en_faute(w, pages):
     """Les dates impossibles des fichiers qui arrivent. Au dépôt seulement : ce qui est déjà dans le registre ne se retouche pas."""
     fautes = []
@@ -3881,8 +4033,12 @@ def dates_en_faute(w, pages):
 
 def poser(w, fichiers):
     """(fichiers écrits, fautes). Chaque fichier d'un colis va à la place que l'outil calcule. Une seule faute, et tout ce qui vient d'être écrit s'efface."""
-    fautes, places, pages = [], {}, {n: lire(n.split('-')[0], t, n) for n, t in fichiers.items() if '/' not in n}
-    demain = (maintenant() + datetime.timedelta(days=1)).date().isoformat()
+    fautes, places, pages = [], {}, pages_de(fichiers)
+    for n, t in fichiers.items():
+        if est_lot(n):                                        # le chemin est celui de son contenu, calculé ici ; rien du ticket n'y entre
+            siennes = fautes_de_lot(n, t)
+            fautes += ['%s : %s' % (n, x) for x in siennes]
+            places.update({} if siennes or lot_deja_la(w, n, t) else {n: '%s/lot-%s.json' % (LOTS, empreinte(t))})
     for n, p in pages.items():
         ident = sujet_de(w, p, pages.values())
         deja = w.prob.get(ident)
@@ -3892,7 +4048,7 @@ def poser(w, fichiers):
             fautes.append('%s : ces deux sujets ont déjà leur page, %s ; repartir d\'elle, avec « wiki.py recevoir »' % (n, connue(w, p)['identifiant']))
         elif p.genre in ('controle', 'tent') and len(p['question visée']) == 10:
             fautes.append('%s : « question visée » de 10 signes, comme avant ; il en faut 32. Prendre l\'outil d\'aujourd\'hui, « wiki.py recevoir », et refaire ce fichier' % n)
-        elif p['date'] > demain:
+        elif p['date'] > demain():
             fautes.append('%s : daté de demain ou plus tard (%s)' % (n, p['date']))
         elif p.genre == 'prob' and deja:
             if id_visee(deja) != id_visee(p) and id_question(deja['Question']) == id_question(p['Question']):
@@ -3968,7 +4124,7 @@ def ecartes(dossier, chemins):
 def ou_sont(w, fichiers):
     """Les chemins, vus du wiki, des fichiers d'un colis, qu'ils viennent d'arriver ou non : dire deux fois ce que git laisse de côté vaut mieux que se taire la seconde."""
     dossiers = {**{p.chemin.rsplit('/', 1)[1]: p.chemin.rsplit('/', 1)[0] for g in GENRES for p in w.pages[g]}, **{c.rsplit('/', 1)[1]: c.rsplit('/', 1)[0] for c in w.joints}}
-    return ['%s/%s' % (dossiers[n.split('/')[0]], n) for n in sorted(fichiers) if n.split('/')[0] in dossiers]
+    return ['%s/%s' % (dossiers[n.split('/')[0]], n) for n in sorted(fichiers) if n.split('/')[0] in dossiers] + ['%s/%s' % (LOTS, n) for n in sorted(fichiers) if est_lot(n) and n[:-5] in w.lots]
 
 
 def depuis_ici(dossier):
@@ -4011,7 +4167,7 @@ def cmd_deballer(w, sources):
     except (OSError, UnicodeDecodeError) as e:
         fichiers, faute = {}, '%s : fichier illisible (%s)' % (source, e)
     # un colis vient d'une personne : « envoyer » et le juge refusent déjà plusieurs voix, ici on déballait les quatre avis d'un sujet d'un seul coup
-    neufs = [] if faute else [lire(n.split('-')[0], t, n) for n, t in fichiers.items() if '/' not in n]
+    neufs = [] if faute else [*pages_de(fichiers).values()]
     for p in neufs:
         p.rejeux = []                                        # personne n'a encore pu refaire ce qui arrive
     seul = voix_en_trop(neufs)
@@ -4026,7 +4182,8 @@ def cmd_deballer(w, sources):
     caches = ecartes(w.dossier, ou_sont(Wiki(w.dossier), fichiers))
     if caches:
         dire('attention, un réglage de git laisse de côté %s : sans eux, toute copie neuve serait en faute. Les enregistrer avec' % pluriel(len(caches), 'fichier'), '  git %sadd -f -- ' % depuis_ici(w.dossier) + ' '.join('"%s"' % x for x in caches))
-    dire(*['un compte n\'a qu\'une voix par sujet, et cette commande ne sait pas qui envoie : regarder que ce compte n\'a pas déjà donné son avis sur ce sujet'] * any(n.startswith(('controle-', 'rejeu-')) for n in fichiers))
+    dire(*['un compte n\'a qu\'une voix par sujet, et cette commande ne sait pas qui envoie : regarder que ce compte n\'a pas déjà donné son avis sur ce sujet'] * any(n.startswith(('controle-', 'rejeu-')) for n in fichiers),
+         *['un lot ne vient que d\'un compte de confiance (juge/confiance.json), et cette commande ne sait pas qui envoie : le regarder sur le ticket'] * any(map(est_lot, fichiers)))
     dire('la forme est bonne ; le fond, c\'est à une personne de le lire : la preuve d\'abord', 'ensuite : « wiki.py ranger », puis « wiki.py verifier --strict »')
     return 0
 
@@ -4059,7 +4216,7 @@ def sans_clone(e):
 
 
 def cmd_envoyer(w, vers, base):
-    """Un colis par sujet : un seul texte, à déposer dans un ticket du dépôt. L'outil n'envoie rien : il montre la commande."""
+    """Un colis par sujet, et un par lot neuf : un seul texte, à déposer dans un ticket du dépôt. L'outil n'envoie rien : il montre la commande."""
     if w.fautes:
         dire(*w.fautes)
         dire('rien n\'est prêt : corriger d\'abord ces fautes')
@@ -4092,6 +4249,7 @@ def cmd_envoyer(w, vers, base):
     neufs = {t.chemin: t for t in pages if cle_stable(t.chemin) not in la_bas and not t.local}
     en_cours_ici = {x.chemin for i in [*w.prob, *w.lots] for x in w.prises(i) if not x['fin exacte']}
     neufs = {k: t for k, t in neufs.items() if t.genre != 'prise' or k in en_cours_ici}                      # ni un travail rendu, ni la réservation d'une heure d'un essaim
+    lots = [i for i in sorted(w.lots) if cle_stable('%s/%s.json' % (LOTS, i)) not in la_bas]
     restent, liens = {}, {}                                   # sujet -> pourquoi il ne part pas ; sujet -> un autre, dans le même colis
     for ident, p in sorted(w.prob.items()):
         if cle_stable(p.chemin) not in la_bas:
@@ -4118,6 +4276,8 @@ def cmd_envoyer(w, vers, base):
     def textes(ts):
         return {n: x for t in ts for n, x in a_emballer(w, t).items()}
     for t in w.pages['relecture']:
+        if t['lot'] in lots:
+            continue                                          # elle attend son lot ; les pages qu'elle garde, elles, partent
         gardees = {tete(g) for g in t.gardes.values() if g in partent} if t.chemin in neufs else set()
         if gardees and not couper(textes(x for x in neufs.values() if x is t or tete(sujet_de(w, x)) in gardees)):
             restent[t['lot']] = 'sa relecture ne tient pas dans un ticket avec les pages qu\'elle garde. Dépose d\'abord les pages ; une fois acceptées, « wiki.py recevoir », puis « wiki.py envoyer » : elle partira'
@@ -4132,29 +4292,20 @@ def cmd_envoyer(w, vers, base):
         if (t.genre in ('tent', 'plan') or t.genre == 'rejeu' and t['fichier rejoué'].startswith('tent-')) and not ouverte(w, ident):
             restent[ident + ', ' + t['identifiant']] = pas_ouverte(w, ident, 'NOM')[0]
             continue
+        if ident in lots:
+            restent[ident + ', ' + t['identifiant']] = 'ce lot n\'est pas encore dans le dépôt. Dépose d\'abord le lot ; une fois accepté, « wiki.py recevoir », puis « wiki.py envoyer » : ce fichier partira'
+            continue
         colis.setdefault(tete(ident), []).append(t)
     dire(*('reste sur ta machine : %s : %s' % x for x in sorted(restent.items()) if x[1]))
     code = 0
-    for ident, ts in sorted(colis.items()):
-        titre = 'Wiki : %s, %s' % (', '.join(dict.fromkeys(metier(t) for t in ts)), ident)
-        # Une page de « brouillon/ » retouchée à la main peut porter une clé, un courriel ou un chemin du PC, et partir avec une autre qui la cite. Regardé avant de lire ce qui lui est joint.
-        abimes = [t.chemin for t in ts if any(f.startswith((t.chemin, dossier_joint(w, t)) if t.genre in JOINTS else t.chemin) for f in w.locales)]
-        if abimes:
-            dire('%s : pas prêt, %s en faute sur ta machine : %s ; « wiki.py verifier » dit quoi corriger' % (titre, pluriel(len(abimes), 'fichier'), ', '.join(abimes)))
-            code = 1
-            continue
-        fichiers = textes(ts)
+
+    def montrer(titre, fichiers, ts, *mots):
+        """Écrit ce colis dans « brouillon/ », et dit la commande qui le dépose. -> 1 s'il n'est pas prêt."""
         parts = couper(fichiers)
         faute = ouvrir_colis('\n'.join(parts))[1] if parts else 'colis trop gros : %d signes, deux fois %d au plus' % (len(emballer(fichiers)), COLIS_SIGNES)
-        if voix_en_trop(ts):
-            dire('%s : pas prêt, le dépôt le refuserait. Un compte n\'a qu\'une voix par sujet, même avec plusieurs agents' % titre, *('  ' + x for x in voix_en_trop(ts)),
-                 '  mets de côté le fichier en trop : une autre personne fera ce travail depuis son compte')
-            code = 1
-            continue
         if faute:
             dire('%s : %s ; alléger ce qui est joint' % (titre, faute))
-            code = 1
-            continue
+            return 1
         nom = 'colis-%s' % empreinte('\n'.join(parts))
         chemins = [vrai_chemin(w.dossier, '%scolis/%s%s.md' % (LOCAL, nom, x)) for x in ('', '-suite')[:len(parts)]]
         dit, suite = [os.path.relpath(x, w.dossier).replace(os.sep, '/') for x in chemins], len(parts) > 1
@@ -4166,9 +4317,32 @@ def cmd_envoyer(w, vers, base):
         dire('', '%s (%s, %d signes)%s' % (titre, pluriel(len(fichiers), 'fichier'), poids, ' : déjà préparé ; déjà déposé ? ne le renvoie pas' if deja else ''), *('  ' + n for n in sorted(fichiers)))
         dire('  gh issue create --repo %s --title "%s" --body-file "%s"' % (site or 'PROPRIETAIRE/DEPOT', titre, dit[0]),
              *['  puis, avec l\'adresse que cette commande affiche : gh issue comment ADRESSE-DU-TICKET --body-file "%s"' % dit[-1]] * suite,
-             *['  facultatif : une réservation dit seulement que tu es dessus ; ton travail part aussi bien sans elle'] * all(t.genre == 'prise' for t in ts),
+             *['  facultatif : une réservation dit seulement que tu es dessus ; ton travail part aussi bien sans elle'] * (bool(ts) and all(t.genre == 'prise' for t in ts)), *mots,
              *['  sans gh : https://github.com/%s/issues/new ; coller ce titre, puis tout le texte du fichier' % site + ' ; puis, en commentaire de ce ticket, tout le texte de la suite' * suite] * bool(site))
-    if not colis:
+        return 0
+    for ident in lots:
+        titre, texte = 'Wiki : lot, ' + ident, w.texte_lot(ident)
+        fautes = fautes_de_lot(ident + '.json', texte)
+        if fautes:
+            dire('%s : pas prêt, le dépôt le refuserait : %s' % (titre, fautes[0]))
+            code = 1
+            continue
+        code |= montrer(titre, {ident + '.json': texte}, (), '  un lot n\'entre que d\'un compte de confiance (juge/confiance.json) : d\'un autre compte, le ticket est refusé')
+    for ident, ts in sorted(colis.items()):
+        titre = 'Wiki : %s, %s' % (', '.join(dict.fromkeys(metier(t) for t in ts)), ident)
+        # Une page de « brouillon/ » retouchée à la main peut porter une clé, un courriel ou un chemin du PC, et partir avec une autre qui la cite. Regardé avant de lire ce qui lui est joint.
+        abimes = [t.chemin for t in ts if any(f.startswith((t.chemin, dossier_joint(w, t)) if t.genre in JOINTS else t.chemin) for f in w.locales)]
+        if abimes:
+            dire('%s : pas prêt, %s en faute sur ta machine : %s ; « wiki.py verifier » dit quoi corriger' % (titre, pluriel(len(abimes), 'fichier'), ', '.join(abimes)))
+            code = 1
+            continue
+        if voix_en_trop(ts):
+            dire('%s : pas prêt, le dépôt le refuserait. Un compte n\'a qu\'une voix par sujet, même avec plusieurs agents' % titre, *('  ' + x for x in voix_en_trop(ts)),
+                 '  mets de côté le fichier en trop : une autre personne fera ce travail depuis son compte')
+            code = 1
+            continue
+        code |= montrer(titre, textes(ts), ts)
+    if not colis and not lots:
         dire('rien à envoyer')
         return code
     dire('', *['l\'adresse du dépôt sur GitHub est inconnue : « %s » mène à %s. Remplace PROPRIETAIRE/DEPOT par la vraie adresse avant de lancer' % (amont, 'un dossier de cette machine' if os.path.isdir(origine) else 'un autre site')] * (not site),
