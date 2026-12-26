@@ -12,6 +12,7 @@ Au premier refus de GitHub, plus rien ne lui est demandé pendant une heure : ni
 
 N'importe qui peut ouvrir un ticket. Rien de ce qu'il écrit n'arrive à un agent : ni titre, ni texte, ni pseudo ; des nombres, des identifiants à la forme connue, des mots d'une liste fermée. Les phrases sont d'ici.
 Une réservation est un conseil, pas un verrou : elle met une tâche en fin de liste, deux heures au plus, et on la prend quand même s'il n'y a rien d'autre.
+Un ticket compte si le portier l'a verrouillé (il y a reconnu un dépôt de l'outil), ou si GitHub dit que son auteur peut écrire dans le dépôt : ceux-là, le portier n'y touche pas, il ne les verrouille donc jamais.
 Un ticket ne marque que ce que son texte porte. Son titre n'en dit rien : l'auteur l'écrit, et le portier ne le compare pas au texte.
 Qui donne un avis sur une question n'apprend rien de ce que les autres y ont fait : c'est ce qui rend les avis indépendants.
 """
@@ -40,7 +41,8 @@ FORCES = ('petit', 'moyen', 'gros')
 POIDS = {'tentative': 2, 'resserrement': 1}                    # les métiers longs. « rejeu » en est un aussi quand il refait un calcul (poids)
 SESSION, NOMBRE = '[0-9a-f]{6}', '[1-9][0-9]{0,2}'             # une session : ce qui suit « essaim- » dans le nom de son dossier
 IDENTIFIANT = re.compile('(?:([1-9][0-9]{0,19})/)?s-(%s)/(%s)' % (SESSION, NOMBRE))
-LIGNE = re.compile('([0-9]{1,12})\t([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z)\t(true|false)\t(true|false)\t([0-9]{0,20})\t([^\t\n]*)\t([^\t\n]*)')      # numéro, date, verrouillé, pas une demande de fusion, numéro du compte, titre, réservations
+ECRIVENT = communaute.ECRIVENT                                 # ceux qui peuvent écrire dans le dépôt : leurs tickets ne sont jamais verrouillés, et comptent
+LIGNE = re.compile('([0-9]{1,12})\t([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z)\t(true|false)\t(true|false)\t(?:([A-Z_]{0,40})\t)?([0-9]{0,20})\t([^\t\n]*)\t([^\t\n]*)')      # numéro, date, verrouillé, pas une demande de fusion, lien de l'auteur avec le dépôt (absent : aucun droit), numéro du compte, titre, réservations
 FAITS = {'controle': 'controle', 'relecture': 'relecture', 'rejeu': 'rejeu', 'tent': 'tentative', 'plan': 'plan'}      # le début de l'identifiant d'un travail fini -> son métier
 DEMENTI = '- étape : démenti\n'                                # dans le haut d'un rejeu : c'est une recherche de démenti, et elle vise la question
 DEPOT = re.compile('[0-9A-Za-z_.-]{1,100}/[0-9A-Za-z_.-]{1,100}')      # un dépôt
@@ -101,7 +103,7 @@ def contenu(W, corps):
 def filtre(W):
     """Ce que « gh » garde de chaque ticket. Du texte, vingt morceaux au plus, à la forme exacte. Le formulaire du site finit ses lignes par deux signes : on n'en garde qu'un, comme le juge."""
     mot = communaute._mot
-    return 'length, (.[] | [.number, .created_at, .locked, .pull_request == null, .user.id, .title, ([limit(%d; .body | tostring | split(%s) | join(%s) | scan(%s))] | join(%s))] | @tsv)' % (PAR_COMPTE, *map(mot, ('\r\n', '\n', forme(W), '|')))
+    return 'length, (.[] | [.number, .created_at, .locked, .pull_request == null, .author_association, .user.id, .title, ([limit(%d; .body | tostring | split(%s) | join(%s) | scan(%s))] | join(%s))] | @tsv)' % (PAR_COMPTE, *map(mot, ('\r\n', '\n', forme(W), '|')))
 
 
 def instant(le):
@@ -109,7 +111,7 @@ def instant(le):
 
 
 def comprendre(W, code, texte, t):
-    """{lu, plein, prises, depots, premieres} d'une réponse. Seuls comptent les tickets que le portier a verrouillés : il a reconnu un dépôt de l'outil. Un titre d'une autre forme est ignoré, sans gêner les autres.
+    """{lu, plein, prises, depots, premieres} d'une réponse. Seuls comptent les tickets que le portier a verrouillés, et ceux d'un compte qui peut écrire dans le dépôt : GitHub le dit, pas le texte. Un titre d'une autre forme est ignoré, sans gêner les autres.
     prises, depots : [{compte, metier, vise, session, numero, ticket, depuis}], des tâches en cours, et des travaux finis qui attendent un accord. premieres : {(compte, cible): depuis quand}, d'après tous les tickets, même
     ceux qu'un plus jeune remplace. Le titre annonce une réservation et le texte n'en montre pas : quelqu'un travaille, metier vaut None, et aucune tâche n'est marquée."""
     lignes = texte.replace('\r\n', '\n').split('\n')
@@ -117,11 +119,11 @@ def comprendre(W, code, texte, t):
     if code != 0 or len(texte.encode('utf-8')) >= LU_MAX or lignes[-1] or lignes[0] != str(len(lues)) or len(lues) > UNE_PAGE or None in lues:
         raise Illisible('gh a répondu %s' % code)
     titre, prises, depots, premieres, combien, vues = re.compile(communaute.titre_de_l_outil(W)), [], [], {}, {}, set()
-    for numero, le, verrou, ticket, compte, mots, corps in map(re.Match.groups, lues):      # les plus jeunes d'abord
+    for numero, le, verrou, ticket, lien, compte, mots, corps in map(re.Match.groups, lues):      # les plus jeunes d'abord
         depuis = instant(le)
         if depuis > t + communaute.EN_AVANCE:
             raise Illisible('l\'heure de cet ordinateur est fausse')
-        if not verrou == ticket == 'true' or not compte or not titre.fullmatch(mots):
+        if ticket != 'true' or verrou != 'true' and lien not in ECRIVENT or not compte or not titre.fullmatch(mots):
             continue
         compte, (*faits, sujet) = int(compte), mots[len('Wiki : '):].split(', ')
         siennes = contenu(W, corps) or [({'metier': None, 'vise': sujet, 'session': None, 'numero': None}, False)] * (faits == ['réservation'] != [sujet])

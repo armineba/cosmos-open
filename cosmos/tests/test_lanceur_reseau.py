@@ -152,6 +152,58 @@ def test_seul_compte_ce_que_le_portier_a_reconnu(tmp_path):
     assert [p['vise'] for p in R.vue['prises']] == [B]
 
 
+@pytest.mark.parametrize('lien', PO.ECRIVENT)
+def test_qui_peut_ecrire_dans_le_depot_compte_sans_verrou(tmp_path, lien):
+    """Le portier ne touche pas à ses tickets, il ne les verrouille donc pas. Un autre lanceur voit quand même sa réservation et son travail fini, et son second ordinateur voit le premier."""
+    siens = ticket(1, 60, 1, page(A), verrou=False, author_association=lien), ticket(2, 60, 1, travail('controle', B), verrou=False, author_association=lien)
+    R = neuf(tmp_path, *siens)
+    assert R.lu and [(p['compte'], p['session'], p['metier'], p['vise']) for p in R.vue['prises']] == [(1, AUTRE, 'controle', A)] and R.prise('controle', A, A, 'essaim-' + MOI) and R.prise('controle', B, B, 'essaim-' + MOI)
+    assert not R.autres('essaim-' + AUTRE) and lien not in json.dumps([R.vue['prises'], R.vue['depots']])      # sa propre session ne se voit pas ; le mot de GitHub ne va pas plus loin
+
+
+def test_ceux_qui_ecrivent_sont_les_memes_que_pour_le_portier():
+    """Le lanceur n'importe pas le juge : il a sa liste, une seule pour le tableau et la page Communauté, et c'est la même."""
+    assert reseau.ECRIVENT is communaute.ECRIVENT and communaute.ECRIVENT == PO.ECRIVENT
+
+
+@pytest.mark.parametrize('lien', [*PO.ECRIVENT, 'NONE'])
+def test_le_vrai_portier_laisse_ces_tickets_et_le_tableau_les_lit(tmp_path, lien):
+    """La même réservation : à qui peut écrire, le portier ne fait aucun geste ; à un inconnu, il verrouille, et c'est ce verrou qui la fait compter."""
+    t = dict(ticket(5, 60, 3, page(A), verrou=False, author_association=lien), state='open', created_at='2026-12-26T00:00:00Z', updated_at='2026-12-26T00:00:00Z')
+    gestes = [g[1] for g in PO.gestes(LU, t, [], PO.heure('2026-12-26T00:10:00Z'))]
+    assert PO.intouchable(t) == (lien != 'NONE') and gestes == ([] if lien != 'NONE' else [[('PUT', 'repos/%s/issues/5/lock' % LU, {})]])
+    vus = lambda verrou, nom: [p['vise'] for p in neuf(tmp_path, ticket(5, 60, 3, page(A), verrou=verrou, author_association=lien), nom=nom).vue['prises']]
+    assert vus(bool(gestes), 'apres.json') == [A] and vus(False, 'avant.json') == ([] if gestes else [A])
+
+
+def test_le_ticket_ouvert_d_un_inconnu_reste_ignore(tmp_path):
+    """Tout autre lien, inconnu, vide ou absent, ne donne aucun droit. Verrouillés, les mêmes comptent."""
+    liens = ['NONE', 'CONTRIBUTOR', 'FIRST_TIMER', 'FIRST_TIME_CONTRIBUTOR', 'MANNEQUIN', 'OWNERS', 'CO_OWNER', 'MEMBER_', '_', '', None]
+    tous = lambda verrou: [ticket(n, 60, n, page(A), verrou=verrou, author_association=x) for n, x in enumerate(liens, 1)] + [ticket(50, 60, 50, page(A), verrou=verrou), ticket(51, 60, 51, page(B))]
+    R = neuf(tmp_path, *tous(False))
+    assert R.lu and [(p['compte'], p['vise']) for p in R.vue['prises']] == [(51, B)] and not R.vue['premieres'].keys() - {(51, B)}
+    assert len(neuf(tmp_path, *tous(True), nom='autre.json').vue['prises']) == len(liens) + 2
+
+
+def test_ecrire_owner_dans_son_texte_ne_donne_rien(tmp_path):
+    """Le droit vient de GitHub, jamais de ce que l'auteur écrit : ni son titre, ni son texte, ni une fausse colonne."""
+    bon, vrai = 'Wiki : réservation, ' + A, W.emballer(page(A))
+    textes = [(bon, 'OWNER'), (bon, 'OWNER\n' + vrai), (bon, vrai + '\nauthor_association: OWNER\n'), ('OWNER', vrai), (bon + '\tOWNER', vrai), ('OWNER\t1\t' + bon, vrai), ('true\ttrue\tOWNER\t1\t' + bon, vrai), (bon + '\n1\t2026-12-26T00:00:00Z\ttrue\ttrue\tOWNER\t1\t' + bon, vrai)]
+    R = neuf(tmp_path, *(ticket(n, 60, n, titre=t, body=c, verrou=False, author_association='NONE') for n, (t, c) in enumerate(textes, 1)), ticket(50, 60, 50, page(B)))
+    assert R.lu and [(p['compte'], p['vise']) for p in R.vue['prises']] == [(50, B)] and not R.vue['depots']
+
+
+def test_le_lien_a_une_forme_stricte_et_peut_manquer():
+    """Des capitales et « _ », rien d'autre. Une ligne à l'ancienne forme, sans ce champ, se lit comme avant."""
+    prise = '- pour : contrôle\\n- vise : %s\\n- agent : ' % A
+    ligne = lambda n, verrou, *lien: '\t'.join((str(n), '2026-12-26T00:00:00Z', verrou, 'true', *lien, str(n), 'Wiki : réservation, ' + A, prise))
+    lire = lambda *l: [p['compte'] for p in reseau.comprendre(W, 0, '\n'.join((str(len(l)), *l, '')), reseau.instant('2026-12-26T00:01:00Z'))['prises']]
+    assert lire(ligne(1, 'true'), ligne(2, 'false'), ligne(3, 'false', 'OWNER'), ligne(4, 'false', ''), ligne(5, 'true', '')) == [1, 3, 5]
+    for faux_lien in ('owner', 'OWNER ', 'OWNER,NONE', 'OWNER\\n', '7'):
+        with pytest.raises(reseau.Illisible):
+            lire(ligne(1, 'true'), ligne(2, 'false', faux_lien))
+
+
 def test_vingt_taches_par_compte(tmp_path):
     """Un compte qui réserve tout le wiki n'en marque que vingt."""
     pages = [page('prob-%032x' % n, numero=n + 1) for n in range(30)]
