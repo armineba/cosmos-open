@@ -6,6 +6,7 @@
 
 Le verdict vient d'une machine qui a compilé le programme d'un inconnu : on n'en reprend que des phrases rendues inertes. La ligne « /admettre » n'est jamais reprise de lui : elle est
 calculée ici, sur le texte même que la machine a reçu : le ticket et sa suite, lus une seule fois. Sans verdict (la machine est tombée, ou le temps est passé), la réponse le dit et ne propose aucun accord.
+Pour un compte de confiance, on le croit quand il dit « la machine l'inscrira toute seule » : inscrire.py refait tout ce calcul, et n'inscrit pas ce qui n'en a pas le droit. Pour les autres, jamais.
 """
 import argparse
 import json
@@ -46,6 +47,8 @@ def main(arguments=None):
     except (OSError, ValueError, RecursionError):
         verdict = None
     verdict = verdict if isinstance(verdict, dict) else None
+    if verdict and not J.sur_ici(J.compte_de(ticket)):
+        verdict['garde'] = None
     dit = repondre(texte, verdict, ticket.get('deja'), (ticket.get('combien') or 0) + 1 >= J.RELANCES)
     print(dit + ('' if J.juge_sur(dit)[1] else J.limite(ticket)), end='')                                     # un refus se ferme tout de suite
     return 0

@@ -45,6 +45,9 @@ FAUTES_VUES = 8
 LIGNES_VUES, LIGNE_MAX, OCTETS_VUS = 120, 2000, 60000         # ce qu'une personne lit d'un coup, et ce que le site accepte ; au-delà, on ne montre pas un bout en se taisant : pas d'accord
 PARAGRAPHE = 1000                                             # signes : le plus long paragraphe écrit de bonne foi dans ce wiki en fait 752
 LONGUE = 500                                                  # signes : une ligne plus longue sort de l'écran
+PLAFOND = 20                                                  # inscriptions par la machine seule, par compte de confiance et par 24 heures ; au-delà, un passage plus tard, ou une personne
+DE_CHAQUE = 20                                                # et travaux de chaque sorte, dans un dépôt et dans ces mêmes 24 heures : un seul ticket en porte soixante
+RESERVEES, RESERVE_JOURS = 5, W.PRISE_JOURS                   # réservations en cours par compte, et leur durée en jours, que la machine inscrit seule : une réservation retire une tâche à tous les autres
 EFFACE = ('ghost', 10137)                                     # le compte que le site met à la place de tout compte effacé : ce n'est personne en particulier
 PASSAGE = 120000                                              # signes : une variable d'environnement n'en porte pas plus de 131 072 sous Linux
 
@@ -347,12 +350,21 @@ def voix_en_trop(w, ecrits, compte):
     return trop + W.voix_en_trop(neuves(w, ecrits), [p for g in W.GENRES for p in w.pages[g] if os.path.basename(p.chemin) in noms and p.chemin not in ecrits])
 
 
+def par_la_machine(j):
+    """Cette ligne du journal est-elle entrée sans qu'une personne l'accepte ? Les lignes d'avant n'ont pas ce champ : une personne avait accepté chacune."""
+    return j.get('accord') == 'machine'
+
+
 def dire_voix(w, ecrits):
-    """Qui a donné un avis sur ce que ce dépôt touche. Quatre comptes tenus par une même personne ne se voient pas d'ici : la phrase le dit à qui accepte."""
-    de = {n: j.get('compte') for j in journal(w.dossier) for n in j['fichiers']}
+    """Qui a donné un avis sur ce que ce dépôt touche. Quatre comptes tenus par une même personne ne se voient pas d'ici : la phrase le dit à qui accepte. Une voix que personne n'a lue se dit aussi."""
+    de = {n: j for j in journal(w.dossier) for n in j['fichiers']}
+
+    def qui_a_mis(t):
+        j = de.get(os.path.basename(t.chemin)) or {}
+        return cite(j.get('compte') or 'un compte pas noté', 40) + (', **inscrit par la machine, lu par personne**' if par_la_machine(j) else '')
     touches, r = {W.voix(t) for t in neuves(w, ecrits)} - {''}, []
     for v in sorted(touches):
-        qui = ['%s par %s' % (W.metier(t), 'ce ticket' if t.chemin in ecrits else cite(de.get(os.path.basename(t.chemin)) or 'un compte pas noté', 40)) for g in W.GENRES for t in w.pages[g] if W.voix(t) == v]
+        qui = ['%s par %s' % (W.metier(t), 'ce ticket' if t.chemin in ecrits else qui_a_mis(t)) for g in W.GENRES for t in w.pages[g] if W.voix(t) == v]
         if len(qui) > 1 or not v.startswith('tent-'):
             r.append('Qui s\'est prononcé sur `%s` : %s.' % (v, ' ; '.join(qui)))
     if r:
@@ -387,6 +399,83 @@ def devenir(i, a, b):
 def dire_effet(avant, apres, sujets):
     return ['**Accepter ce dépôt %s** : %s.' % ('change le wiki' if W.OU[W.LISTE] in a + b else 'déplace une page', devenir(i, a, b)) + next((' ' + sens for mot, sens in W.ESSAIS.items() if ' : ' + mot in b), '')
             for i, a, b in effets(avant, apres, sujets)]
+
+
+# ------------------------------------------------------------------------------------- ce que la machine inscrit sans personne
+
+SEULE = '**Rien à faire : la machine l\'inscrira toute seule**, à un de ses prochains passages.'                     # inscrire.py cherche cette ligne entière, puis refait tout le calcul : l'imiter ne sert à rien
+ATTEND = '**Ce compte est de confiance, mais ce dépôt attend l\'accord d\'une personne** : la machine ne l\'inscrira pas toute seule, parce que :'
+LOT_ATTEND = 'il porte un lot de couples, et un lot attend toujours l\'accord d\'une personne'
+
+
+def promise(verdict):
+    """Ce verdict annonce-t-il que la machine inscrira seule ? Une ligne entière : tout ce qui vient d'un dépôt est derrière un tiret."""
+    return SEULE in (verdict or '').split('\n')
+
+
+def sur(wiki, compte):
+    """Ce compte est-il dans « juge/confiance.json » ? Par son numéro, que donne le site : jamais par un nom, jamais par ce que dit un dépôt."""
+    return type(compte) is int and compte in W.comptes_surs(wiki)
+
+
+def sur_ici(compte):
+    """La même chose, d'après la liste de « main », d'où ce programme vient : pour choisir quoi lire et quoi répondre. Liste illisible : personne. L'inscription, elle, regarde celle du registre."""
+    try:
+        return sur(os.path.join(os.path.dirname(ICI), 'wiki'), compte)
+    except JournalAbime:
+        return False
+
+
+def admis(w, mesures=None):
+    """Les sujets que leurs avis font entrer dans la liste. mesures : comme si l'outil de contrôle laissait passer cela."""
+    vraies = W.MESURES
+    W.MESURES = mesures or vraies
+    try:
+        return {i for i, p in w.prob.items() if W.nouveaute(p, w.de(i, 'controle')) == 'admise'}
+    finally:
+        W.MESURES = vraies
+
+
+def garde(avant, apres, fichiers, compte=None):
+    """Pourquoi la machine n'inscrit pas toute seule ce dépôt d'un compte de confiance, en phrases ; [] si rien ne l'en empêche. avant, apres : le registre sans ce dépôt, puis avec lui, rangé. Le verdict
+    l'annonce, l'inscription le refait sur le registre du moment : deux dépôts jugés ensemble peuvent faire à deux ce qu'aucun ne fait seul."""
+    dans = lambda w: {i for i, p in w.prob.items() if p.chemin.startswith(W.LISTE + '/')} | admis(w)
+    # 0. un lot de couples : c'est la liste que tous les agents relisent ; il attend toujours une personne, même d'un compte de confiance
+    r = [LOT_ATTEND] * any(map(W.est_lot, fichiers))
+    # 1. la liste des sujets : personne n'y entre ni n'en sort, pas même une page que ce dépôt ne nomme pas
+    r += ['il change la liste des sujets du wiki : %s' % devenir(i, place(avant, i), place(apres, i)) for i in sorted(dans(avant) ^ dans(apres))]
+    demain = dict.fromkeys(W.MESURES, '0 sur 1')                                                              # le jour où « main » dit ce que vaut l'outil, plus aucun ticket ne passe devant une personne
+    sans, avec = admis(avant, demain), admis(apres, demain)                                                   # ce jour-là, sans ce dépôt, puis avec lui
+    r += ['il donne à `%s` son dernier avis : ce sujet entrerait dans la liste le jour où l\'outil de contrôle sera mesuré' % i for i in sorted(avec - sans - dans(apres))]
+    r += ['il écarte `%s` : ce sujet serait dans la liste le jour où l\'outil de contrôle sera mesuré, et n\'y serait plus' % i for i in sorted(sans - avec - (dans(avant) - dans(apres)))]
+    # 2. les réservations : peu, et courtes
+    noms = {n for j in journal(apres.dossier) if compte and (j.get('compte_id') or j.get('compte')) == compte for n in j['fichiers']} | set(fichiers)
+    prises = [p for p in apres.pages['prise'] if os.path.basename(p.chemin) in noms]
+    ici = [p for p in prises if os.path.basename(p.chemin) in fichiers]
+    if ici and sum(map(W.en_cours, prises)) > RESERVEES:
+        r.append('ce compte aurait %d réservations en cours, %d au plus sans une personne' % (sum(map(W.en_cours, prises)), RESERVEES))
+    tard = (datetime.date.fromisoformat(W.aujourdhui()) + datetime.timedelta(days=RESERVE_JOURS)).isoformat()
+    r += ['`%s` réserve %s, plus de %d jours' % (p['identifiant'], W.fin_prise(p), RESERVE_JOURS) for p in ici if p['jusqu\'au'] > tard]
+    # 3. pas trop de travaux d'une même sorte
+    r += ['il apporte %d fichiers « %s », %d au plus sans une personne' % (n, W.GENRES[g]['mot'], DE_CHAQUE) for g, n in par_genre(fichiers).items() if n > DE_CHAQUE]
+    # 4. ce qui a l'air de parler à un agent, preuves comprises : même de confiance, un compte recopie ce que son agent a lu sur le web
+    r += ['une personne doit lire %s' % cite(x, 300) for x in W.a_lire_de_pres(fichiers)]
+    return r[:FAUTES_VUES] + ['et %s de plus' % W.pluriel(len(r) - FAUTES_VUES, 'raison')] * (len(r) > FAUTES_VUES)
+
+
+def par_genre(noms):
+    r = {g: sum(n.startswith(g + '-') and '/' not in n for n in noms) for g in W.GENRES}
+    return {g: n for g, n in r.items() if n}
+
+
+def plafond(wiki, compte, fichiers=()):
+    """La phrase qui dit que ce compte a eu tout ce qu'il peut faire entrer sans personne pour aujourd'hui, ou ''. Vingt-quatre heures glissantes, à l'heure universelle, d'après le journal."""
+    hier = (W.maintenant() - datetime.timedelta(hours=24)).strftime('%Y-%m-%d %H:%M')
+    lignes = [j for j in journal(wiki) if par_la_machine(j) and (j.get('compte_id') or j.get('compte')) == compte and '%s %s' % (j.get('le'), j.get('heure')) > hier]
+    deja, la = par_genre(n for j in lignes for n in j['fichiers']), par_genre(fichiers)
+    trop = next((g for g in la if g in deja and deja[g] + la[g] > DE_CHAQUE), None)
+    return ('ce compte a déjà eu %s par la machine en 24 heures, %d au plus' % (W.pluriel(len(lignes), 'inscription'), PLAFOND) if len(lignes) >= PLAFOND else
+            'ce compte a déjà fait entrer %d fichiers « %s » par la machine en 24 heures, %d au plus' % (deja[trop], W.GENRES[trop]['mot'], DE_CHAQUE) if trop else '')
 
 
 def lu_par(c):
@@ -456,11 +545,12 @@ def tenir(lignes):
     return garde, len(lignes) - len(garde)
 
 
-def resultat(fautes=(), lignes=(), refaire=False, calcul='', registre=False, panne=False):
-    """calcul : '' (rien à refaire, ou refait et juste), 'faux', 'pas refait'. registre : les fautes sont les siennes, pas celles du dépôt. panne : le contrôle est tombé, on ne sait rien du dépôt."""
+def resultat(fautes=(), lignes=(), refaire=False, calcul='', registre=False, panne=False, garde=None):
+    """calcul : '' (rien à refaire, ou refait et juste), 'faux', 'pas refait'. registre : les fautes sont les siennes, pas celles du dépôt. panne : le contrôle est tombé, on ne sait rien du dépôt.
+    garde : None si une personne doit l'accepter, comme pour tout compte qui n'est pas de confiance ; pour un compte de confiance, pourquoi la machine ne l'inscrit pas seule, [] si elle le peut."""
     lignes, de_trop = tenir(list(lignes))
     fautes = [str(f)[:2 * LONGUE] for f in fautes[:FAUTES_VUES]] + ['et %d de plus' % (len(fautes) - FAUTES_VUES)] * (len(fautes) > FAUTES_VUES)
-    return {'bon': not (fautes or calcul or de_trop), 'fautes': fautes, 'lignes': lignes, 'de_trop': de_trop, 'refaire': refaire, 'calcul': calcul, 'registre': registre, 'panne': panne}
+    return {'bon': not (fautes or calcul or de_trop), 'fautes': fautes, 'lignes': lignes, 'de_trop': de_trop, 'refaire': refaire, 'calcul': calcul, 'registre': registre, 'panne': panne, 'garde': garde}
 
 
 def juger(texte, depot, forme=False, compte=None):
@@ -532,7 +622,7 @@ def juger(texte, depot, forme=False, compte=None):
         don = W.dons(neufs)
         if don:
             lignes.append(W.dire_don(don)[0].upper() + W.dire_don(don)[1:] + '.')
-        return resultat(lignes=lignes + joints(fichiers), refaire=bool(programmes), calcul=calcul)
+        return resultat(lignes=lignes + joints(fichiers), refaire=bool(programmes), calcul=calcul, garde=garde(w, fin, fichiers, compte) if sur(w.dossier, compte) else None)
 
 
 def refuse(r):
@@ -553,7 +643,8 @@ def dire(texte, r, deja=None, dernier=False):
     """La réponse écrite sur le ticket : ce qu'une personne lit avant de décider. deja : l'empreinte que la machine a proposée la dernière fois sur ce ticket. dernier : il n'y en aura pas d'autre."""
     l = [VERDICT, JUGE % ('refus' if refuse(r) else 'lu', empreinte(texte))]
     if r['bon']:
-        l += ['**Contrôle automatique : la forme est bonne.** Le fond, c\'est à une personne de le lire.', '']
+        seule = r.get('garde') == []
+        l += ['**Contrôle automatique : la forme est bonne.** ' + ('Le fond, personne ne l\'a lu.' if seule else 'Le fond, c\'est à une personne de le lire.'), '']
         if deja and deja != empreinte(texte):
             l += ['**Le texte de ce ticket a changé depuis le contrôle d\'avant : tout est à relire.**', '']
     elif r['fautes'] == [W.SUITE_MANQUE]:
@@ -578,7 +669,10 @@ def dire(texte, r, deja=None, dernier=False):
     if dernier:
         l = [x.replace(RELANCE, 'Pour recommencer, ouvre un nouveau ticket avec le même texte.') for x in l] + ['- **Dernière réponse sur ce ticket** : il en a déjà reçu %d. Pour un autre contrôle, ouvre un nouveau ticket.' % (RELANCES - 1)]
     if r['bon']:
-        l += ['', 'Pour accepter ce texte-là, et aucun autre, une personne qui a des droits sur le dépôt répond, seule sur sa ligne :', '', '```text', '/admettre ' + empreinte(texte), '```', '',
+        l += ['', SEULE] if seule else ['', ATTEND, '', *('- %s ;' % x for x in r['garde'])] if r.get('garde') else []
+        l += ['', ('Un autre dépôt entré d\'ici là, ou déjà %d inscriptions par la machine en 24 heures pour ce compte ? Alors elle ne le fera pas, et dira ici pourquoi. '
+                    'Pour la retenir, ferme ce ticket avant son prochain passage : elle ne lit que ceux qui sont ouverts. Un passage déjà commencé peut encore l\'inscrire. ' % PLAFOND if seule else '') +
+              'Pour accepter ce texte-là, et aucun autre, une personne qui a des droits sur le dépôt répond, seule sur sa ligne :', '', '```text', '/admettre ' + empreinte(texte), '```', '',
               'Dès que ce texte est modifié, même pour revenir au même, cette ligne ne vaut plus rien : il faut un nouveau contrôle, et sa ligne à lui.']
     return '\n'.join(l) + '\n'
 
@@ -598,7 +692,8 @@ def inerte(r):
     garde, encore = tenir([ligne(x) for x in garde])                                                        # rendre inerte allonge un peu
     trop += encore + (r['de_trop'] if type(r.get('de_trop')) is int and 0 < r['de_trop'] < 10 ** 6 else 0)
     calcul = r.get('calcul') if r.get('calcul') in ('faux', 'pas refait') else ''
-    return {'fautes': [ligne(x[:2 * LONGUE]) for x in fautes[:FAUTES_VUES + 1]], 'lignes': garde, 'de_trop': trop, 'calcul': calcul, 'registre': r.get('registre') is True, 'panne': r.get('panne') is True, 'bon': r.get('bon') is True and not (fautes or trop or calcul)}
+    raisons = [ligne(str(x)[:2 * LONGUE]) for x in r['garde'][:FAUTES_VUES + 1]] if isinstance(r.get('garde'), list) else None
+    return {'fautes': [ligne(x[:2 * LONGUE]) for x in fautes[:FAUTES_VUES + 1]], 'lignes': garde, 'de_trop': trop, 'calcul': calcul, 'registre': r.get('registre') is True, 'panne': r.get('panne') is True, 'garde': raisons, 'bon': r.get('bon') is True and not (fautes or trop or calcul)}
 
 
 def ecrire(chemin, r):
