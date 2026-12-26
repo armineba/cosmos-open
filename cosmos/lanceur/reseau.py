@@ -2,7 +2,7 @@
 """Le tableau du réseau : qui travaille sur quoi en ce moment, sur les ordinateurs des autres, et comment nos agents s'y calent.
 
   Reseau         ce qu'on sait des autres : lire(…), une demande à GitHub toutes les cinq minutes au plus ; autour(session), qui tient tout à jour pendant une session
-  separer(…)     parmi des tâches libres, celles que personne d'autre n'a prises. ordonner(…) : ce qui manque le plus d'abord, puis selon la force de cet ordinateur et du don
+  separer(…)     parmi des tâches libres, celles que personne d'autre n'a prises. ordonner(…) : ce qui manque le plus d'abord, puis selon la force de cet ordinateur et du don, et le nombre d'agents des autres sessions (penchant)
   accueillir(…)  les lignes ajoutées à l'ordre d'un agent : qui il est, qui travaille à côté de lui ; et son fichier « autres.txt », refait à chaque lecture
   publier(…)     nos tâches en cours, dans un seul ticket « réservation » au format de l'outil. Seulement si la personne a dit oui : un ticket est public
 
@@ -14,6 +14,8 @@ N'importe qui peut ouvrir un ticket. Rien de ce qu'il écrit n'arrive à un agen
 Une réservation est un conseil, pas un verrou : elle met une tâche en fin de liste, deux heures au plus, et on la prend quand même s'il n'y a rien d'autre.
 Un ticket compte si le portier l'a verrouillé (il y a reconnu un dépôt de l'outil), ou si GitHub dit que son auteur peut écrire dans le dépôt : ceux-là, le portier n'y touche pas, il ne les verrouille donc jamais.
 Un ticket ne marque que ce que son texte porte. Son titre n'en dit rien : l'auteur l'écrit, et le portier ne le compare pas au texte.
+D'une autre session, un ordinateur moyen compare le nombre d'agents que ses réservations déclarent à celui de la nôtre : rien de plus n'est publié. Chacun peut en annoncer vingt ; cela ne change que l'ordre de ses tâches, un choix sur deux au plus.
+Pour un gros, une seule réservation d'un autre suffit, et joue à chaque choix : il prend le long d'abord parce qu'il n'est pas seul.
 Qui donne un avis sur une question n'apprend rien de ce que les autres y ont fait : c'est ce qui rend les avis indépendants.
 """
 import contextlib
@@ -38,6 +40,11 @@ PARTAGE = 15                                                   # travaux et rés
 MONTRES = 20                                                   # lignes au plus dans « autres.txt », et pour la page
 FICHIER = 'autres.txt'
 FORCES = ('petit', 'moyen', 'gros')
+PENCHANTS = {                                                  # ce qu'une session prend d'abord (1 : le court, -1 : le long), et ce qu'on en dit à ses agents
+    'petit': (1, 'Ta session prend d\'abord les tâches courtes : son ordinateur ou son don est petit.'),
+    'gros': (-1, 'Ta session prend d\'abord les tâches longues, tant que la moitié au plus de ses agents en fait déjà : son ordinateur et son don sont gros, et elle n\'est pas seule à travailler en ce moment.'),
+    'moins': (1, 'Un choix sur deux au plus, ta session prend d\'abord une tâche courte : une autre session déclare plus d\'agents que la tienne n\'en a au travail ({eux} contre {nous}).'),
+    'plus': (-1, 'Un choix sur deux au plus, ta session prend d\'abord une tâche longue : elle a {nous} agents au travail, plus qu\'aucune autre dont on connaît le nombre.')}
 POIDS = {'tentative': 2, 'resserrement': 1}                    # les métiers longs. « rejeu » en est un aussi quand il refait un calcul (poids)
 SESSION, NOMBRE = '[0-9a-f]{6}', '[1-9][0-9]{0,2}'             # une session : ce qui suit « essaim- » dans le nom de son dossier
 IDENTIFIANT = re.compile('(?:([1-9][0-9]{0,19})/)?s-(%s)/(%s)' % (SESSION, NOMBRE))
@@ -111,8 +118,8 @@ def instant(le):
 
 
 def comprendre(W, code, texte, t):
-    """{lu, plein, prises, depots, premieres} d'une réponse. Seuls comptent les tickets que le portier a verrouillés, et ceux d'un compte qui peut écrire dans le dépôt : GitHub le dit, pas le texte. Un titre d'une autre forme est ignoré, sans gêner les autres.
-    prises, depots : [{compte, metier, vise, session, numero, ticket, depuis}], des tâches en cours, et des travaux finis qui attendent un accord. premieres : {(compte, cible): depuis quand}, d'après tous les tickets, même
+    """{lu, plein, coupes, prises, depots, premieres} d'une réponse. Seuls comptent les tickets que le portier a verrouillés, et ceux d'un compte qui peut écrire dans le dépôt : GitHub le dit, pas le texte. Un titre d'une autre forme est ignoré, sans gêner les autres.
+    coupes : les comptes dont on a gardé PAR_COMPTE tâches, et peut-être pas toutes. prises, depots : [{compte, metier, vise, session, numero, ticket, depuis}], des tâches en cours, et des travaux finis qui attendent un accord. premieres : {(compte, cible): depuis quand}, d'après tous les tickets, même
     ceux qu'un plus jeune remplace. Le titre annonce une réservation et le texte n'en montre pas : quelqu'un travaille, metier vaut None, et aucune tâche n'est marquée."""
     lignes = texte.replace('\r\n', '\n').split('\n')
     lues = [LIGNE.fullmatch(x) for x in lignes[1:-1]]
@@ -134,7 +141,7 @@ def comprendre(W, code, texte, t):
                 combien[compte] = combien.get(compte, 0) + 1
                 (depots if fini else prises).append(dict(p, compte=compte, ticket=int(numero), depuis=depuis))
         vues |= neuves
-    return {'lu': t, 'plein': len(lues) == UNE_PAGE, 'prises': prises, 'depots': depots, 'premieres': premieres}
+    return {'lu': t, 'plein': len(lues) == UNE_PAGE, 'coupes': {c for c, k in combien.items() if k >= PAR_COMPTE}, 'prises': prises, 'depots': depots, 'premieres': premieres}
 
 
 # ================================================================ la force de cet ordinateur, et du don
@@ -162,6 +169,14 @@ def don(d, prix, couts):
 def poids(metier, vise):
     """0 : court. Plus : long, ou lourd en calcul."""
     return 1 if metier == 'rejeu' and vise.startswith('tent-') else POIDS.get(metier, 0)
+
+
+def nombres(ailleurs):
+    """{(compte, session): combien d'agents différents elle déclare}, une ligne par autre session. None : sa session n'est pas connue (des agents ouverts à la main, aux noms libres), leur nombre non plus."""
+    r = {}
+    for p in ailleurs:
+        r.setdefault((p['compte'], p['session']), set()).add(p['numero'])
+    return {k: len(n) if k[1] else None for k, n in r.items()}
 
 
 def urgente(W, w, metier, vise, question):
@@ -192,7 +207,7 @@ class Reseau:
         self.sourd = 0                                         # la dernière lecture a raté : l'heure avant laquelle ce tableau ne relit pas
         self.verrou, self.lecture, self.ecriture = threading.RLock(), threading.Lock(), threading.Lock()
         self.vue, self.force, self.compte, self.premieres, self.manques, self.montre, self.tenus = None, 'petit', None, {}, (None, None, {}), None, {}
-        self.rangees, self.vivantes, self.faute = (None, None, None, {}), set(), None      # vivantes : les sessions de ce lanceur qui travaillent encore ; faute : le code de la dernière faute d'ici, pour la page
+        self.rangees, self.vivantes, self.finies, self.faute = (None, None, None, {}), set(), set(), None      # vivantes, finies : les sessions de ce lanceur qui travaillent encore, et les autres ; faute : le code de la dernière faute d'ici, pour la page
         try:
             with open(chemin, encoding='utf-8') as f:
                 o = json.load(f)
@@ -262,9 +277,10 @@ class Reseau:
         self.premieres = {k: x for k, x in self.premieres.items() if vue['lu'] - x < UN_JOUR}
 
     def autres(self, bac, t=None):
-        """Les tâches prises ailleurs, encore jeunes. bac : le dossier de notre session, « essaim-4f2a1c » ; un autre ordinateur du même compte est bien un autre."""
-        t, vue = t or time.time(), self.vue
-        return [p for p in vue['prises'] if t - p['depuis'] < VIEUX and p['session'] != bac[-6:]] if vue else []
+        """Les tâches prises ailleurs, encore jeunes. bac : le dossier de notre session, « essaim-4f2a1c » ; un autre ordinateur du même compte est bien un autre. Une session finie d'ici, non : la personne relance, et son
+        ticket est encore dans la dernière lecture."""
+        t, vue, finies = t or time.time(), self.vue, self.finies | {x[3] for x in self.tout['tickets']} - self.vivantes
+        return [p for p in vue['prises'] if t - p['depuis'] < VIEUX and p['session'] != bac[-6:] and p['session'] not in finies] if vue else []
 
     def prise(self, metier, vise, question, bac, t=None):
         """La réservation d'un autre sur cette tâche, ou le même travail qu'il vient de déposer ; None sinon. La plus vieille des deux. Ce métier et cette cible, rien d'autre : la question ne décide de rien, elle vient avec la tâche."""
@@ -294,12 +310,23 @@ class Reseau:
         """Le plus petit des deux : un gros ordinateur avec un petit don ne finit pas une longue tâche, et l'inverse non plus."""
         return FORCES[min(FORCES.index(self.force), FORCES.index(don(S.don, S.prix, S.couts)))]
 
+    def penchant(self, S, ailleurs, moi=None):
+        """Ce que cette session prend d'abord, une clé de PENCHANTS ou None ; et combien d'agents elle a au travail. Entre petit et gros, on compare des agents à des agents : deux sessions pareilles ne penchent ni l'une
+        ni l'autre. Les nôtres : ceux qui travaillent à cet instant, puisque c'est ce que les autres lisent de nous, et non ce que l'ordinateur permettrait. moi : l'un d'eux ; sans lui, on compte en plus celui qui se
+        choisit une tâche, que la session n'inscrit qu'ensuite."""
+        niveau, nous, eux = self.niveau(S), 1 + sum(p is not moi for p in list(S.postes.values())), max((n for n in nombres(ailleurs).values() if n), default=None)
+        if niveau != 'moyen':
+            return niveau if niveau == 'petit' or ailleurs else None, nous
+        return None if eux in (None, nous) else 'moins' if eux > nous else 'plus', nous
+
     def ordonner(self, S, w, suite):
-        """La liste de la session, rangée d'après les autres : ce qu'ils ont pris à la fin ; ce qui manque le plus d'abord ; puis, à un petit ordinateur ou à un petit don, le court avant le long. À un gros, l'inverse,
-        tant que la moitié au plus de ses agents fait du long, et seulement si d'autres sont là pour le court. À égalité, l'ordre reçu, et donc le tirage."""
-        t, niveau = time.time(), self.niveau(S)
-        longs = sum(poids(p.metier, p.vise) > 0 for p in list(S.postes.values()))
-        sens = 1 if niveau == 'petit' else -1 if niveau == 'gros' and self.autres(S.bac, t) and 2 * longs <= len(S.postes) else 0
+        """La liste de la session, rangée d'après les autres : ce qu'ils ont pris à la fin ; ce qui manque le plus d'abord ; puis le court ou le long, selon son penchant. À un gros, le long tant que la moitié au plus de
+        ses agents en fait. Entre petit et gros, le penchant vient de ce que d'autres déclarent, et n'importe qui déclare ce qu'il veut : il ne joue qu'un choix sur deux, jamais le premier, et ne met pas plus de la
+        moitié des agents au long, celui qui choisit compris. À égalité, l'ordre reçu, et donc le tirage."""
+        t, n, longs = time.time(), len(S.postes), sum(poids(p.metier, p.vise) > 0 for p in list(S.postes.values()))
+        p, _ = self.penchant(S, self.autres(S.bac, t))         # une fois par choix, pas une fois par tâche
+        joue = {'petit': True, 'gros': 2 * longs <= n, 'moins': S.tour % 2, 'plus': S.tour % 2 and 2 * longs < n}.get(p)
+        sens = PENCHANTS[p][0] if joue else 0
         return sorted(suite, key=lambda x: (self.prise(*x, S.bac, t) is not None, not urgente(S.W, w, *x), sens * poids(*x[:2])))
 
     # ------------------------------------------------------------ dire
@@ -328,13 +355,19 @@ class Reseau:
         if not self.vue or t - self.vue['lu'] >= VIEUX:
             return l + ['Les autres sessions : on ne sait pas, GitHub n\'a pas été lu. Travaille comme si tu étais seul.']
         ailleurs = self.autres(S.bac, t)
-        n = len({(p['compte'], p['session']) for p in ailleurs})
-        l.append('Lu sur GitHub il y a %s : %s.' % (_nombre(int((t - self.vue['lu']) // 60), 'minute', 'minutes'), '%s en ce moment, avec %s' % (_nombre(n, 'autre session travaille', 'autres sessions travaillent'), _nombre(len(ailleurs), 'agent', 'agents')) if n else
+        eux = nombres(ailleurs)
+        n, connus = len(eux), [x for x in eux.values() if x]
+        au_moins = 'au moins ' * (len(connus) < n or any(k[0] in self.vue['coupes'] for k in eux))      # d'une session pas connue, on sait seulement qu'elle a un agent
+        l.append('Lu sur GitHub il y a %s : %s.' % (_nombre(int((t - self.vue['lu']) // 60), 'minute', 'minutes'), '%s en ce moment, avec %s%s%s' % (
+            _nombre(n, 'autre session travaille', 'autres sessions travaillent'), au_moins, _nombre(sum(x or 1 for x in eux.values()), 'agent', 'agents'), ' ; la plus grosse en fait travailler %s%d' % (au_moins, max(connus)) if connus and n > 1 else '') if n else
                                                               'aucune autre session ne dit qu\'elle travaille en ce moment'))
         if avis:
             if any(p['vise'] in (moi.vise, moi.question) for p in ailleurs):
                 l.append('Une autre session travaille aussi sur cette question. Finis quand même, et juge par toi-même : deux avis séparés valent mieux qu\'un. Ne cherche pas ce qu\'elle trouve.')
             return l
+        vers, nous = self.penchant(S, ailleurs, moi)
+        if vers and not (S.sujets or S.premier):               # la personne a choisi les sujets, ou le métier : leur ordre est le sien
+            l.append(PENCHANTS[vers][1].format(nous=nous, eux='%s%d' % (au_moins, max(connus, default=0))))
         attend = ['%s %s' % (_nombre(x, 'question attend', 'questions attendent'), quoi) for k, quoi in ATTEND for x in [self.manque(S).get(k)] if x]
         l += ['Ce que le wiki attend : %s.' % ' ; '.join(attend)] * bool(attend)
         p = self.prise(moi.metier, moi.vise, moi.question, S.bac, t)
@@ -476,6 +509,7 @@ class Reseau:
         finally:
             fini.set()
             self.vivantes.discard(S.bac[-6:])
+            self.finies.add(S.bac[-6:])
             f.join(1)                                          # il ferme notre ticket, à son rythme : le reçu n'attend pas
 
     def _suivre(self, S, depot, dossier, compte, classe, fini, pret):
