@@ -89,12 +89,12 @@ def est_depot(texte):
 
 def etat(corps, suite=''):
     """'depot' : au signe près un dépôt de l'outil ; 'attend' : il en manque la suite ; 'libre' : tout le reste, dont un colis sans aucune page, que l'outil n'écrit jamais. Le portier ferme un texte
-    libre, le juge ne lui répond pas."""
+    libre, le juge ne lui répond pas. Un lot que l'outil n'écrirait pas est un texte libre aussi : une page, elle, a sa taille et ses blancs bornés dans « ouvrir_colis »."""
     fichiers, faute = W.ouvrir_colis(W.recoller(corps, suite)) if est_depot(corps) else ({}, 'libre')
     if faute == W.SUITE_MANQUE:                               # la première moitié se contrôle déjà seule : sinon, n'importe quel texte derrière trois lignes fixes restait affiché une heure
         lus = W.fichiers_du_texte(normal(corps))
         return 'attend' if lus and all(re.fullmatch(W.COLIS_NOM, n) for n in lus) and W.emballer(lus, W.EN_DEUX[0]) == normal(corps) else 'libre'
-    return 'libre' if faute or all('/' in n for n in fichiers) else 'depot'
+    return 'libre' if faute or all('/' in n for n in fichiers) or any(W.fautes_de_lot(n, x) for n, x in fichiers.items() if W.est_lot(n)) else 'depot'
 
 
 def suite_de(corps, auteur, commentaires):
@@ -331,6 +331,14 @@ def compte_de(ticket):
     return ticket.get('user_id') or ticket.get('user')
 
 
+LOT_RESERVE = 'seul un compte de confiance (juge/confiance.json) peut déposer un lot de couples ; ce dépôt ne vient pas de l\'un d\'eux'
+
+
+def compte_refuse(wiki, fichiers, compte):
+    """[pourquoi ce compte ne peut pas déposer cela]. compte : le numéro que GitHub donne, jamais un mot du texte ; à la main, sur des fichiers, on ne le connaît pas, et un lot est donc refusé."""
+    return [LOT_RESERVE] if any(map(W.est_lot, fichiers)) and compte not in W.comptes_surs(wiki) else []
+
+
 def voix_en_trop(w, ecrits, compte):
     """Un compte, une voix par sujet, et vingt réservations en cours. compte : celui qui dépose, ou None à la main ; ce qu'il a déjà fait entrer est dans le journal."""
     noms = {n for j in journal(w.dossier) if compte and (j.get('compte_id') or j.get('compte')) == compte for n in j['fichiers']}
@@ -399,6 +407,24 @@ def pas_rejoue(w, t, fichiers):
     return '`%s` : **rien à refaire ici**, aucun programme n\'est joint.%s' % (ident, ailleurs)
 
 
+def deja_connus(avant, fichiers):
+    """[la phrase qui dit quels couples de ce lot ont déjà leur place], ou []. L'inscription la refait : deux lots des mêmes couples, jugés ensemble, ne pouvaient pas se connaître."""
+    lots = [W.lire_net(x) for n, x in fichiers.items() if W.est_lot(n)]
+    connus = W.couples_connus(avant) if lots else ()
+    r = [str(c['rang']) for j in lots for c in j['couples'] if W.id_couple(c['A']['nom'], c['B']['nom']) in connus]
+    return ['À savoir, déjà dans une page ou dans un autre lot : rang %s.' % ', '.join(r)] * bool(r)
+
+
+def dire_lot(avant, nom, texte):
+    """Ce qu'une personne doit voir d'un lot avant de l'accepter : chaque couple, et ce qu'aucune machine n'a regardé."""
+    j = W.lire_net(texte)
+    return ['**Une liste de %d couples à relire**, `%s`, tirée de %s%s ; données : %s.' % (len(j['couples']), nom[:-5], cite(j['origine'], len(j['origine'])), ', écrite le %s' % j['le'] if 'le' in j else ', sans jour', cite(j['donnees'], len(j['donnees']))),
+            *['Ce lot ne dit pas quel jour il a été écrit : il sera relu avec les plus anciens.'] * ('le' not in j),
+            'Cette machine a contrôlé la forme. Les comptes, les ponts et les titres sont **déclarés** : elle ne les a pas refaits.',
+            *deja_connus(avant, {nom: texte}),
+            *('Rang %d : %s (%s) et %s (%s).' % (c['rang'], cite(c['A']['nom']), c['A']['champ'], cite(c['B']['nom']), c['B']['champ']) for c in j['couples'])]
+
+
 def silencieux(wiki, *commande):
     """(code, lignes) d'une commande de l'outil, sans rien écrire à l'écran : la sortie de ce programme est lue par une machine."""
     sortie = io.StringIO()
@@ -448,9 +474,14 @@ def juger(texte, depot, forme=False, compte=None):
         W.comptes_surs(os.path.join(depot, 'wiki'))
     except JournalAbime as e:
         return resultat([str(e)], registre=True)
+    fautes, lot = compte_refuse(os.path.join(depot, 'wiki'), fichiers, compte), next(filter(W.est_lot, fichiers), None)
+    if fautes:
+        return resultat(fautes)
     with tempfile.TemporaryDirectory(prefix='juge-') as bac:
         w = W.Wiki(copier(depot, bac))
         ecrits, fautes = W.poser(w, fichiers)
+        if lot and not ecrits and not fautes:
+            fautes = ['%s : ce lot est déjà là ; il n\'y a rien à écrire' % lot]
         noms = ranges(fichiers, ecrits)
         if ecrits and compte:                                                                               # comme si l'accord était donné : l'effet se calcule avec le compte de ce ticket, et avec ses calculs refaits
             noter(w.dossier, {'compte_id': compte, 'fichiers': noms, 'tentatives': [x for x in calculs(fichiers) if x + '.md' in noms]})
@@ -464,7 +495,8 @@ def juger(texte, depot, forme=False, compte=None):
             return resultat(deja or ['%s échoue avec ce dépôt' % quoi, *dit], registre=bool(deja))
         fin, neufs = W.Wiki(w.dossier), neuves(apres, ecrits)
         sujets = list(dict.fromkeys(W.sujet_de(apres, p) for p in neufs))
-        lignes = ['Contient : %s ; %s, %d signes.' % (', '.join(dict.fromkeys(W.metier(p) for p in neufs)) or 'rien que le dépôt n\'ait déjà', W.pluriel(len(fichiers), 'fichier'), len(normal(texte)))]
+        lignes = ['Contient : %s ; %s, %d signes.' % (', '.join(dict.fromkeys(W.metier(p) for p in neufs)) or ('un lot' if lot else 'rien que le dépôt n\'ait déjà'), W.pluriel(len(fichiers), 'fichier'), len(normal(texte)))]
+        lignes += dire_lot(w, lot, fichiers[lot]) if lot else []
         if any(p.compte not in (None, compte) for g in ('controle', 'tent', 'rejeu') for p in w.pages[g] if os.path.basename(p.chemin) in fichiers):
             lignes.append('**Une partie de ce dépôt est déjà entrée, au nom d\'un autre compte.** C\'est ton travail ? Refais-le à ta date, puis redépose-le : il comptera à ton nom.')
         lignes += dire_effet(w, fin, sujets)
