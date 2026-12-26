@@ -1,9 +1,10 @@
-# Inscrit dans la branche « registre » ce qu'une personne a accepté. Se lance sur un commentaire « /admettre … », toutes les six heures, à la main, ou quand « main » avance : le registre prend alors
-# l'outil et les consignes de « main », jamais ses pages.
+# Inscrit dans la branche « registre » ce qu'une personne a accepté, et ce que juge/inscrire.py a le droit d'inscrire seul : les dépôts jugés bons des comptes de juge/confiance.json, jamais un sujet de plus
+# ou de moins dans la liste. Se lance sur un commentaire « /admettre … », tous les quarts d'heure (le rythme visé : l'horloge de GitHub peut sauter un passage), à la main, ou quand « main » avance : le registre prend alors l'outil et les consignes de « main »,
+# jamais ses pages. Aucun passage n'est lancé par ce qu'un inconnu poste : l'horloge seule fait entrer les dépôts des comptes de confiance.
 # N'exécute rien de ce qu'un ticket contient. Le premier filtre, ici, n'évite que des lancements inutiles : c'est juge/inscrire.py qui demande au site le vrai droit de la personne.
 # Une seule à la fois ; « queue: max » garde les suivantes au lieu de les annuler, cent au plus. Un commentaire qui n'est pas un accord a donc sa file à lui, et n'y fait rien : une rafale de
 # commentaires n'y prend pas la place d'un accord. Chaque passage traite d'abord le ticket qui l'a lancé, puis les autres tickets acceptés : une foule de tickets vides ne cache pas celui qu'on vient
-# d'accepter, et un accord dont l'exécution s'est perdue est repris par le passage suivant, six heures plus tard au plus. Plus vite : à la main, avec « numero ».
+# d'accepter, et un accord dont l'exécution s'est perdue est repris par le passage suivant, un quart d'heure plus tard si l'horloge n'en saute pas. Plus vite : à la main, avec « numero ».
 name: inscrire
 on:
   push:
@@ -11,7 +12,7 @@ on:
   issue_comment:
     types: [created]
   schedule:
-    - cron: '47 */6 * * *'
+    - cron: '4,19,34,49 * * * *'
   workflow_dispatch:
     inputs:
       numero:
@@ -50,7 +51,10 @@ jobs:
           git config --global user.email 'github-actions[bot]@users.noreply.github.com'
           git clone -q --depth 1 "https://github.com/$DEPOT.git" code
           git clone -q --branch registre "https://github.com/$DEPOT.git" registre
-          python3 code/juge/inscrire.py --github "$DEPOT" --premier "${NUMERO:-0}" --registre registre --suivre "$(git -C code rev-parse HEAD)" --reponses reponses.json || code=$?
+          # Coupé à huit minutes (124), le passage envoie quand même ce qu'il a déjà inscrit, mais aucune de ses réponses ne part. Au passage suivant, un ticket déjà inscrit lit « Tout était déjà là : rien à
+          # ajouter. », et, pour un compte de confiance, où voir qui a donné l'accord ; puis il se ferme. Un refus, lui, est recalculé, puis dit. Après sept minutes (TEMPS), inscrire.py ne commence plus de
+          # ticket, mais il finit celui qui est en cours : c'est lui que cette coupure arrête.
+          timeout 480 python3 code/juge/inscrire.py --github "$DEPOT" --premier "${NUMERO:-0}" --registre registre --suivre "$(git -C code rev-parse HEAD)" --reponses reponses.json || code=$?
           git -C registre push -q origin HEAD:registre
           python3 code/juge/inscrire.py --github "$DEPOT" --reponses reponses.json --repondre || code=$?
           exit "$code"

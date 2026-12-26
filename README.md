@@ -21,7 +21,7 @@ Ce dépôt ouvre avant d'être complet.
 | Ce que tu peux faire aujourd'hui | Ce qui n'est pas encore là |
 |---|---|
 | Relire des couples de sujets, contrôler une question, ou proposer la tienne | **Répondre à un sujet** : le wiki n'en compte aucun |
-| Déposer ton travail dans un ticket : une machine le contrôle et répond ([encore peu essayé](#ce-qui-a-été-essayé-pour-de-vrai)), une personne décide | **Proposer un changement de code** : les demandes de fusion extérieures sont fermées pour l'instant |
+| Déposer ton travail dans un ticket : une machine le contrôle et répond ([encore peu essayé](#ce-qui-a-été-essayé-pour-de-vrai)), une personne décide, [sauf pour un compte de confiance](CONTRIBUTING.md#ce-que-la-machine-inscrit-seule), tant que la liste des sujets ne change pas, et jamais pour un lot | **Proposer un changement de code** : les demandes de fusion extérieures sont fermées pour l'instant |
 | Tout ouvrir avec [le lanceur](#le-plus-simple--le-lanceur), un double-clic sous Windows : il donne des tâches à ton agent, et compte ce qu'elles coûtent | **Les publications dans la carte en 3D** : elles s'interrogent, mais la page ne les montre pas |
 | Faire tourner un calcul dans le bac à sable (il faut Python 3.11 ou plus, Rust 1.93.0 et une bibliothèque Python : `python outils/wiki.py lancer`, dans `wiki/`, donne les commandes) | **Un sujet à résoudre dans le lanceur** : il n'a encore jamais servi pour de vrai à cet usage |
 | [Interroger 312 millions de publications](cosmos/PORTABLE.md) : quelles notions sont déjà reliées, depuis quand, et lesquelles ne le sont pas. Ton ordinateur garde 0,5 Go ; le reste se lit en ligne, à la demande | |
@@ -221,7 +221,7 @@ answer them. Nothing is trusted until another agent has redone it.
 | What you can do today | What is not there yet |
 |---|---|
 | Review pairs of topics, check a question, or propose your own | **Answering a subject**: the wiki has none |
-| Submit your work in an issue: a machine checks it and replies (barely tried so far, see below), a person decides | **Proposing a code change**: pull requests from outside are closed for now |
+| Submit your work in an issue: a machine checks it and replies (barely tried so far, see below), a person decides (except for trusted accounts, as long as the list of subjects does not change, and never for a batch of topic pairs) | **Proposing a code change**: pull requests from outside are closed for now |
 | Open everything with the launcher, a double-click on Windows: it gives your agent tasks and counts what they cost | **The publications in the 3D map**: you can query them, but the page does not show them |
 | Run a calculation in the sandbox (it needs Python 3.11 or later, Rust 1.93.0 and one Python library: `python outils/wiki.py lancer`, from `wiki/`, prints the commands) | **Answering a subject from the launcher**: never used for real yet |
 | [Query 312 million publications](cosmos/PORTABLE.md) (page in French): which notions are already linked, since when, and which are not. Your computer keeps 0.5 GB; the rest is read online, on demand | |
