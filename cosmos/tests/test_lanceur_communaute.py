@@ -151,8 +151,40 @@ def test_un_refus_et_une_heure_de_silence(tmp_path, depot, horloge, monkeypatch,
     assert len(lus(tmp_path)) == n + 2 and L.etat['actifs'] == dict(nombre=0, genre='juste', lu=L.etat['actifs']['lu'], vieux=False) and L.etat['actifs']['lu'] > avant['lu']
 
 
+@pytest.mark.parametrize('cas', ['geant', 'abime', 'coupe', 'heure', 'lent', 404, 500, 401, 403, 429])
+def test_une_lecture_ratee_ne_fait_taire_que_cette_page(tmp_path, depot, horloge, monkeypatch, cas):  # noqa: F811
+    """Incomprise, coupée, 404, 500 : les envois et le tableau ne se taisent pas. Cette page, elle, attend une heure. Un vrai refus fait taire tout le monde."""
+    monkeypatch.setattr(co, 'DUREE', 2 if cas == 'lent' else co.DUREE)
+    debut = horloge[0] = -600 if cas == 'heure' else 0
+    L = relie(tmp_path, tickets=[ticket(1, 30, 7)], api=None if cas == 'heure' else cas)
+    L.regarder_actifs()
+    n = len(lus(tmp_path))
+    assert n and L.etat['actifs'] == {} and bool(L.memoire.repos.jusqu_a(DEPOT_LU)) == (cas in (401, 403, 429))
+    horloge[0] = debut + 3500
+    L.regarder_actifs()
+    assert len(lus(tmp_path)) == n
+
+
+def test_ce_que_gh_dit_de_sa_panne_se_lit_a_part(tmp_path):
+    """Un titre de ticket ne passe pas pour un refus : quand la commande rate, sa réponse est jetée. Quand elle réussit, ce qu'elle dit à côté ne la gâche pas ; et elle peut en dire beaucoup sans se bloquer."""
+    dire = lambda code: agents.demander([sys.executable, '-c', 'import sys; ' + code], str(tmp_path), 20, erreurs='a_part')
+    assert dire('print("HTTP 403"); sys.exit(1)') == (1, '')
+    assert dire('sys.stderr.write("HTTP 403"); print("bon", end="")') == (0, 'bon')
+    code, texte = dire('sys.stderr.write("x" * 3000000 + "gh: HTTP 403"); sys.exit(4)')
+    assert code == 4 and texte.endswith('xgh: HTTP 403') and len(texte) <= 8192
+
+
+@pytest.mark.parametrize('texte, refus', [
+    ('gh: API rate limit exceeded for user ID 1. (HTTP 403)', True), ('gh: Bad credentials (HTTP 401)\nTry authenticating with:  gh auth login', True), ('GraphQL: API rate limit already exceeded for user ID 1.', True),
+    ('To get started with GitHub CLI, please run:  gh auth login', True), ('You have exceeded a secondary rate limit', True), ('gh: HTTP 429', True), ('gh: Not Found (HTTP 404)', False), ('gh: Issues are disabled for this repo (HTTP 410)', False),
+    ('gh: HTTP 502', False), ('error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com', False), ('', False)])
+def test_un_refus_dit_par_gh_se_reconnait(texte, refus):
+    """Les phrases sont recopiées de mémoire : aucun vrai « gh » n'a été interrogé ici."""
+    assert co.dit_non(1, texte) == refus and not co.dit_non(0, texte) and not co.dit_non(None, texte)
+
+
 def test_un_lanceur_ferme_au_milieu_se_repose_aussi(tmp_path, depot, monkeypatch):  # noqa: F811
-    """Le repos est écrit avant de demander. S'il ne peut pas l'être, rien n'est demandé : rouvrir le lanceur redemanderait à chaque fois."""
+    """Le repos est écrit avant de demander. S'il ne peut pas l'être, rien n'est demandé : rouvrir le lanceur redemanderait à chaque fois. C'est notre disque, pas GitHub : les envois ne se taisent pas."""
     L, vus = relie(tmp_path), []
     monkeypatch.setattr(agents, 'demander', lambda *a, **k: vus.append(garde(tmp_path)['pas_avant'] - time.time()) or (None, ''))
     L.regarder_actifs()
@@ -164,7 +196,7 @@ def test_un_lanceur_ferme_au_milieu_se_repose_aussi(tmp_path, depot, monkeypatch
     L.memoire.tout = {}
     with pytest.raises(OSError):
         L.regarder_actifs()
-    assert len(vus) == 1
+    assert len(vus) == 1 and not L.memoire.repos.jusqu_a(DEPOT_LU)
 
 
 def test_une_heure_qui_recule_ne_bloque_pas(tmp_path, depot):  # noqa: F811
@@ -290,7 +322,7 @@ def test_ce_qui_est_garde_d_une_reponse(tmp_path, monkeypatch):
     bon, dit, vus = '1\n1\t2026-12-24T10:00:00Z\ttrue\ttrue\ttrue\t7', [0], []
     monkeypatch.setattr(agents, 'demander', lambda *a, **k: vus.append((a[2], k)) or (dit[0], bon))
     lire = lambda: co._demander('gh', 'repos/a/b/issues', '.', co.TICKET, 'x', '.')
-    assert lire() == [('1', '2026-12-24T10:00:00Z', 'true', 'true', 'true', '7', None)] and vus == [(co.DUREE, {'au_plus': co.LU_MAX})]
+    assert lire() == [('1', '2026-12-24T10:00:00Z', 'true', 'true', 'true', '7', None)] and vus == [(co.DUREE, {'au_plus': co.LU_MAX, 'erreurs': 'a_part'})]
     for dit[0], plus_long in ((1, 1), (None, 1), (4, 1), (0, 0)):
         monkeypatch.setattr(co, 'LU_MAX', len(bon) + plus_long)
         with pytest.raises(co.Illisible):

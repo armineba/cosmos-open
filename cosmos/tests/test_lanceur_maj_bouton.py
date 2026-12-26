@@ -24,6 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from test_lanceur import Fenetre, au_repos, la, sans_agent  # noqa: F401
+from test_lanceur_communaute import horloge  # noqa: F401
 from test_lanceur_maj import NODE, VERS, copie, g, la_bas, ouvert, reglages  # noqa: F401
 from test_lanceur_relecture_2 import attendre_que
 from test_lanceur_session import GIT, clone, depot, poser, pret  # noqa: F401
@@ -467,8 +468,8 @@ def test_sans_reseau(tmp_path, copie, monkeypatch, site):  # noqa: F811
 
 
 @pytest.mark.parametrize('code', [401, 403, 429])
-def test_un_refus_et_plus_rien_avant_la_prochaine_ouverture(tmp_path, copie, site, code):  # noqa: F811
-    """[D] GitHub ne veut pas : on ne redemande ni aux rendez-vous, ni après une session. Rouvert, le lanceur redemande une fois."""
+def test_un_refus_et_plus_rien_avant_la_prochaine_ouverture(tmp_path, copie, site, horloge, code):  # noqa: F811
+    """[D] GitHub ne veut pas : on ne redemande ni aux rendez-vous, ni après une session. Rouvert, le lanceur se tait encore une heure au moins, puis redemande une fois."""
     L = ouvert(tmp_path)
     site.dit = lambda r: site.rendre(r, b'non', code)
     for _ in range(4):
@@ -477,12 +478,17 @@ def test_un_refus_et_plus_rien_avant_la_prochaine_ouverture(tmp_path, copie, sit
     M = ouvert(tmp_path)
     site.numero('a' * 40)
     M.chercher_du_neuf()
+    assert len(site.vus) == 1
+    horloge[0] = 3700
+    L.chercher_du_neuf()                                       # resté ouvert, il se tait encore
+    assert len(site.vus) == 1
+    M.chercher_du_neuf()
     assert len(site.vus) == 2 and M.etat['neuf']['la'] is True
 
 
 @pytest.mark.parametrize('code', [401, 403, 429, 500])
 @pytest.mark.parametrize('geste', ['mettre_a_jour', 'preparer_envoi'])
-def test_un_refus_a_un_clic_fait_taire_la_question(tmp_path, copie, monkeypatch, site, geste, code):  # noqa: F811
+def test_un_refus_a_un_clic_fait_taire_la_question(tmp_path, copie, monkeypatch, site, horloge, geste, code):  # noqa: F811
     """[D] La personne met à jour, ou prépare un envoi, et GitHub refuse : la question sans clic ne part plus avant la prochaine ouverture. Un clic, lui, redemande. Une simple panne (500) ne fait rien taire."""
     L, refus = ouvert(tmp_path), code != 500
     for k, v in {'GIT_ALLOW_PROTOCOL': 'http', 'GIT_TERMINAL_PROMPT': '0', 'GCM_INTERACTIVE': 'never'}.items():      # l'envoi prend git tel qu'il est ici, et l'essai ne lui laisse que « file » : ce site-ci est sur cette machine
@@ -497,6 +503,9 @@ def test_un_refus_a_un_clic_fait_taire_la_question(tmp_path, copie, monkeypatch,
     L.chercher_du_neuf()
     assert len(site.vus) == 2 * vus + (not refus) and L.etat['neuf']['la'] is not refus
     M = ouvert(tmp_path)
+    M.chercher_du_neuf()
+    assert M.etat['neuf']['la'] is not refus                   # rouvert : une heure au moins, si c'était un refus
+    horloge[0] = 3700
     M.chercher_du_neuf()
     assert M.etat['neuf']['la'] is True
 
