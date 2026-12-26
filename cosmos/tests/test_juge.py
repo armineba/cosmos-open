@@ -155,7 +155,7 @@ def test_relancer_n_ecrit_rien_deux_fois(monde):
     apres = commits(monde), dit_git(monde.registre, 'rev-parse', 'HEAD^{tree}')
     assert passer(monde, t)[1][0]['dit'].endswith('rien à ajouter.') and (commits(monde), dit_git(monde.registre, 'rev-parse', 'HEAD^{tree}')) == apres
     t['comments'].append(commentaire(MACHINE, reponses[0]['dit']))                                          # la réponse est partie, la fermeture du ticket a raté
-    assert passer(monde, t) == (0, []) and commits(monde) == apres[0]
+    assert passer(monde, t) == (0, [{'number': 1, 'etat': 'inscrit', 'dit': ''}]) and commits(monde) == apres[0]        # rien à redire, rien à écrire : il ne reste qu'à fermer
 
 
 def test_plusieurs_depots_d_un_coup_dont_un_mauvais(monde):
@@ -2343,7 +2343,7 @@ def test_un_accord_ne_se_perd_pas_dans_une_rafale():
         assert file_d_attente(j, e) == '77' and not vaut(si, e), (dit, lien)
     for quoi in ('push', 'schedule', 'workflow_dispatch'):
         assert file_d_attente(j, evenement(quoi)) == 'inscrire' and vaut(si, evenement(quoi)), quoi
-    assert j['concurrency']['queue'] == 'max' and re.fullmatch(r'\d+ \*/6 \* \* \*', (j.get(True) or j['on'])['schedule'][0]['cron'])     # et un passage régulier reprend ce qui se serait perdu
+    assert j['concurrency']['queue'] == 'max' and re.fullmatch(r'\d+(?:,\d+){3} \* \* \* \*', (j.get(True) or j['on'])['schedule'][0]['cron'])     # et un passage régulier reprend ce qui se serait perdu
 
 
 def test_les_pages_que_rend_gh():

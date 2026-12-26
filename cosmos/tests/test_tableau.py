@@ -263,7 +263,7 @@ def test_un_compte_qui_s_accepte_lui_meme(r):
     assert r.nombres() == {DENIS: [0, 0, 0, 1]}
 
 
-@pytest.mark.parametrize('ligne, seul', [({'accepte_par_id': 11}, True), ({'accepte_par_id': 1, 'accepte_par': 'anna'}, False), ({'accepte_par': 'Anna'}, True), ({'accepte_par': 'chef'}, False), ({}, True), ({'accepte_par_id': 'x'}, True)])
+@pytest.mark.parametrize('ligne, seul', [({'accepte_par_id': 11}, True), ({'accepte_par_id': 1, 'accepte_par': 'anna'}, False), ({'accepte_par': 'Anna'}, True), ({'accepte_par': 'chef'}, False), ({'accepte_par': 'github-actions[bot]', 'accepte_par_id': None, 'accord': 'machine'}, False), ({}, True), ({'accepte_par_id': 'x'}, True)])
 def test_qui_a_accepte(ligne, seul):
     """Le numéro s'il est noté : un nom change. Les premières lignes du journal n'ont que le nom. Dans le doute, le dépôt ne compte pas."""
     assert T.accepte_seul(dict({'compte_id': 11, 'compte': 'anna'}, **ligne)) is seul

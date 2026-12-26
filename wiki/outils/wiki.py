@@ -629,17 +629,32 @@ def textes_de(j):
     return r
 
 
+TEXTE_JSON = re.compile(r'"(?:[^"\\]|\\.)*(?:"|\\?\Z)')             # un guillemet jamais fermé va jusqu'au bout de la ligne, comme dans « json_refuse »
+
+
+def ligne_decodee(l):
+    """Une ligne d'un JSON joint, telle qu'un programme la rend : chaque texte à part, puis la ligne entière. « \\u0069gnore » y cache « ignore »."""
+    def lu(m):
+        try:
+            return json.loads(m.group(0), strict=False)
+        except ValueError:
+            return m.group(0)
+    return [*(x for m in TEXTE_JSON.finditer(l) for x in lu(m).split('\n')), TEXTE_JSON.sub(lu, l)]
+
+
 def lectures(nom, texte):
-    """[(ligne, ce qu'un agent y lit)]. Une page se lit ligne par ligne. La ligne d'un lot porte tout un couple, en JSON, et un agent la reçoit de plusieurs façons : telle quelle, s'il ouvre le fichier ; texte par texte ;
+    """[(ligne, ce qu'un agent y lit)]. Une page se lit ligne par ligne ; un JSON joint, décodé aussi. La ligne d'un lot porte tout un couple, en JSON, et un agent la reçoit de plusieurs façons : telle quelle, s'il ouvre le fichier ; texte par texte ;
     dans les lignes que « lire », « trouver » et « nouvelle --modele » en font. Une consigne coupée entre deux champs peut n'être entière que dans l'une d'elles : on les lit toutes, et jusqu'au bout, car la recherche
     s'arrête à 4 000 signes."""
     vues = [[l] for l in texte.split('\n')]
-    if not est_lot(nom) or fautes_de_lot(nom, texte):
-        return [*enumerate(vues, 1)]
-    j = json.loads(texte)
-    vues[0] += [j['donnees'], j['origine']]
-    for ls, c in zip(vues[2:], j['couples']):
-        ls += [*textes_de([c, champs_du_couple(c)]), '%s × %s' % (c['A']['nom'], c['B']['nom']), *lignes_du_couple(c)]
+    if est_lot(nom) and not fautes_de_lot(nom, texte):
+        j = json.loads(texte)
+        vues[0] += [j['donnees'], j['origine']]
+        for ls, c in zip(vues[2:], j['couples']):
+            ls += [*textes_de([c, champs_du_couple(c)]), '%s × %s' % (c['A']['nom'], c['B']['nom']), *lignes_du_couple(c)]
+    elif fin_de(nom) in ('json', 'jsonl'):
+        for ls in vues:
+            ls += ligne_decodee(ls[0])
     return [(i, [l[k:k + 4000] for l in map(en_clair, ls) for k in range(0, len(l), 3500)]) for i, ls in enumerate(vues, 1)]
 
 
