@@ -31,7 +31,8 @@ RELAIS, COUREURS, BARRES = 5, 4, 14                            # du tableau : qu
 MACHINE, VERDICT = 'github-actions[bot]', '<!-- cosmos-verdict v1 -->'      # le compte des machines du dépôt, et la première ligne de leur réponse à un dépôt (juge/juger.py)
 IDENTIFIANT = re.compile('(?:prob|lot)-[0-9a-f]{10}(?:[0-9a-f]{22})?')
 _QUAND = '([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z)'
-TICKET = re.compile('([0-9]{1,12})\t%s\t(true|false)\t(true|false)\t(true|false)\t([0-9]{0,20})' % _QUAND)      # numéro, date, verrouillé, pas une demande de fusion, titre de l'outil, numéro du compte
+ECRIVENT = ('OWNER', 'MEMBER', 'COLLABORATOR')                # le lien que GitHub donne entre l'auteur d'un ticket et le dépôt : ceux dont le portier laisse les tickets tranquilles (juge/portier.py, la même liste)
+TICKET = re.compile('([0-9]{1,12})\t%s\t(true|false)\t(true|false)\t(true|false)\t([0-9]{0,20})(?:\t([A-Z_]{0,40}))?' % _QUAND)      # numéro, date, verrouillé, pas une demande de fusion, titre de l'outil, numéro du compte, lien de l'auteur avec le dépôt (absent : aucun droit)
 REPONSE = re.compile('([0-9]{1,12})\t%s\t(true|false)\t(true|false)' % _QUAND)                                   # numéro du ticket, date, écrit par la machine, un verdict
 UTILES = (('dementi', 'dementi', 'chercher'), ('troisieme_voix', 'rejeu', 'chercher'), ('rejeu', 'rejeu', 'resoudre'), ('second_controle', 'controle', 'chercher'), ('tentative', 'tentative', 'resoudre'), ('controle', 'controle', 'chercher'),
           ('resserrement', 'resserrement', 'chercher'), ('relecture', 'relecture', 'chercher'))      # du plus utile au moins utile : ce qui fait entrer une question ou tenir une réponse, puis ce qui le prépare
@@ -283,7 +284,7 @@ def titre_de_l_outil(W):
 
 def filtres(W):
     """Ce que « gh » garde de chaque réponse, avant que rien n'arrive ici : combien il y en a, puis une ligne chacun. Un titre et un texte y deviennent « oui » ou « non »."""
-    return ('length, (.[] | [.number, .created_at, .locked, .pull_request == null, (.title | test(%s)), .user.id] | @tsv)' % _mot(titre_de_l_outil(W)),
+    return ('length, (.[] | [.number, .created_at, .locked, .pull_request == null, (.title | test(%s)), .user.id, .author_association] | @tsv)' % _mot(titre_de_l_outil(W)),
             'length, (.[] | [(.issue_url | split(%s) | last), .created_at, (.user.login == %s and .user.type == %s), (.body | tostring | startswith(%s))] | @tsv)' % tuple(map(_mot, ('/', MACHINE, 'Bot', VERDICT))))
 
 
@@ -299,13 +300,14 @@ def _demander(gh, adresse, filtre, forme, depuis, dossier):
 
 
 def compter(tickets, reponses, t):
-    """(nombre, 'juste' | 'moins' : au moins autant | 'plus' : plus de cent). Compte un compte dont un ticket reconnu par le portier est né dans l'heure, ou a reçu dans l'heure un verdict de la machine."""
+    """(nombre, 'juste' | 'moins' : au moins autant | 'plus' : plus de cent). Compte un compte dont un ticket reconnu est né dans l'heure, ou a reçu dans l'heure un verdict de la machine.
+    Reconnu : au titre de l'outil, et verrouillé par le portier, ou d'un compte qui peut écrire dans le dépôt : le portier ne touche pas à ceux-là, et c'est GitHub qui le dit, pas le texte."""
     def dans_l_heure(le):
         x = t - datetime.datetime.strptime(le, '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=datetime.timezone.utc).timestamp()
         if x < -EN_AVANCE:
             raise Illisible('l\'heure de cet ordinateur est fausse')
         return x <= HEURE
-    reconnus = {n: compte for n, _, verrou, ticket, titre, compte in tickets if verrou == ticket == titre == 'true' and compte}
+    reconnus = {n: compte for n, _, verrou, ticket, titre, compte, lien in tickets if ticket == titre == 'true' and (verrou == 'true' or lien in ECRIVENT) and compte}
     actifs = {reconnus[n] for n, le, *_ in tickets if dans_l_heure(le) and n in reconnus} | {reconnus[n] for n, le, machine, verdict in reponses if dans_l_heure(le) and machine == verdict == 'true' and n in reconnus}
     plein = UNE_PAGE in (len(tickets), len(reponses))
     return len(actifs), 'plus' if len(actifs) >= UNE_PAGE else 'moins' if plein else 'juste'
