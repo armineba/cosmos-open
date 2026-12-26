@@ -444,7 +444,7 @@
     if (D.vide) {
       $('#extrait-titre').textContent = 'Les publications ne sont pas sur cette machine';
       $('#extrait-detail').textContent = 'La carte entière en montre 312 millions. Elles ne sont pas dans le dépôt, et ne sont pas distribuées pour l\'instant. Sans elles : ni nuage de '
-        + 'points, ni recherche, ni choix du centre. Restent les grands domaines autour de l\'énergie, de la finance et des maths (des repères, pas des sujets), et les sujets '
+        + 'points, ni recherche, ni choix du centre. Restent les grands domaines de toute la recherche (des repères, pas des sujets), autour du centre par défaut : l\'énergie, la finance et les maths. Et les sujets '
         + 'vérifiés du wiki quand il y en a. Détails : cosmos/VITRINE.md.';
       $('#compte').hidden = $('#centre').hidden = $('#legende').hidden = true;   // rien à compter, à filtrer ni à mettre au centre
       $('#aide').textContent = 'Glisser : tourner · Molette ou pincer : zoom';

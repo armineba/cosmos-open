@@ -6,7 +6,7 @@ POURQUOI
   ne parlent pas forcément de la même chose. Le sens fin est le vecteur de 1024 nombres rendu par l'élève (eleve.py),
   jeté après le placement. Le moteur en garde un CODE COURT par point (D octets) et cherche dedans.
   Requête reine : « voici une idée ; quelles publications en sont les plus proches, dans chaque constellation ? »
-  (chercher --par cat) : les idées venues des domaines éloignés, à importer dans les domaines du centre.
+  (chercher --par cat) : les idées venues d'autres domaines que le sien, quel qu'il soit.
 
 MÉTHODE
   1. Réduction (« base ») : ACP sur les vecteurs de l'élève d'un échantillon des exemples (eleve_exemples.parquet),
@@ -146,7 +146,7 @@ COMMANDES (depuis le dossier du projet, avec PYTHONIOENCODING=utf-8 : python cos
         maillons), avec la force de chaque maillon, le maillon faible, force_ideale, et ce que le graphe dit de chaque
         passage (groupes, liens point à point). Méthode : viviers = les 48 plus proches de A, de B et de 7 points
         répartis sur l'arc A → B ; programme dynamique « goulot » sur le vivier, puis la plus forte en somme.
-  ponts "problème"… [--mecanisme "même idée sans les mots de l'énergie"]… [--k 10] [--d-min 0.5] [--cites-min 5]
+  ponts "problème"… [--mecanisme "même idée sans les mots du problème"]… [--k 10] [--d-min 0.5] [--cites-min 5]
         [--chaines 3]  candidats lointains cherchés par les mécanismes (sinon par le problème) ; pour chacun le pont
         déjà fait (la publication qui ressemble au candidat ET au problème), trou = 1 − pont / pont_idéal, score =
         ressemblance × trou, et la chaîne vers le problème pour les meilleurs (voir « lecture » de la réponse).
@@ -3408,7 +3408,7 @@ def analyser(argv):
     q.add_argument('--cites-min', type=int)
     q.add_argument('--cat')
     q.add_argument('--couche', help='défaut : oa,moissons')
-    q.add_argument('--mecanisme', action='append', help='le mécanisme dit sans les mots de l\'énergie (anglais conseillé) ; répétable')
+    q.add_argument('--mecanisme', action='append', help='le mécanisme dit sans les mots du problème (anglais conseillé) ; répétable')
     q.add_argument('--chaines', type=int, help='chaînes vers le problème pour les N meilleurs candidats (défaut 3)')
     q.add_argument('--richesse-min', type=float, help='bits d\'information minimaux du titre (défaut %g ; 0 : sans filtre)' % RICHESSE_PISTE)
     forme(q)

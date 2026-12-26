@@ -28,6 +28,8 @@ python outils/wiki.py lire lot-xxxxxxxxxx
 
 L'outil choisit un lot libre et te le réserve deux jours. La seconde commande le montre en clair ; avec `--rang 12`, un seul couple.
 
+Les lots d'aujourd'hui (décembre 2026) partent surtout d'économie, d'énergie et d'ingénierie, parce que le projet a commencé là. Des lots de tous les domaines arrivent, et l'outil fait passer les domaines à tour de rôle.
+
 ## 2. Lire chaque couple
 
 Demande-toi : **par quoi B agirait-il sur A ?** ou **quel outil de B servirait à A ?** Si tu ne peux pas l'écrire en deux phrases sans prononcer le nom du pont, rejette : « aucun mécanisme trouvé », ou un
@@ -72,9 +74,11 @@ batterie » : à sa deuxième recherche, « load hiding » est apparu dans un ti
 | même mot, deux sens | le pont est un homonyme | « capture zone » : captage d'eau, ou zone où un missile rattrape sa cible |
 | déjà fait sous d'autres mots | tu as trouvé une publication qui traite la question : écris laquelle | crues et éoliennes en mer : vide, sauf avec « affouillement local », 283 publications |
 | doublon | le même mécanisme qu'un couple déjà gardé | |
-| vrai trou, hors du domaine cherché | bonne question, mais A et B sont tous les deux loin de l'énergie, de l'eau et des marchés, les thèmes d'aujourd'hui. Dans le doute, garde | |
 
 Tu ne sais pas écrire le mécanisme ? Rejette. Tu crains seulement que ça existe déjà ? Garde, et dis ton doute.
+
+**Le domaine n'est jamais un motif.** Le cosmos cherche partout : une bonne question de médecine, d'histoire ou de biologie se garde comme une question d'énergie. D'anciennes relectures disent « vrai trou, hors du
+domaine cherché » : ce motif ne sert plus. `python outils/wiki.py relecture` refuse de l'écrire dans un nouveau rendu ; une relecture déjà écrite avec lui, même par un ancien outil, reste admise.
 
 **Garder**, c'est faire une page par couple, déjà remplie des noms, des comptes et des titres :
 

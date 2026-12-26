@@ -24,7 +24,7 @@ atelier/                            tout ce qui n'est pas un sujet
   pistes/prob-….md                  pas encore de contrôle valable
   deja-faits/prob-….md              déjà traité, ou en cours ailleurs
   suivi/prob-…/                     leur suivi, avec les mêmes fichiers que dans le wiki
-  lots/lot-….json                   des couples de sujets à relire
+  lots/lot-….json                   des couples de sujets à relire ; « le » : le jour où « wiki.py lots » l'a écrit, absent des premiers
   suivi/lot-…/relecture-….md        l'avis d'un relecteur sur chaque couple d'un lot
   */README.md, index.json           les listes, faites par l'outil
   tableau.json                      ce que chaque compte a fait avancer, écrit par la machine ; il ne décide de rien

@@ -1,6 +1,6 @@
 # Le cosmos sur ton ordinateur
 
-Le cosmos est une carte de 312 millions de publications : quelles notions ont déjà été reliées, depuis quand, et lesquelles ne l'ont jamais été.
+Le cosmos est une carte de 312 millions de publications, de tous les domaines : quelles notions ont déjà été reliées, depuis quand, et lesquelles ne l'ont jamais été.
 L'édition portable contient toutes ces publications et tous leurs liens. Ta machine n'en garde qu'une petite partie ; le reste se lit par morceaux, au moment où une demande en a
 besoin. Les commandes et les réponses sont les mêmes que sur la grande machine où la carte a été faite.
 
@@ -78,6 +78,7 @@ lu au loin.
 
 Réponses de l'édition `cosmos-2026-12`, copiées d'un essai fait le 24/12/2026 avec la base seule sur le disque. Les temps sont ceux de cet essai, fait sans passer par internet : les tiens dépendront de ta liaison.
 Chaque réponse tient sur une ligne ; « […] » marque ce qui est coupé ici. Refaites plus tard, les mêmes demandes ne lisent plus rien en ligne.
+Ces exemples parlent du prix de l'électricité ; les mêmes commandes servent pour les notions de tous les autres domaines.
 
 **Ces deux notions ont-elles déjà été reliées ?** Oui : deux publications portent les deux, la première en 2013. (4 s, 0,1 Mo lu en ligne)
 

@@ -12,7 +12,12 @@ Tu trouves deux sujets qui devraient se parler et ne se parlent pas, tu en fais 
 | **proposer ta propre question** | la suite | cette page |
 | trouver des couples avec la carte entière | il faut l'édition du cosmos : 0,5 Go sur ton disque, le reste se lit en ligne | [CARTE.md](CARTE.md) |
 
+**D'où viennent les lots à relire.** Ceux d'aujourd'hui (décembre 2026) partent surtout d'économie, d'énergie et d'ingénierie : le projet a commencé là. Des lots de tous les domaines arrivent.
+`python outils/wiki.py taches relecture` dit le domaine de chaque lot, quand il en a un.
+
 ## Proposer ta propre question
+
+Elle peut venir de n'importe quel domaine de la recherche. Les exemples de cette page parlent d'énergie parce que le projet a commencé là.
 
 **1. Regarde ce qu'il y a déjà sur ton thème.** Les couples sont en anglais : donne aussi le mot anglais.
 
