@@ -455,8 +455,8 @@ const document = { activeElement: null, hidden: false }, t = lire(page, 'utf8'),
 const el = (nom, classe, ...d) => { const e = new Elt(nom, classe); e.append(...d.filter((x) => x !== null && x !== undefined && x !== '')); return e; }, bouton = (texte, faire) => Object.assign(el('button', '', texte), { onclick: faire });
 let reponse = { ok: true };
 const agir = async (...x) => { vus.push('agir ' + JSON.stringify(x)); return reponse; };
-new Function('M', 'L', '$', 'el', 'bouton', 'agir', 'choisir', 'choisis', 'document', 'setInterval', 'E', 'enCours', 'depotFaux', 'touche', 'version', 'reglages',
-  bloc('  const C = M.communaute;', '  // ----------------------------------------------------------------') + bloc('  function radio(', '  function version(groupe) {') + '\nthis.c = peindreCommunaute; this.r = peindreReglages;').call(globalThis, window.Lanceur.mots, window.Lanceur, $, el, bouton, agir, () => {}, new Set(), document, () => {}, E, () => false, null, 0, () => '', () => vus.push('reglages'));
+new Function('M', 'L', '$', 'el', 'bouton', 'agir', 'choisir', 'choisis', 'document', 'setInterval', 'E', 'enCours', 'depotFaux', 'touche', 'version', 'reglages', 'autour',
+  bloc('  const C = M.communaute;', '  // ----------------------------------------------------------------') + bloc('  function radio(', '  function version(groupe) {') + '\nthis.c = peindreCommunaute; this.r = peindreReglages;').call(globalThis, window.Lanceur.mots, window.Lanceur, $, el, bouton, agir, () => {}, new Set(), document, () => {}, E, () => false, null, 0, () => '', () => vus.push('reglages'), () => ({ accord: null }));      // autour : ce que dit le tableau du réseau, qui a sa case à côté de celle-ci
 const voir = (d) => d.l.filter((x) => typeof x !== 'string').map((x) => x.textContent), table = (d) => { const l = d.tous(); return l.filter((x) => x.nom === 'tbody').map((b) => b.l.map((r) => r.l.map((c) => c.textContent))); };
 (async () => {
   const d = $('communaute'), r = $('reglages'), sorties = [];
@@ -587,5 +587,5 @@ def test_les_mots_du_tableau():
     mots, cles, nom = json.loads(r.stdout)
     assert [set(x) for x in cles] == [set(T.PAS), set(T.COLONNES), set(T.COLONNES)] and nom[0] == 'Mon nom au tableau' and set(nom[1]) == {'avant', 'oui', 'non'}
     source = open(os.path.join(PAGE, 'mots.js'), encoding='utf-8').read()
-    dits = ''.join(re.findall("'((?:[^'\\\\]|\\\\.)*)'", source[source.index("titre: 'le tableau'"):source.index("  coupe: 'Le lanceur")]))
+    dits = ''.join(re.findall("'((?:[^'\\\\]|\\\\.)*)'", source[source.index("titre: 'le tableau'"):source.index("    reseau: {")]))      # après, ce sont les mots du réseau : eux parlent d'agents
     assert 'réponses qui tiennent' in dits and not re.search('solution|agents?|personnes|connect|en ligne|badge|jours de suite|jeton|temps', dits, re.I)

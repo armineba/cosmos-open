@@ -74,7 +74,7 @@ def test_a_la_fin_d_une_session_tout_part_seul(tmp_path, clone, monkeypatch):
 
 def test_la_fin_de_session_appelle_l_envoi_seul(tmp_path, clone, monkeypatch):
     L = pretes(tmp_path, clone, monkeypatch, n=1)
-    monkeypatch.setattr(L, 'chercher_du_neuf', lambda: None)
+    monkeypatch.setattr(L, 'chercher_du_neuf', lambda *a: None)
     L.apres_la_session()                                       # dans un fil à part : LANCER et ARRÊTER restent libres
     assert attendre(lambda: partis(tmp_path) == 1 and not L.seul) and L.etat['envoi']['seul'] and L.etat['envoi']['total'] == 1 and L.a_la_fin
 
@@ -132,7 +132,7 @@ def test_rien_ne_part_seul_quand_il_ne_faut_pas(tmp_path, clone, monkeypatch, ca
     elif cas == 'rien_de_du':
         L.dus = set()                                          # des colis sont prêts, mais aucun ne vient d'une session de ce lanceur : envoyés avant cette version, ou gardés exprès
     if cas in ('pas_de_session', 'session_refusee'):
-        monkeypatch.setattr(L, 'chercher_du_neuf', lambda: None)
+        monkeypatch.setattr(L, 'chercher_du_neuf', lambda *a: None)
         L.apres_la_session()                                   # seule une session finie fait partir ce qui est dû
         time.sleep(2)
     L.envoyer_seul() if cas not in ('pas_de_session', 'session_refusee') else None
@@ -162,6 +162,22 @@ def test_pas_plus_que_le_plafond_du_jour_meme_avec_un_clic(tmp_path, clone, monk
     L.partis = {k: [a, quand - 90000] for k, (a, quand) in L.partis.items()}      # le lendemain
     L.envoyer_seul()
     assert partis(tmp_path) == 3 and all(c['adresse'] for c in L.etat['envoi']['colis']) and not L.etat['envoi'].get('plein') and not L.colis
+
+
+def test_les_reservations_comptent_dans_le_plafond_du_jour(tmp_path, clone, monkeypatch):
+    """Une réservation est un ticket comme un autre : le dépôt la compte dans les vingt du jour. Sans elle dans le compte, un travail de trop partirait, et il ne serait pas contrôlé."""
+    L, t = pretes(tmp_path, clone, monkeypatch), int(time.time())
+    monkeypatch.setattr(la, 'ENVOIS_JOUR', 2)
+    L.reseau.garder(publies=[t - 90000, t - 60])               # celle d'hier ne compte plus, celle d'aujourd'hui oui
+    L.envoyer_seul()
+    e = L.etat['envoi']
+    assert partis(tmp_path) == 1 and L.du_jour() == 2 and e['plein'] and [bool(c['adresse']) for c in e['colis']] == [True, False]
+    L.envoyer_tout()                                           # ni au clic sur « tout envoyer », ni au clic sur ce colis
+    L.envoyer(e['colis'][1]['nom'])
+    assert partis(tmp_path) == 1 and len(L.colis) == 1
+    L.reseau.garder(publies=[t - 90000, t - 90000])            # la réservation a plus d'un jour : sa place revient au travail
+    L.envoyer_tout()
+    assert partis(tmp_path) == 2 and L.du_jour() == 2 and not L.colis
 
 
 def test_un_seul_envoi_de_tout_a_la_fois_et_la_liste_ne_bouge_pas(tmp_path, clone, monkeypatch):
@@ -444,7 +460,7 @@ def test_pendant_un_envoi_ni_mise_a_jour_ni_ecran_efface(tmp_path, clone, monkey
     L.poser('maj', phase='prete')
     faits = []
     monkeypatch.setattr(L, 'donner', lambda *a: faits.append(a))
-    monkeypatch.setattr(L, 'chercher_du_neuf', lambda: None)
+    monkeypatch.setattr(L, 'chercher_du_neuf', lambda *a: None)
     L.reglages = dict(L.reglages, averti=['claude'])
     L.choisi = {'cle': 'claude'}
     L.etat['agent'] = {'phase': 'trouve', 'cle': 'claude', 'mode': 'abonnement', 'connecte': True, 'argent': 'non', 'famille': 'officiel'}

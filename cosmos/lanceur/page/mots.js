@@ -16,7 +16,7 @@
   const go = (n) => un.format(n >= 10 ? Math.round(n) : n) + ' Go';
   const jour = (le) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(le); return !m ? String(le) : m[3] + '/' + m[2] + (+m[1] === new Date().getUTCFullYear() ? '' : '/' + m[1]); };      // un jour universel ; ce qui n'en est pas un reste tel quel
   const ilYA = (t) => { const s = Date.now() / 1000 - t; return typeof t !== 'number' || !(s >= 0 && s < 172800) ? null : s < 3600 ? 'il y a ' + Math.max(1, Math.floor(s / 60)) + ' min' : 'il y a ' + Math.floor(s / 3600) + ' h'; };      // sans heure, trop vieux, ou dans l'avenir : c'est la date qui se dit
-  const entre = ([le, t]) => ilYA(t) || jour(le);
+  const entre = ([le, t]) => ilYA(t) || jour(le), moment = (t) => ilYA(t) || quand(t);
   const PAS_ECRIT = 'git n\'arrive pas à écrire dans ce dossier. Regarde s\'il est protégé (une commande lancée ici avec « sudo », par exemple), si le disque est plein, ou si un autre git y travaille.';
   const OFFRES = { pro: 'Pro', max: 'Max', ultra: 'Ultra', plus: 'Plus', go: 'Go', free: 'gratuit' };
   const PARAMETRES = 'PARAMÈTRES';                             // le nom du bouton et de son panneau, cité ailleurs
@@ -105,6 +105,7 @@
       sansAgent: 'Il faut un agent connecté.', zip: 'Il faut une copie prise avec git.', maj: 'Une mise à jour se termine…', lecture: 'Je lis ce qu\'il te reste…', plein: 'Rien à donner pour l\'instant.', resoudre: 'Aucun sujet vérifié pour l\'instant.',
       agents: (n) => (n > 1 ? 'jusqu\'à ' + n + ' agents' : '1 agent'), file: 'Résoudre', choisis: (n) => 'Résoudre · ' + (n > 1 ? n + ' sujets' : '1 sujet'), chercher: 'Chercher',
       change: 'Quelque chose a changé. Regarde, puis relance.', envoi: 'Chaque travail fini par cette session part tout seul au wiki : public, sous ton nom GitHub.',
+      dire: 'Les autres voient sur quoi tes agents travaillent : un ticket public, sous ton nom GitHub.', envoiEtDire: 'Chaque travail fini par cette session part tout seul au wiki, et les autres voient sur quoi tes agents travaillent. Tout est public, sous ton nom GitHub.',
       essai: { aucun: 'Je vérifie d\'abord ce que ce modèle sait faire. Gratuit.', cours: (e) => (e.sur ? 'Question ' + e.fait + ' sur ' + e.sur : 'Le modèle se réveille…'),
         rate: (e) => 'Ce modèle se trompe trop : ' + e.justes + (e.justes < 2 ? ' réponse juste' : ' réponses justes') + ' sur ' + e.vus + '. Prends-en un plus grand.', panne: (e) => e.detail, resoudre: 'Résoudre est trop difficile pour un modèle local.' },
     },
@@ -162,6 +163,7 @@
       depot: 'WIKI SUR GITHUB', depotForme: 'compte/nom', depotFaux: 'Écris-le comme ceci : compte/nom',
       envoi: 'ENVOI AU WIKI', envoiSeul: 'Envoyer tout seul chaque travail fini',
       envoiDit: 'Dès qu\'un travail est fini, le lanceur l\'envoie lui-même : un ticket public, sous ton nom GitHub. Les autres le voient tout de suite. Ce qui était là avant, ou n\'a pas pu partir, attend ton clic. Décoche pour tout relire et envoyer toi-même.',
+      dire: 'Dire aux autres sur quoi mes agents travaillent', direDit: 'Un ticket public, sous ton nom GitHub. Il dit seulement quelles tâches sont en cours, et jusqu\'à quand : aucun texte, aucun nom de machine.',
       tableau: 'TABLEAU DE LA COMMUNAUTÉ', nom: 'Mon nom au tableau',      // la case, et sa phrase : jamais touchée, cochée, décochée
       nomDit: { avant: 'Ton nom GitHub sera écrit dans le tableau, que tout le monde peut lire. Les tickets que tu déposes sont déjà publics.', oui: 'Ton nom sera écrit à ton prochain dépôt accepté.', non: 'Ton nom partira à ton prochain dépôt accepté.' },
       theme: 'COULEURS', themes: { auto: 'auto', clair: 'clair', sombre: 'sombre' }, fermer: 'FERMER',
@@ -213,6 +215,15 @@
         pas: { question: 'question', contrôle: 'contrôle', 'déjà fait': 'déjà fait', relecture: 'relecture', 'démenti cherché': 'démenti cherché', contestation: 'contestation', réponse: 'réponse', 'calcul refait': 'calcul refait', plan: 'plan', 'lot relu': 'lot relu' },
       },
     },
+    reseau: {                                                  // ce que font les agents des autres : on ne voit que ceux qui le disent
+      titre: 'RÉSEAU', fermer: 'FERMER', quand: moment, lu: (t) => 'lu ' + moment(t),
+      autres: (e) => (e.phase === 'vieux' ? 'on ne sait plus ce que font les autres' : e.sessions ? plusieurs(e.sessions, 'autre session', 'autres sessions') + ' · ' + plusieurs(e.agents, 'agent', 'agents') : 'personne d\'autre pour l\'instant'),
+      recu: (r) => 'reçu des autres : ' + (r.pages ? plusieurs(r.pages, 'travail', 'travaux') : r.faute ? 'rien' : 'rien de nouveau') + ', ' + moment(r.quand),
+      fautes: { clic: 'La suite attend METTRE À JOUR.', conflit: 'Un fichier a changé ici et là-bas.', refus: 'GitHub a refusé. Nouvel essai à la prochaine session.', reseau: 'GitHub n\'a pas répondu à temps.', occupe: 'Le wiki était occupé.', registre: 'Leur branche porte autre chose que des travaux.', copie: 'Cette copie du cosmos ne peut pas recevoir.', panne: 'Une panne que je ne connais pas.' },
+      toi: 'toi', forces: { petit: 'petite session', moyen: 'session moyenne', gros: 'grosse session' },
+      visible: { oui: 'Ton ticket est ouvert : les autres te voient.', attend: 'Pas de ticket ouvert pour l\'instant : les autres ne te voient pas.', non: 'Les autres ne te voient pas. La case est dans ' + PARAMETRES + '.' },
+      seuls: 'On ne voit que ceux qui le disent.', plein: 'Il y en a peut-être d\'autres : je ne lis que les 100 derniers tickets.', compte: (n) => 'compte ' + n, sansMetier: 'tâche pas précisée', attend: 'ce que le wiki attend le plus',
+    },
     coupe: 'Le lanceur s\'est arrêté. Ferme cette fenêtre et relance-le.',
     expire: 'Cette adresse a déjà servi. Ferme cette fenêtre et relance le lanceur.',
   };
@@ -234,7 +245,7 @@
     const MOIS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];      // en lettres : 05/06 ne veut pas dire le même jour partout
     const jour = (le) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(le); return !m ? String(le) : +m[3] + ' ' + (MOIS[m[2] - 1] || m[2]) + (+m[1] === new Date().getUTCFullYear() ? '' : ' ' + m[1]); };
     const ilYA = (t) => { const s = Date.now() / 1000 - t; return typeof t !== 'number' || !(s >= 0 && s < 172800) ? null : s < 3600 ? Math.max(1, Math.floor(s / 60)) + ' min ago' : Math.floor(s / 3600) + ' h ago'; };
-    const entre = ([le, t]) => ilYA(t) || jour(le);
+    const entre = ([le, t]) => ilYA(t) || jour(le), moment = (t) => ilYA(t) || quand(t);
     const PAS_ECRIT = 'git cannot write to this folder. Check whether it is protected (by a command run here with "sudo", for example), whether the disk is full, or whether another git is working in it.';
     const OFFRES = { pro: 'Pro', max: 'Max', ultra: 'Ultra', plus: 'Plus', go: 'Go', free: 'free' };
     const PARAMETRES = 'SETTINGS', INCONNUE = 'A failure I do not know.';
@@ -377,6 +388,7 @@
         sansAgent: 'You need an agent that is signed in.', zip: 'You need a copy made with git.', maj: 'An update is finishing…', lecture: 'Reading how much you have left…', plein: 'Nothing to give for now.', resoudre: 'No checked subject for now.',
         agents: (n) => (n > 1 ? 'up to ' + n + ' agents' : '1 agent'), file: 'Answer', choisis: (n) => 'Answer · ' + plusieurs(n, 'subject', 'subjects'), chercher: 'Search',
         change: 'Something has changed. Have a look, then start again.', envoi: 'Each piece of work this session finishes is sent to the wiki by itself: public, under your GitHub name.',
+        dire: 'Others see what your agents are working on: a public issue, under your GitHub name.', envoiEtDire: 'Each piece of work this session finishes is sent to the wiki by itself, and others see what your agents are working on. All of it is public, under your GitHub name.',
         essai: { aucun: 'First, I test what this model can do. Free.', cours: (e) => (e.sur ? 'Question ' + e.fait + ' of ' + e.sur : 'The model is waking up…'),
           rate: (e) => 'This model makes too many mistakes: ' + plusieurs(e.justes, 'right answer', 'right answers') + ' out of ' + e.vus + '. Pick a bigger one.', panne: (e) => dit(e, e.detail, '.'), resoudre: 'Answering is too hard for a local model.' },
       },
@@ -434,6 +446,7 @@
         depot: 'WIKI ON GITHUB', depotForme: 'account/name', depotFaux: 'Write it like this: account/name',
         envoi: 'SENDING TO THE WIKI', envoiSeul: 'Send each finished piece of work automatically',
         envoiDit: 'As soon as a piece of work is finished, the launcher sends it itself: a public issue, under your GitHub name. Others see it at once. What was there before, or could not be sent, waits for your click. Untick to read everything and send it yourself.',
+        dire: 'Tell others what my agents are working on', direDit: 'A public issue, under your GitHub name. It only says which tasks are in progress, and until when: no text, no computer name.',
         tableau: 'COMMUNITY BOARD', nom: 'My name on the board',
         nomDit: { avant: 'Your GitHub name will be written on the board, which anyone can read. The issues you submit are already public.', oui: 'Your name will be written with your next accepted submission.', non: 'Your name will be removed with your next accepted submission.' },
         theme: 'COLOURS', themes: { auto: 'auto', clair: 'light', sombre: 'dark' }, fermer: 'CLOSE',
@@ -484,6 +497,15 @@
           relais: 'the relay', personne: 'checked by no one', controlee: 'your question has been checked', avantTickets: 'before the issues', entreLe: (x) => 'entered ' + (ilYA(x[1]) || 'on ' + jour(x[0])),
           pas: { question: 'question', contrôle: 'check', 'déjà fait': 'already done', relecture: 'review', 'démenti cherché': 'refutation attempt', contestation: 'dispute', réponse: 'answer', 'calcul refait': 'calculation redone', plan: 'plan', 'lot relu': 'batch reviewed' },
         },
+      },
+      reseau: {
+        titre: 'NETWORK', fermer: 'CLOSE', quand: moment, lu: (t) => 'read ' + moment(t),
+        autres: (e) => (e.phase === 'vieux' ? 'what others are doing is no longer known' : e.sessions ? plusieurs(e.sessions, 'other session', 'other sessions') + ' · ' + plusieurs(e.agents, 'agent', 'agents') : 'no one else for now'),
+        recu: (r) => 'received from others: ' + (r.pages ? plusieurs(r.pages, 'piece of work', 'pieces of work') : r.faute ? 'nothing' : 'nothing new') + ', ' + moment(r.quand),
+        fautes: { clic: 'The rest is waiting for UPDATE.', conflit: 'A file has changed both here and there.', refus: 'GitHub refused. I will try again next session.', reseau: 'GitHub did not answer in time.', occupe: 'The wiki was busy.', registre: 'Their branch holds something other than work.', copie: 'This copy of the cosmos cannot receive.', panne: INCONNUE },
+        toi: 'you', forces: { petit: 'small session', moyen: 'medium session', gros: 'large session' },
+        visible: { oui: 'Your issue is open: others can see you.', attend: 'No issue open for now: others cannot see you.', non: 'Others cannot see you. The box is in ' + PARAMETRES + '.' },
+        seuls: 'You only see those who say so.', plein: 'There may be more: I only read the last 100 issues.', compte: (n) => 'account ' + n, sansMetier: 'task not given', attend: 'what the wiki needs most',
       },
       coupe: 'The launcher has stopped. Close this window and start it again.',
       expire: 'This address has already been used. Close this window and start the launcher again.',
