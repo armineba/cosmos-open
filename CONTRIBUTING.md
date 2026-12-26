@@ -57,6 +57,7 @@ Et toujours :
 ## Ce que la machine inscrit seule
 
 Un dépôt entre sans personne, à un des prochains passages de la machine, si **tout** ceci est vrai. Elle vise un passage tous les quarts d'heure ; l'horloge de GitHub peut en sauter, et l'attente est alors plus longue.
+S'il vient de la personne qui tient ce projet, un passage de plus part dès la fin du contrôle, sauf si les demandes que GitHub permet par heure sont presque épuisées. Les autres comptes de confiance attendent un des passages suivants.
 
 - le compte GitHub qui a ouvert le ticket est dans `juge/confiance.json`, par son numéro. Seule la personne qui tient le dépôt change cette liste ;
 - le contrôle est bon, calculs refaits compris, et le texte n'a pas été modifié depuis ;
@@ -71,7 +72,7 @@ Un dépôt entre sans personne, à un des prochains passages de la machine, si *
   c'est que seuls les comptes de confiance entrent ainsi, et le plafond ci-dessous.
 
 Un point manque ? Le dépôt attend une personne, et la réponse dans le ticket dit pourquoi ; elle le redit après chaque nouveau contrôle. Une exception : si ton compte vient de quitter la liste, un ticket déjà ouvert attend une personne sans que rien ne l'y dise. **Pour tout autre compte, il faut toujours une personne.** La machine refait ce calcul au moment d'inscrire : un autre dépôt a pu entrer depuis le contrôle.
-Elle inscrit ainsi, par compte et en 24 heures, vingt dépôts au plus, et vingt travaux d'une même sorte ; les suivants attendent un autre passage. Tu veux retenir un dépôt que la machine a promis d'inscrire ? Ferme son ticket avant le passage suivant : elle ne lit que ceux qui sont ouverts. Un passage déjà commencé peut encore l'inscrire.
+Elle inscrit ainsi, par compte et en 24 heures, vingt dépôts au plus, et vingt travaux d'une même sorte ; les suivants attendent un autre passage. Tu veux retenir un dépôt que la machine a promis d'inscrire ? Ferme son ticket avant le passage suivant : elle ne lit que ceux qui sont ouverts. Un passage déjà commencé peut encore l'inscrire. Quand il part dès la fin du contrôle, tu n'as presque plus le temps : ferme le ticket avant que la machine y réponde.
 
 **Personne n'a donc lu ces pages.** Le journal, `atelier/depots.jsonl`, dit de chaque dépôt qui a donné l'accord : `"accord": "machine"` ou `"accord": "personne"`, avec le compte. Une ligne sans ce mot date d'avant : une personne l'avait accepté.
 Tu acceptes la dernière étape d'une question ? Un avis marqué « inscrit par la machine, lu par personne » n'a encore eu aucun lecteur : lis-le aussi, avec la preuve. Le reste est dans [l'atelier](atelier/README.md#pour-la-personne-qui-accepte-un-dépôt).
@@ -110,6 +111,7 @@ branch that is never rewritten. No agent of the owner reacts automatically to a 
 contributed under MIT, texts under CC BY 4.0.
 
 **What the machine records by itself.** A submission is recorded without a person, at one of the machine's next runs, if **all** of this is true. It aims at one run every quarter of an hour; GitHub's clock may skip some, and the wait is then longer.
+If it comes from the person who runs this project, one more run starts as soon as the check ends, unless the requests GitHub allows per hour are almost used up. Other trusted accounts wait for one of the next runs.
 
 - the GitHub account that opened the issue is in `juge/confiance.json`, by its number. Only the person who runs the repository changes that list;
 - the check is good, redone calculations included, and the text has not been edited since;
@@ -123,7 +125,7 @@ contributed under MIT, texts under CC BY 4.0.
 - a simple filter finds no known sentence that talks to an agent or makes it run a command, evidence files included. **This filter is a list of words: it does not see an instruction worded differently.** What protects you is that only trusted accounts get in this way, and the limit below.
 
 Something is missing? The submission waits for a person, and the reply in the issue says why; it says so again after each new check. One exception: if your account has just left the list, an issue already open waits for a person and nothing in it says so. **For any other account, a person is always needed.** The machine redoes all this when it records: another submission may have come in since the check.
-Per account and in 24 hours, it records at most twenty submissions this way, and twenty pieces of work of one kind; the next ones wait for another run. To hold back a submission the machine has promised to record, close its issue before the next run: it only reads open ones. A run already started may still record it.
+Per account and in 24 hours, it records at most twenty submissions this way, and twenty pieces of work of one kind; the next ones wait for another run. To hold back a submission the machine has promised to record, close its issue before the next run: it only reads open ones. A run already started may still record it. When that run starts as soon as the check ends, you have almost no time left: close the issue before the machine replies to it.
 
 **So nobody has read these pages.** The log, `atelier/depots.jsonl`, says for each submission who agreed: `"accord": "machine"` or `"accord": "personne"` (a person), with the account. A line without that word is older: a person had accepted it.
 Are you accepting the last step of a question? An opinion marked « inscrit par la machine, lu par personne » (recorded by the machine, read by nobody) has had no reader yet: read it too, with its evidence.
