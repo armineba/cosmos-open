@@ -16,7 +16,7 @@ RACINE = os.path.dirname(os.path.dirname(ICI))
 DOSSIER = os.path.join(RACINE, '.github', 'workflows')
 FICHIERS = ['controle.yml', 'inscrire.yml', 'juger.yml', 'portier.yml']
 DECLENCHEURS = {'controle.yml': {'pull_request'}, 'juger.yml': {'issues', 'issue_comment'}, 'portier.yml': {'issues', 'issue_comment', 'schedule', 'workflow_dispatch'},
-                'inscrire.yml': {'push', 'issue_comment', 'schedule', 'workflow_dispatch'}}
+                'inscrire.yml': {'push', 'issue_comment', 'schedule', 'workflow_dispatch', 'workflow_run'}}
 DROITS = {'controle.yml': {'controle': {'contents': 'read'}}, 'inscrire.yml': {'inscrire': {'contents': 'write', 'issues': 'write'}},
           'juger.yml': {'trier': {'contents': 'read', 'issues': 'read', 'actions': 'read'}, 'juger': {'contents': 'read'}, 'repondre': {'contents': 'read', 'issues': 'write'}},
           'portier.yml': {'portier': {'contents': 'read', 'issues': 'write', 'pull-requests': 'write'}}}
@@ -58,13 +58,52 @@ def test_ce_qui_est_appele_existe(nom):
 @pytest.mark.parametrize('nom', FICHIERS)
 def test_les_droits_ne_bougent_pas(nom):
     texte, j, quand = lire(nom)
-    assert set(quand) == DECLENCHEURS[nom]                    # ni pull_request_target, ni workflow_run
+    assert set(quand) == DECLENCHEURS[nom]                    # jamais pull_request_target ; workflow_run pour l'inscription seule : les trois essais suivants, et test_juge.py pour qui le lance
     assert j['permissions'] == {} and {t: x['permissions'] for t, x in j['jobs'].items()} == DROITS[nom]
     assert 'secrets.' not in texte and all('timeout-minutes' in t and t['runs-on'] == 'ubuntu-24.04' for t in j['jobs'].values())
     for tache, e in etapes(j):
         assert 'uses' not in e and '${{' not in e['run'], tache                 # ni programme d'un autre, ni texte d'un inconnu collé dans une commande
         if 'write' in str(j['jobs'][tache]['permissions']):
             assert not re.search(r'juger\.py|rustup|faire_bibliotheque|pip install|unshare', e['run']), tache          # qui peut écrire ne lance rien d'un inconnu
+
+
+def test_l_inscription_ne_suit_que_la_fin_du_juge():
+    """Par son nom : changé d'un seul côté, plus aucun passage ne partirait, et rien ne le dirait."""
+    assert lire('inscrire.yml')[2]['workflow_run'] == {'workflows': [lire('juger.yml')[1]['name']], 'types': ['completed']}
+    assert [lire(n)[1]['name'] for n in FICHIERS].count('juger') == 1
+
+
+def test_rien_de_l_evenement_n_entre_dans_un_passage():
+    """Titre du ticket, branche, message : l'événement en porte, écrits par n'importe qui. Le passage n'en compare que trois champs, avant de partir ; ses commandes ne connaissent que ces quatre variables, et ne prennent
+    ni l'événement entier, ni un fichier laissé par le contrôle."""
+    _, j, _ = lire('inscrire.yml')
+    tache = j['jobs']['inscrire']
+    portes = j['concurrency'].pop('group'), tache.pop('if')
+    for porte in portes:
+        assert set(re.findall(r'workflow_run\.([\w.]+)', porte)) == {'actor.login', 'conclusion', 'event'}
+    assert set(re.findall(r'\$\{\{ *(.*?) *\}\}', str(j))) == {'github.repository', 'github.token', 'github.event.issue.number || inputs.numero', '!cancelled()'}
+    commandes = '\n'.join(e['run'] for e in tache['steps'])
+    assert set(re.findall(r'\$\{?(\w+)', commandes)) == {'DEPOT', 'NUMERO', 'GITHUB_EVENT_NAME', 'code'} and not re.search(r'printenv|artifact|run download|\bruns?/|event\.json', commandes)
+    assert set(re.findall(r'GITHUB_\w+', commandes)) == {'GITHUB_EVENT_NAME'} and not re.search(r'python3 (?!code/)|\benv\b(?! -u GH_TOKEN python3 code/)', commandes)           # ni par python, ni par la liste des variables
+
+
+def test_la_porte_et_le_budget_sont_ecrits_au_mot_pres():
+    """« startsWith » ou « contains » à la place de « == », et « chef2 », un nom que n'importe qui peut prendre, passait pour « chef ». Une fin ou un événement de plus, un autre compteur du site : aucun essai ne tombait.
+    Et un passage annulé en route perdrait ses réponses."""
+    _, j, _ = lire('inscrire.yml')
+    porte = ("(github.event.workflow_run.actor.login == github.repository_owner && github.event.workflow_run.conclusion == 'success' && "
+             "contains(fromJSON('[\"issues\", \"issue_comment\"]'), github.event.workflow_run.event))")
+    for x in (j['concurrency']['group'], j['jobs']['inscrire']['if']):
+        assert ' '.join(x.split()).count(porte) == 1 and x.count('github.event.workflow_run') == 3
+    assert set(j['concurrency']) == {'group', 'queue'} and 'concurrency' not in j['jobs']['inscrire']               # pas de « cancel-in-progress »
+    assert j['jobs']['inscrire']['steps'][0]['run'].count('! [ "$(timeout 20 gh api rate_limit --jq .resources.core.remaining)" -ge 600 ]') == 1
+
+
+def test_les_deux_langues_disent_quand_un_passage_part_et_le_temps_qui_reste():
+    with open(os.path.join(RACINE, 'CONTRIBUTING.md'), encoding='utf-8') as f:
+        francais, anglais = f.read().split('\n## In English\n')
+    assert francais.count('dès la fin du contrôle') == 2 and 'ferme le ticket avant que la machine y réponde' in francais
+    assert anglais.count('as soon as the check ends') == 2 and 'close the issue before the machine replies to it' in anglais
 
 
 def test_le_tableau_ne_gene_pas_l_inscription():
