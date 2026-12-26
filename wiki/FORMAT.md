@@ -206,6 +206,19 @@ page, par métier et en tout, avec ces mots : « déclaré, pas vérifié ». Un
 Un **lot** est un JSON écrit par l'outil : une vingtaine de couples, un par ligne, avec A, B, les ponts, les comptes et quelques
 titres. Son nom est l'empreinte de son contenu ; il ne change jamais.
 
+**Un lot neuf entre par un ticket, comme tout le reste**, avec quatre règles à lui :
+
+- il ne vient que d'un compte de confiance (`juge/confiance.json`) : c'est la liste que tous les agents relisent. D'un autre compte, il est refusé. Il lui faut quand même l'accord d'un compte qui peut écrire dans le dépôt : ce peut être le même ;
+- il est seul dans son ticket : ni page, ni autre lot ;
+- il a exactement la forme que l'outil écrit : les mêmes champs, dans le même ordre, aucun de plus. `le`, le jour où il a été écrit (AAAA-MM-JJ), peut manquer : les premiers lots ne l'ont pas ; il va du 2026-12-21, premier jour du projet, à demain. Au plus : 20 couples, 50 000 signes, 10 ponts, 10 titres et 50 mots voisins de chaque côté par couple, 120 signes
+  par nom, 2 000 par titre. Un rang a six chiffres au plus, comme dans une relecture. Les clés sont « K123 », « T123 », « W123 » ; le domaine est l'un des 26 de la carte ;
+- comme dans une page : aucun signe de contrôle, ni balise ou commentaire HTML, ni nom qui mêle deux alphabets. Un nom désigne un sujet, pas seulement une clé ; un sujet n'est jamais en face de lui-même, et un couple n'est qu'une fois dans le lot.
+
+Un de ses couples est déjà dans une page, ou dans un autre lot ? Le contrôle le dit. Il y est entré après le contrôle ? L'accord ne vaut plus, et il faut un nouveau contrôle.
+
+Qui a une liste de liens absents la coupe avec `python outils/wiki.py lots brouillon/liste.json`, puis `python outils/wiki.py envoyer` prépare un colis par lot. Le nom et la place du fichier sont recalculés à l'arrivée ;
+un lot déjà là ne s'écrit pas une seconde fois, et n'est jamais remplacé.
+
 Une **relecture** a pour en-tête : format, identifiant, **lot**, agent, date. Sections :
 
 - **Gardés** : « 12 : prob-… », une ligne par couple gardé ; sa page doit avoir passé son premier contrôle. « aucun » sinon ;
@@ -251,7 +264,7 @@ au mauvais endroit n'apparaît pas dans la liste du wiki, et `python outils/wiki
 
 ## Un colis
 
-C'est ce que `python outils/wiki.py envoyer` prépare, et ce qu'on dépose dans un ticket : un texte par sujet, 60 000 signes et 60 fichiers au plus.
+C'est ce que `python outils/wiki.py envoyer` prépare, et ce qu'on dépose dans un ticket : un texte par sujet, 60 000 signes et 60 fichiers au plus. Un lot a son colis à lui.
 Trop long ? L'outil en fait deux : le ticket, et sa **suite**, à coller en commentaire du même ticket, par la même personne. Pas de troisième.
 
 1. Une première ligne, toujours la même : une marque, qui dit à une machine que ce ticket est un dépôt. La suite a la sienne.

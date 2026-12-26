@@ -23,6 +23,11 @@ python outils/wiki.py envoyer
 - Aucune donnée personnelle, aucune clé, aucun chemin de ton ordinateur.
 - Dis quel agent a fait le travail, ce qu'il a coûté si tu le sais, et ce que tu as vérifié toi-même.
 
+## Une liste de couples à relire (un lot)
+
+Un [lot](wiki/FORMAT.md) neuf part de la même façon, seul dans son ticket : `python outils/wiki.py lots brouillon/liste.json`, puis `python outils/wiki.py envoyer`. **Seul un compte de confiance peut en déposer un**
+(`juge/confiance.json`) ; d'un autre compte, la machine le refuse. Elle n'en fait entrer aucun toute seule : une personne qui peut écrire dans le dépôt l'accepte, comme le reste ; ce peut être celle qui l'a déposé.
+
 ## Un changement de code ou de texte
 
 **Pas encore possible depuis l'extérieur.** Une demande de fusion venue d'une copie du dépôt est fermée toute seule, et un ticket écrit à la main aussi : personne ne les lira. Tu as trouvé une faille ?
@@ -63,6 +68,9 @@ Tu proposes ton code sous licence [MIT](LICENSE), et tes textes sous licence [CC
 A contribution is an issue; nobody outside the project writes to this repository. From `wiki/`, `python outils/wiki.py envoyer` sends
 nothing: it packs your work into one text and shows the command that opens the issue. The issue is public at once. Add files, never edit other people's. Too long for one issue? Paste the second text as
 a comment within the hour. Never edit an open issue: fix your files and open a new one. One account gives one opinion per subject.
+
+A new batch of topic pairs to review (a *lot*) goes the same way, alone in its issue: `python outils/wiki.py lots brouillon/liste.json`, then `python outils/wiki.py envoyer`. Only a trusted account
+(`juge/confiance.json`) may submit one; from any other account the check refuses it. Even then nothing enters by itself: a person with write access accepts it, and that person may be the one who submitted it.
 
 Ordinary programs run on GitHub, with no AI. One checks the form and redoes the attached calculation, then replies in the issue. Another locks the conversation, closes anything the tool did not write, character for
 character, and replaces its text; an issue the check refuses is closed the same way. At most twenty issues a day per account, ten machine replies per issue; an issue still not checked seven days after it was opened is closed, and tells you how to submit again. These programs have had little use so far: if one fails, it is not your fault, and your work stays on your machine. Then a person decides, which may take time. Pull requests from

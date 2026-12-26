@@ -13,7 +13,9 @@ Un accord est un commentaire qui contient une seule ligne, « /admettre » et l'
   - ce verdict dit tout ce que l'inscription change dans le wiki : si un autre dépôt est entré depuis et que celui-ci en fait maintenant plus, il faut un nouveau contrôle ;
   - le texte du ticket, avec sa suite s'il en a une, est encore celui-là. Il est lu une seule fois : ce qui est contrôlé est ce qui est écrit ;
   - ce texte n'a pas été modifié depuis ce verdict, même pour revenir au même. Sinon un auteur montrait un autre texte le temps de l'accord, puis remettait le premier. Le site en garde la date ;
-  - ce verdict dit de chaque calcul qu'il a été refait, et le compte qui dépose n'a pas déjà donné sa voix sur le même sujet.
+  - ce verdict dit de chaque calcul qu'il a été refait, et le compte qui dépose n'a pas déjà donné sa voix sur le même sujet ;
+  - s'il porte un lot de couples, le compte qui dépose est un compte de confiance. Lui aussi attend un accord, et rien n'empêche que ce soit le sien :
+    un compte de confiance qui a le droit d'écrire dans le dépôt peut faire entrer un lot à lui seul, comme il le peut d'une page.
 
 Chaque passage traite d'abord le ticket qui l'a lancé, puis les autres tickets acceptés, du plus ancien au plus récent : si une exécution se perd, la suivante fait son travail, et il y en a une toutes les six heures. Un ticket
 illisible est sauté et nommé, il n'arrête pas les autres. Chaque dépôt fait un commit à part dans le registre ; l'envoi du registre se fait ailleurs.
@@ -88,7 +90,8 @@ def inscrire(ticket, registre):
         return 'sans verdict', 'Un accord a été donné, mais le verdict de la machine ne dit pas que chaque calcul a été refait. Rien n\'est inscrit. ' + J.RELANCE
     wiki = os.path.join(registre, 'wiki')
     avant = W.Wiki(wiki)
-    ecrits, fautes = ([], [faute]) if faute else W.poser(avant, fichiers)
+    fautes = [faute] if faute else J.compte_refuse(wiki, fichiers, J.compte_de(ticket))
+    ecrits, fautes = ([], fautes) if fautes else W.poser(avant, fichiers)
     if not fautes:
         fautes = J.voix_en_trop(W.Wiki(wiki), ecrits, J.compte_de(ticket))                                  # refait ici : un autre ticket du même compte a pu entrer depuis le verdict
         if fautes:
@@ -108,16 +111,17 @@ def inscrire(ticket, registre):
         raise RuntimeError('%s échoue : %s' % (quoi, ' ; '.join(dit)[:500]))
     w = W.Wiki(wiki)
     sujets = sorted({W.sujet_de(w, p) for g in W.GENRES for p in w.pages[g] if os.path.basename(p.chemin) in fichiers})
-    tus = [x for x in J.effets(avant, w, sujets) if J.devenir(*x) not in verdict]                         # quatre dépôts jugés ensemble : aucun verdict ne pouvait dire ce que fait le dernier
+    dits = [J.devenir(*x) for x in J.effets(avant, w, sujets)] + J.deja_connus(avant, fichiers)
+    tus = [x for x in dits if x not in verdict]                                                           # quatre dépôts jugés ensemble : aucun verdict ne pouvait dire ce que fait le dernier ; ni, de deux lots, qu'ils portent les mêmes couples
     if tus:
         defaire(registre)
         return 'effet change', 'Un accord a été donné, mais un autre dépôt est entré depuis le verdict, et celui-ci fait maintenant autre chose que ce que le verdict disait : %s. Rien n\'est inscrit. %s' \
-                               % (' ; '.join(J.devenir(*x) for x in tus), J.RELANCE)
+                               % (' ; '.join(x.rstrip('.') for x in tus), J.RELANCE)
     git(registre, 'add', '-A', '--', 'wiki', 'atelier')
     if ignores(registre):                                                                                  # bon ici, faux dans tout clone : personne ne le verrait avant le dépôt suivant
         raise RuntimeError('git laisse de côté %s : un « .gitignore » l\'écarte' % ', '.join(ignores(registre)[:5]))
-    git(registre, 'commit', '-q', '-m', 'Ticket %d : %s' % (int(ticket.get('number') or 0), ', '.join(x[:-3] for x in sorted(fichiers) if '/' not in x)[:180]))
-    ou = {i: W.OU[w.prob[i].chemin.rsplit('/', 1)[0]] for i in sujets if i in w.prob}
+    git(registre, 'commit', '-q', '-m', 'Ticket %d : %s' % (int(ticket.get('number') or 0), ', '.join(os.path.splitext(x)[0] for x in sorted(fichiers) if '/' not in x)[:180]))
+    ou = {**{i: W.OU[w.prob[i].chemin.rsplit('/', 1)[0]] for i in sujets if i in w.prob}, **{x[:-5]: 'lot à relire' for x in fichiers if W.est_lot(x)}}
     return 'inscrit', 'Inscrit dans le registre. Merci.' + ''.join(' `%s` : %s.' % x for x in ou.items())
 
 
