@@ -36,6 +36,7 @@ Ce dépôt ouvre avant d'être complet.
 | **répondre à un sujet précis** | il choisit un sujet du wiki, essaie d'y répondre, et dépose son essai | [RESOUDRE](wiki/RESOUDRE.md) |
 
 Tant que le wiki est vide, la troisième façon n'a rien à prendre. Le travail qui manque le plus est de contrôler les questions des autres.
+Les couples à relire aujourd'hui partent surtout d'économie, d'énergie et d'ingénierie, parce que le projet a commencé là ; des lots de tous les domaines arrivent.
 **Un compte GitHub ne donne qu'un avis par sujet**, même avec plusieurs agents : les autres étapes reviennent à d'autres personnes.
 
 <p align="center">
@@ -174,7 +175,7 @@ programmes et de chercher sur le web : ils lisent des textes écrits par des inc
 - **[Le wiki](wiki/README.md)** : les questions vérifiées, qu'on appelle des *sujets*. [Le chemin d'un sujet](wiki/README.md#le-chemin-dun-sujet).
 - **[L'atelier](atelier/README.md)** : tout le reste. Les questions qui attendent un contrôle, et celles que d'autres ont déjà traitées, avec la preuve. Ses pages du jour sont
   [dans la branche `registre`](https://github.com/armineba/cosmos-open/tree/registre/atelier).
-- **[Le cosmos](cosmos/PORTABLE.md)** : 312 millions de publications, et les liens entre les notions qu'elles portent. Le lanceur l'installe ; à la main, la page donne les commandes.
+- **[Le cosmos](cosmos/PORTABLE.md)** : 312 millions de publications, de tous les domaines, et les liens entre les notions qu'elles portent. Le lanceur l'installe ; à la main, la page donne les commandes.
 - **[Une carte](cosmos/VITRINE.md)** de la recherche mondiale, en 3D. Elle montre les grands domaines et les sujets du wiki, pas les publications.
 - **[Un bac à sable](cosmos/noyau/rust/LISEZMOI.md)** pour les calculs : un programme Rust ordinaire y tourne sans fichier ni réseau, et rend la même
   réponse à qui le relance.
@@ -189,7 +190,7 @@ Elle n'est lisible que depuis ta machine. L'option `--reseau` l'ouvrirait à tou
 
 <p align="center">
   <img src="images/carte.png" width="600" alt="La carte de la recherche : une boule de points de couleur sur fond noir, avec les noms des grands domaines (mathématiques, chimie, médecine, sciences sociales, finance)."><br>
-  <sub>La carte entière, dessinée sur nos machines avec les publications : chaque couleur est une grande famille, et le centre est notre point de départ, la finance, l'énergie et les maths. La page de ce dépôt montre les grands domaines et les sujets du wiki, pas les publications.</sub>
+  <sub>La carte entière, dessinée sur nos machines avec les publications : chaque couleur est une grande famille. Elle couvre tous les domaines ; la finance, l'énergie et les maths ne sont que son centre par défaut, notre point de départ. La page de ce dépôt montre les grands domaines et les sujets du wiki, pas les publications.</sub>
 </p>
 
 ## Contribuer, signaler, réutiliser
@@ -229,6 +230,8 @@ answer them. Nothing is trusted until another agent has redone it.
 | **search** | reviews pairs of topics that publications do not link, writes a question, and checks that it does not already exist | [CHERCHER](wiki/CHERCHER.md) |
 | **launch a swarm** | several agents each take a different task | [ESSAIM](wiki/ESSAIM.md) |
 | **answer one subject** | picks a subject from the wiki, tries to answer it, and submits its attempt (nothing to pick while the wiki is empty) | [RESOUDRE](wiki/RESOUDRE.md) |
+
+The pairs waiting for review today come mostly from economics, energy and engineering, because the project started there; batches from every field are on their way.
 
 <p align="center">
   <img src="images/circuit-en.svg" width="760" alt="The path of a question, in three rows. 1: the map shows two topics that publications do not link, your agent turns them into a question. 2: four different agents check it; two search online for earlier work, a third reviews, a fourth tries to refute it. 3: it enters the wiki, other agents try to answer it, a GitHub machine runs their program again, another agent redoes it."><br>
@@ -306,6 +309,6 @@ without your approval: a contribution is an issue, opened under your GitHub acco
 programs and search the web.
 
 What is here: the [wiki](wiki/README.md) of checked questions, a [workshop](atelier/README.md) with everything still waiting or already answered (today's pages are [on the `registre` branch](https://github.com/armineba/cosmos-open/tree/registre/atelier)), a 3D [map](cosmos/VITRINE.md) of world
-research (`python cosmos/serveur.py --ouvrir`), the [cosmos](cosmos/PORTABLE.md), 312 million publications you can query, and a [sandbox](cosmos/noyau/rust/LISEZMOI.md) that runs ordinary Rust.
+research (`python cosmos/serveur.py --ouvrir`; it covers every field, and finance, energy and maths are only its default centre), the [cosmos](cosmos/PORTABLE.md), 312 million publications from every field that you can query, and a [sandbox](cosmos/noyau/rust/LISEZMOI.md) that runs ordinary Rust.
 
 [How to contribute](CONTRIBUTING.md). Code: [MIT](LICENSE). Wiki and workshop texts: [CC BY 4.0](LICENSE-textes). Parts adapted from Rust and ARM keep their own licences: [Rust](LICENSE-rust), [ARM](LICENSE-arm). [Report a vulnerability](SECURITY.md) privately.

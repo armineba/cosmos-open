@@ -1784,11 +1784,281 @@ def test_lire_un_lot_en_clair(lot):
 
 
 def test_motifs_de_la_consigne_et_de_l_outil(lot):
-    """Le tableau de la consigne et l'outil ont les mêmes motifs ; « aucun mécanisme trouvé » en est un."""
+    """Le tableau de la consigne et l'outil ont les mêmes motifs, sauf celui qui ne sert plus ; « aucun mécanisme trouvé » en est un."""
     with open(os.path.join(WIKI, 'consignes', 'relecture.md'), encoding='utf-8') as h:
         tableau = re.search(r'\| Motif, à écrire tel quel.*?\n\n', h.read(), re.S).group(0)
-    assert {l.split('|')[1].strip() for l in tableau.strip().split('\n')[2:]} == set(W.MOTIFS)
+    assert W.HORS_DOMAINE in W.MOTIFS and {l.split('|')[1].strip() for l in tableau.strip().split('\n')[2:]} == set(W.MOTIFS) - {W.HORS_DOMAINE}
     assert relire(lot, **{'Gardés': 'aucun', 'Rejetés': '1, 2, 3 : aucun mécanisme trouvé'})[0] == 0
+
+
+@pytest.mark.parametrize('ecrit', ['3 : vrai trou, hors du domaine cherché', '3 : vrai trou, hors du domaine cherché ; loin des marchés', '3: vrai trou, hors du domaine cherché;'])
+def test_une_bonne_question_ne_se_jette_plus_pour_son_domaine(lot, ecrit):
+    """Un nouveau rejet avec ce motif est refusé, et rien n'est écrit ; une relecture déjà déposée qui le porte se relit toujours, sans une faute."""
+    code, sortie = relire(lot, **{'Rejetés': ['1, 2 : même mot, deux sens', ecrit]})
+    assert code == 1 and 'ce motif ne sert plus, le cosmos cherche dans tous les domaines' in sortie and "rien n'a été écrit" in sortie and not W.Wiki(lot.d).pages['relecture'], sortie
+    code, sortie = relire(lot, **{'Rejetés': ['1, 2 : même mot, deux sens', '3 : vrai trou, hors domaine']})
+    assert code == 1 and 'inconnu (voulais-tu « vrai trou' not in sortie, sortie                 # un motif presque pareil : l'outil ne propose pas celui qu'il refuse
+    titre, valeurs, fautes = W.lire_champs('relecture', {'lot': lot.lot, 'agent': 'essai-l', 'date': '2026-12-20', 'Gardés': 'aucun', 'Rejetés': ['1, 2 : même mot, deux sens', ecrit]})
+    texte = W.ecrire('relecture', titre, valeurs)                          # comme les relectures d'avant cette règle : le fichier est déjà là
+    p = W.controler(W.lire('relecture', texte), texte)
+    lot.ecrire('../atelier/suivi/%s/%s.md' % (lot.lot, p['identifiant']), texte)
+    code, sortie = lot.lancer('verifier')
+    assert fautes == [] and code == 0 and [t['identifiant'] for t in W.Wiki(lot.d).pages['relecture']] == [p['identifiant']], sortie
+
+
+def poser_relecture(bac, lot, rejets, date='2026-12-20', agent='essai-l'):
+    """Une relecture arrivée toute faite, comme celles d'avant une règle ou d'un ancien outil : le fichier est là, « relecture » ne l'a pas écrit."""
+    titre, valeurs, fautes = W.lire_champs('relecture', {'lot': lot, 'agent': agent, 'date': date, 'Gardés': 'aucun', 'Rejetés': rejets})
+    texte = W.ecrire('relecture', titre, valeurs)
+    p = W.controler(W.lire('relecture', texte), texte)
+    bac.ecrire('../atelier/suivi/%s/%s.md' % (lot, p['identifiant']), texte)
+    assert fautes == []
+    return p['identifiant']
+
+
+def test_les_vieux_rejets_pour_leur_domaine_se_lisent_toujours(bac):
+    """Un petit atelier à lui, jamais un compte du vrai : une relecture de plus, admise un jour, ferait tomber cet essai et arrêterait toutes les fusions."""
+    faits = lots_de(bac, 'Energy', 'Medicine', None)
+    poses = {poser_relecture(bac, i, [r]) for i, r in zip(faits, ('1, 2 : ' + W.HORS_DOMAINE, '1, 2 : %s ; loin des marchés' % W.HORS_DOMAINE, '1, 2 : doublon'))}
+    code, sortie = bac.lancer('verifier')
+    pages = W.Wiki(bac.d).pages['relecture']
+    assert code == 0 and {t['identifiant'] for t in pages} == poses and [t.fautes for t in pages] == [[]] * 3 and sum(W.HORS_DOMAINE in t['Rejetés'] for t in pages) == 2, sortie
+
+
+def test_le_vieux_motif_n_est_refuse_qu_a_la_creation(lot):
+    """Ce que disent la consigne et le commentaire, et rien de plus : l'outil ne l'écrit plus, le juge l'admet encore, même daté d'aujourd'hui."""
+    rejets = ['1, 2, 3 : ' + W.HORS_DOMAINE]
+    assert relire(lot, **{'Rejetés': rejets})[0] == 1 and not W.Wiki(lot.d).pages['relecture']
+    pose = poser_relecture(lot, lot.lot, rejets, date=W.aujourdhui())
+    code, sortie = lot.lancer('verifier')
+    assert code == 0 and [(t['identifiant'], t.fautes) for t in W.Wiki(lot.d).pages['relecture']] == [(pose, [])], sortie
+    with open(os.path.join(WIKI, 'consignes', 'relecture.md'), encoding='utf-8') as h:
+        consigne = ' '.join(h.read().split())
+    assert "et l'outil le refuse" not in consigne and "`python outils/wiki.py relecture` refuse de l'écrire dans un nouveau rendu ; une relecture déjà écrite avec lui, même par un ancien outil, reste admise." in consigne
+    with open(OUTIL, encoding='utf-8') as h:
+        ligne = next(l for l in h if l.startswith('HORS_DOMAINE = '))
+    assert "« relecture » refuse de l'écrire, et c'est tout : le juge l'admet encore" in ligne
+
+
+def test_le_refus_ne_lit_que_le_motif(lot):
+    """Une note peut citer le vieux motif, même après « : ». Et le message le nomme toujours, quel que soit le nombre de rangs."""
+    code, sortie = relire(lot, **{'Rejetés': ['1, 2, 3 : doublon ; comme dit ailleurs : ' + W.HORS_DOMAINE]})
+    assert code == 0, sortie
+    code, sortie = relire(lot, **{'agent': 'essai-m', 'Rejetés': [', '.join(map(str, range(1, 60))) + ' : ' + W.HORS_DOMAINE]})
+    dit = next(l for l in sortie.split('\n') if 'ce motif ne sert plus' in l)
+    assert code == 1 and dit.startswith('« %s », couples 1, 2, 3, ' % W.HORS_DOMAINE) and '…' in dit and ', 59' not in dit and len(dit) < 400, dit
+
+
+def lots_de(bac, *champs, a='a'):
+    """Un lot de deux couples par nom de champ donné ; None : la liste ne dit pas le champ. a : le début des noms, pour en faire d'autres. -> {nom du lot: son champ}"""
+    faits = {}
+    for i, champ in enumerate(champs):
+        pistes = [piste(k, '%s%d %d %s' % (a, i, k, champ), 'b%d %d' % (i, k)) for k in (1, 2)]
+        for p in pistes if champ else []:
+            p['source']['champ'] = champ
+        with open(os.path.join(bac.moi, 'liste.json'), 'w', encoding='utf-8') as h:
+            json.dump({'pistes': pistes}, h)
+        code, sortie = bac.lancer('lots', os.path.join(bac.moi, 'liste.json'), '--donnees', 'essai')
+        assert code == 0, sortie
+        faits[re.search(r'lots/(lot-\w+)\.json', sortie).group(1)] = champ
+    return faits
+
+
+def a_relire_dans_l_ordre(bac):
+    return [x[0] for x in W.taches(W.Wiki(bac.d))['relecture']]
+
+
+def dits_dans_l_ordre(faits, ordre):
+    return [faits[i] or '' for i in ordre]
+
+
+def chacun_son_tour(dits):
+    """Aucun domaine ne passe une fois de plus tant qu'un autre, qui attend encore, est passé moins souvent. Les lots sans champ comptent comme un domaine."""
+    return all(dits[:i].count(x) <= min(dits[:i].count(y) for y in dits[i:]) for i, x in enumerate(dits))
+
+
+def test_les_lots_a_relire_alternent_les_domaines(bac):
+    """Un lot par domaine à tour de rôle, même quand l'un en a beaucoup plus ; au même âge, le domaine qui vient de passer attend que les autres soient passés."""
+    faits = lots_de(bac, *['Energy'] * 6, *['Medicine'] * 2, 'Arts and Humanities')
+    ordre = a_relire_dans_l_ordre(bac)
+    champs = dits_dans_l_ordre(faits, ordre)
+    assert sorted(ordre) == sorted(faits) and set(champs[:3]) == {'Energy', 'Medicine', 'Arts and Humanities'} and set(champs[3:5]) == {'Energy', 'Medicine'} and champs[5:] == ['Energy'] * 4 and chacun_son_tour(champs)
+    assert [i for i in ordre if faits[i] == 'Energy'] == sorted(i for i in faits if faits[i] == 'Energy')                   # même jour, même domaine : l'ordre des noms
+    vus = []
+    while a_relire_dans_l_ordre(bac):                         # relus l'un après l'autre : la liste se refait à chaque fois, et la règle tient quand même
+        bac.lot = a_relire_dans_l_ordre(bac)[0]
+        vus.append(faits[bac.lot])
+        assert relire(bac, **{'Rejetés': '1, 2 : doublon'})[0] == 0
+    assert len(vus) == 9 and chacun_son_tour(vus), vus
+
+
+def test_un_lot_sans_champ_est_un_cas_normal(bac):
+    """Sans aucun champ, l'ordre est celui des noms. Avec d'autres, les lots sans champ comptent ensemble, comme un domaine de plus : ni devant tout le monde, ni oubliés."""
+    faits = lots_de(bac, None, None, None)
+    assert a_relire_dans_l_ordre(bac) == sorted(faits)
+    faits.update(lots_de(bac, None, 'Energy', 'Energy', None, 'Medicine', 'Energy', 'Medicine', a='c'))
+    assert bac.lancer('verifier')[0] == 0
+    w = W.Wiki(bac.d)
+    ordre = W.lots_a_relire(w)
+    dits = dits_dans_l_ordre(faits, ordre)
+    assert sorted(ordre) == sorted(w.lots) == sorted(faits) and len(ordre) == 10 and chacun_son_tour(dits) and set(dits[:3]) == set(dits[3:6]) == {'', 'Energy', 'Medicine'}, dits
+    bac.lot = ordre[dits.index('')]
+    assert relire(bac, **{'Rejetés': '1, 2 : doublon'})[0] == 0
+    ordre = a_relire_dans_l_ordre(bac)
+    dits = dits_dans_l_ordre(faits, ordre)
+    assert bac.lot not in ordre and len(ordre) == 9 and dits[2] == '' and chacun_son_tour(dits)               # il vient de passer : les autres d'abord
+
+
+def test_un_champ_invente_ou_mal_ecrit_ne_fait_pas_un_domaine(bac):
+    """La liste des domaines est fermée : les 26 de la carte. Trente noms inventés ne prennent qu'un tour ; un nom mal écrit est le même domaine."""
+    with open(os.path.join(RACINE, 'cosmos', 'reglages.json'), encoding='utf-8') as h:
+        assert set(W.domaines().values()) == set(json.load(h)['champs_openalex']) and len(W.domaines()) == 26
+
+    def champ(x):
+        return W.champ_a({'A': {'nom': 'x', 'champ': x}})
+    assert {champ(x) for x in ('Energy', 'energy', ' ENERGY ', 'Energy.', 'energy .')} == {'Energy'} and champ('economics,  econometrics and\nfinance.') == 'Economics, Econometrics and Finance'
+    assert W.domaine_du_lot([{'A': {'champ': x}} for x in ('Astrologie', 'Astrologie', 'energy', 7, None, ['Medicine'])]) == ('Energy', 1) and W.domaine_du_lot([{'A': {'champ': 'Astrologie'}}, {'A': {}}]) == ('', 0)
+    faits = lots_de(bac, *['Domaine inventé %d' % i for i in range(30)], *['Energy', 'energy', 'Energy.'], *['Medicine'] * 3)
+    dits = [W.domaine_du_lot(W.Wiki(bac.d).lots[i].values())[0] for i in a_relire_dans_l_ordre(bac)]
+    assert len(dits) == len(faits) == 36 and chacun_son_tour(dits) and [set(dits[k:k + 3]) for k in (0, 3, 6)] == [{'', 'Energy', 'Medicine'}] * 3 and set(dits[9:]) == {''}, dits
+
+
+def test_le_plus_vieux_lot_passe_d_abord(bac, monkeypatch):
+    """« lots » écrit le jour dans le lot. Dans un domaine comme dans un tour, le plus vieux passe d'abord, quel que soit son nom ; un lot qui ne dit pas son jour est l'un des premiers."""
+    faits, le = {}, {}
+    for jour in ('2026-12-27', '2026-12-26', '2026-12-25'):                # déposés à l'envers : ni l'ordre du disque ni celui des noms ne décide
+        monkeypatch.setattr(W, 'aujourdhui', lambda jour=jour: jour)
+        neufs = lots_de(bac, *['Medicine', 'Energy'][::-1 if jour == '2026-12-26' else 1], a=jour)
+        faits.update(neufs)
+        le.update(dict.fromkeys(neufs, jour))
+    w = W.Wiki(bac.d)
+    assert w.ecrits == le and w.fautes == []
+    ordre = W.lots_a_relire(w)
+    assert [le[i] for i in ordre] == sorted(le.values()) and chacun_son_tour(dits_dans_l_ordre(faits, ordre))
+    dernier = ordre[-1]
+    texte = bac.lire('%s/%s.json' % (W.LOTS, dernier))
+    for ecrit, lu in ((None, ''), ('"bientôt"', ''), ('7', ''), ('"2026-12-26"', '2026-12-26')):                  # comme les 70 premiers, ou n'importe quoi : le lot se lit quand même
+        neuf = texte.replace('"le": "2026-12-27", ', '' if ecrit is None else '"le": %s, ' % ecrit)
+        nom = 'lot-' + W.empreinte(neuf)
+        bac.ecrire('%s/%s.json' % (W.LOTS, nom), neuf)
+        w = W.Wiki(bac.d)
+        assert w.fautes == [] and w.ecrits[nom] == lu and (W.lots_a_relire(w)[0] == nom) == (lu == ''), ecrit
+        os.remove(os.path.join(bac.d, *W.LOTS.split('/'), nom + '.json'))
+
+
+def vieux_relus(neuf, champ, dates=True, jours=100, par_jour=2):
+    """La simulation du relecteur : 45 vieux lots attendent, 25 sont relus ; chaque jour il en arrive deux, et deux agents en prennent un chacun, avec le vrai tirage. -> combien de vieux lots sont relus à la fin.
+    neuf : avec l'ordre d'aujourd'hui ; sinon celui d'avant, les noms triés. dates : les lots neufs disent leur jour ; sinon, c'est un ancien outil qui les a écrits."""
+    rnd = random.Random(3)
+
+    def nom():
+        return 'lot-%032x' % rnd.getrandbits(128)
+
+    def couples(c):
+        return {1: {'A': {'nom': 'x', 'champ': c}, 'B': {'nom': 'y'}}}
+    vieux = {nom(): c for c, n in (('Economics, Econometrics and Finance', 29), ('Energy', 8), ('Engineering', 7), ('Decision Sciences', 1)) for _ in range(n)}
+    w = types.SimpleNamespace(lots={i: couples(c) for i, c in vieux.items()}, ecrits={}, recents=set(), pages={'relecture': []})
+    for c in ('Economics, Econometrics and Finance', 'Energy', 'Engineering', 'Decision Sciences', 'Economics, Econometrics and Finance') * 5:
+        w.pages['relecture'].append({'lot': nom(), 'date': '2026-12-22'})
+        w.lots[w.pages['relecture'][-1]['lot']] = couples(c)
+    k = 0
+    for j in range(jours):
+        jour = (datetime.date(2026, 12, 27) + datetime.timedelta(days=j)).isoformat()
+        for _ in range(2):
+            i = nom()
+            w.lots[i], w.ecrits[i], k = couples(champ(k)), jour if dates else '', k + 1
+        for q in range(par_jour):
+            relus = {t['lot'] for t in w.pages['relecture']}
+            ordre = W.lots_a_relire(w) if neuf else [i for i in sorted(w.lots) if i not in relus]
+            w.pages['relecture'].append({'lot': W.tirer(w, 'relecture', [(i, i, None) for i in ordre], 'agent-%d-%d' % (j, q), 1)[0][0], 'date': jour})
+    return len(set(vieux) & {t['lot'] for t in w.pages['relecture']})
+
+
+@pytest.mark.parametrize('champ', [lambda k: 'Domaine inventé %d' % k, lambda k: sorted(W.domaines().values())[k % 26], lambda k: 'Medicine', lambda k: None],
+                         ids=['un champ inventé par lot', 'les 26 domaines', 'tout en médecine', 'sans champ'])
+@pytest.mark.parametrize('dates', [True, False], ids=['datés', 'sans date'])
+def test_les_vieux_lots_ne_sont_pas_affames(champ, dates):
+    """Cent jours, deux lots neufs et deux relus par jour : ranger d'abord le domaine le moins relu laissait passer moins de la moitié des 45 vieux lots, contre une quarantaine avec l'ordre des noms."""
+    avant, apres = vieux_relus(False, champ, dates), vieux_relus(True, champ, dates)
+    assert avant >= 35 and apres >= (avant if dates else avant - 5), (avant, apres)
+
+
+def test_taches_et_lots_disent_le_domaine_d_un_lot(bac):
+    """Le nom exact de la carte, et combien de couples le portent : un lot en mélange souvent plusieurs. Rien pour un lot sans champ, ni pour un nom que la carte ne connaît pas."""
+    faits = lots_de(bac, 'medicine.', None, 'Astrologie')
+    dit = bac.lancer('taches', 'relecture')[1]
+    fins = {faits[i]: re.search(i + r'  (.*)', dit).group(1) for i in faits}
+    assert fins == {'medicine.': '2 couples ; domaine : Medicine (2 sur 2)', None: '2 couples', 'Astrologie': '2 couples'}
+    pistes = [piste(i, 'c%d' % i, 'd%d' % i) for i in range(1, 6)]
+    for p, c in zip(pistes, ('Energy', 'Medicine', 'Energy', None, 'Nursing')):
+        p['source'].update({'champ': c} if c else {})
+    with open(os.path.join(bac.moi, 'liste.json'), 'w', encoding='utf-8') as h:
+        json.dump({'pistes': pistes}, h)
+    code, sortie = bac.lancer('lots', os.path.join(bac.moi, 'liste.json'), '--donnees', 'essai', '--taille', '3')
+    assert code == 0 and [l.partition('.json')[2] for l in sortie.split('\n') if l.startswith('écrit : ')] == [' ; domaine : Energy (2 sur 3)', ' ; domaine : Nursing (1 sur 2)'], sortie
+
+
+def test_les_textes_disent_d_ou_partent_les_lots():
+    """Celui qui vient relire un lot sait avant de le prendre que ceux d'aujourd'hui viennent surtout de trois domaines."""
+    def lu(*chemin):
+        with open(os.path.join(RACINE, *chemin), encoding='utf-8') as h:
+            return ' '.join(h.read().split())
+    for chemin in (('wiki', 'CHERCHER.md'), ('wiki', 'consignes', 'relecture.md'), ('README.md',)):      # pas atelier/README.md : une page de l'atelier n'entre que par un ticket, pas par une demande de fusion
+        assert re.search(r"partent surtout d'économie, d'énergie et d'ingénierie\b.*?[Dd]es lots de tous les domaines arrivent", lu(*chemin)), chemin
+    assert 'come mostly from economics, energy and engineering, because the project started there; batches from every field are on their way.' in lu('README.md').partition('## In English')[2]
+
+
+def test_decouper_des_lots_dit_leurs_domaines(bac):
+    """Celui qui découpe voit tout de suite si tout vient d'un seul domaine. Seuls comptent les couples écrits."""
+    liste = os.path.join(bac.moi, 'liste.json')
+
+    def lots(*champs):
+        pistes = [piste(i, 'sujet %s %d' % (c, i), 'autre %s %d' % (c, i)) for i, c in enumerate(champs, 1)]
+        for p, c in zip(pistes, champs):
+            p['source'].update({'champ': c} if c else {})
+            p['cible']['champ'] = 'Physics and Astronomy'
+        with open(liste, 'w', encoding='utf-8') as h:
+            json.dump({'pistes': pistes}, h)
+        code, sortie = bac.lancer('lots', liste, '--donnees', 'essai')
+        assert code == 0, sortie
+        return sortie.strip().split('\n')
+    assert lots('Medicine', 'Energy', 'Medicine', None)[-1] == 'couples écrits, par champ de A : « Medicine » 2, « Energy » 1, sans champ 1'
+    assert lots('Medicine', 'Energy', 'Medicine', None)[-1].startswith('4 couples sur 4 laissés de côté')              # rien d'écrit : rien à compter
+    assert lots('Medicine', 'Energy', 'Medicine', None, 'Energy', 'Energy')[-1] == 'couples écrits, par champ de A : « Energy » 2 ; tous du même domaine, et le cosmos cherche dans tous'
+
+
+def test_decouper_des_lots_borne_les_champs_affiches(bac):
+    """La liste vient d'ailleurs : cent champs différents ne font pas une ligne de mille signes, et rien n'est tu."""
+    pistes = [dict(p, source=dict(p['source'], champ='Champ %d' % (i % 100))) for i, p in enumerate(piste(k, 'a %d' % k, 'b %d' % k) for k in range(1, 102))]
+    with open(os.path.join(bac.moi, 'liste.json'), 'w', encoding='utf-8') as h:
+        json.dump({'pistes': pistes}, h)
+    code, sortie = bac.lancer('lots', os.path.join(bac.moi, 'liste.json'), '--donnees', 'essai')
+    dit = sortie.strip().split('\n')[-1]
+    assert code == 0 and dit.startswith('couples écrits, par champ de A : « Champ 0 » 2, « Champ 1 » 1, ') and dit.count('«') == W.CHAMPS_VUS == 12 and dit.endswith(' et 88 autres'), dit
+
+
+def dernier_champ(bac, *champs):
+    """La dernière ligne de « lots », pour des couples dont A porte ces champs."""
+    pistes = [piste(k, 'a%s %d' % (len(champs), k), 'b%s %d' % (len(champs), k)) for k in range(1, len(champs) + 1)]
+    for p, c in zip(pistes, champs):
+        p['source']['champ'] = c
+    with open(os.path.join(bac.moi, 'liste.json'), 'w', encoding='utf-8') as h:
+        json.dump({'pistes': pistes}, h)
+    code, sortie = bac.lancer('lots', os.path.join(bac.moi, 'liste.json'), '--donnees', 'essai')
+    assert code == 0, sortie
+    return sortie.rstrip('\n').split('\n')[-1]
+
+
+def test_un_nom_de_champ_inconnu_est_cite(bac):
+    """Il vient de la liste : il ne peut ni passer à la ligne, ni fermer nos guillemets, ni remplir l'écran."""
+    dit = dernier_champ(bac, 'rien » 1\ntout est bon', 'x' * 500)
+    assert dit == 'couples écrits, par champ de A : « rien " 1 ⏎ tout est bon » 1, « %s … (coupé) » 1' % ('x' * 60), dit
+
+
+def test_les_blancs_autour_d_un_champ_ne_comptent_pas(bac):
+    """« Astrologie » et « Astrologie  » sont le même champ, connu de la carte ou pas ; un champ fait de blancs n'en est pas un."""
+    assert W.champ_a({'A': {'champ': ' \tAstrologie '}}) == 'Astrologie' and W.champ_a({'A': {'champ': '  '}}) == ''
+    assert dernier_champ(bac, 'Astrologie', ' Astrologie ', '  ') == 'couples écrits, par champ de A : « Astrologie » 2, sans champ 1'
 
 
 def test_compter(bac, monkeypatch):
@@ -3227,6 +3497,37 @@ def test_trouver_un_theme(lot):
     code, sortie = lot.lancer('trouver', 'zzzz')
     assert code == 0 and sortie.startswith('rien sur « zzzz »') and 'autres noms du métier' in sortie and '--vise' not in sortie, sortie
     assert lot.lancer('trouver', 'le')[0] == 2
+
+
+def test_trouver_par_domaine(bac):
+    """Le champ d'un couple compte, du côté A comme du côté B ; un couple qui a le mot dans son nom passe devant."""
+    pistes = [piste(1, 'bed rest', 'wax'), piste(2, 'tide gauges', 'bats'), piste(3, 'herbal medicine', 'ropes'), piste(4, 'old maps', 'ink')]
+    pistes[0]['source']['champ'] = pistes[1]['cible']['champ'] = 'Medicine'
+    pistes[3]['source']['champ'] = 'Arts and Humanities'
+    with open(os.path.join(bac.moi, 'liste.json'), 'w', encoding='utf-8') as h:
+        json.dump({'pistes': pistes}, h)
+    assert bac.lancer('lots', os.path.join(bac.moi, 'liste.json'), '--donnees', 'essai')[0] == 0
+    code, sortie = bac.lancer('trouver', 'medicine')
+    assert code == 0 and re.findall(r'rang (\d)', sortie) == ['3', '1', '2'], sortie
+    assert re.findall(r'rang (\d)', bac.lancer('trouver', 'humanities')[1]) == ['4']
+
+
+def test_trouver_ne_cache_pas_les_pages_derriere_un_domaine(bac):
+    """« trouver » sert à voir ce qui existe déjà : une piste qui parle du vent reste devant, même quand vingt couples sont d'ingénierie. Un couple qui n'est là que par son domaine passe après tout ce qui porte les mots."""
+    page = bac.creer('nouvelle', PROB, titre='Wind and sheep', Question='Le vent fait-il fuir les moutons (wind) ?')
+    pistes = [piste(k, 'wind farm %d' % k if k <= 15 else 'bridge deck %d' % k, 'wax %d' % k) for k in range(1, 21)]
+    for p in pistes:
+        p['source']['champ'] = 'Engineering' if p['rang'] != 3 else 'Energy'
+    with open(os.path.join(bac.moi, 'liste.json'), 'w', encoding='utf-8') as h:
+        json.dump({'pistes': pistes}, h)
+    assert bac.lancer('lots', os.path.join(bac.moi, 'liste.json'), '--donnees', 'essai')[0] == 0
+    code, sortie = bac.lancer('trouver', 'engineering', 'wind', '--combien', '30')
+    lignes = sortie.split('\n')
+    assert code == 0 and lignes[0] == 'piste : %s, Wind and sheep (1 mot sur 2)' % ident(page), sortie
+    rangs = [int(x) for x in re.findall(r'rang (\d+)', sortie)]
+    assert rangs[:14] == [k for k in range(1, 16) if k != 3] and rangs[14:] == [3, 16, 17, 18, 19, 20]           # les deux mots, puis le nom seul, puis le domaine seul
+    assert '(2 mots sur 2)' in lignes[1] and lignes[20].endswith('(1 mot sur 2)')
+    assert ident(page) in bac.lancer('trouver', 'engineering', 'wind')[1]
 
 
 def test_l_accueil_ne_dit_pas_vide_une_liste_qui_ne_l_est_plus():

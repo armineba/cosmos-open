@@ -44,6 +44,7 @@ Trois choix tiennent le reste :
   3. Une page vient d'inconnus. Rien ne doit y être caché à l'œil humain et visible pour un agent (voir « hygiene »).
 """
 import argparse
+import collections
 import contextlib
 import datetime
 import difflib
@@ -253,8 +254,9 @@ METIERS = tuple(SANS_ACCENT.get(x, x) for x in TRAVAUX)
 CITE = ('plus étroite que', 'autre question que')               # les champs d'une page qui en nomment une autre
 JOINTS = {'tent': 'code', 'controle': 'preuve'}                # genre -> champ qui nomme le dossier joint, « code-… » ou « preuve-… »
 DOUBLON = 'doublon'
+HORS_DOMAINE = 'vrai trou, hors du domaine cherché'            # ne sert plus : le cosmos cherche dans tous les domaines. « relecture » refuse de l'écrire, et c'est tout : le juge l'admet encore, dans les vieilles relectures comme dans une neuve faite avec un ancien outil
 MOTIFS = ('déjà fait sous d\'autres mots', 'même mot, deux sens', 'outil ou terme général', 'même sujet, autre vocabulaire',
-          'bruit, mode ou cas local', DOUBLON, 'vrai trou, hors du domaine cherché', 'aucun mécanisme trouvé')
+          'bruit, mode ou cas local', DOUBLON, HORS_DOMAINE, 'aucun mécanisme trouvé')
 PAS_MESURE = 'pas encore mesuré'
 RESERVE = 'Ce compte vient de questions larges : sur des questions étroites, on ne sait pas encore. Et l\'outil n\'a jamais été essayé sur une vraie première.'      # à refaire quand l'outil aura été essayé sur de vraies premières
 FIN_EXACTE = '%Y-%m-%d à %H:%M UTC'                            # se compare comme du texte
@@ -1138,6 +1140,7 @@ class Wiki:
         self.pages, self.fautes, self.avis, self.restes = {g: [] for g in GENRES}, [], [], []
         self.joints = {}                                      # chemin du dossier joint -> identifiant refait
         self.lots = {}                                        # lot-… -> {rang: couple}
+        self.ecrits = {}                                      # lot-… -> le jour où « lots » l'a écrit ; '' pour les premiers, qui ne le disent pas : ce sont les plus vieux
         self.recents = set()                                  # les comptes dont un dépôt est entré hier ou aujourd'hui
         self.vues, self.cachees = questions_vues(), set()     # sous le lanceur : les questions de cette machine que l'agent peut lire, et celles qu'il ne lit pas
         for lieu in (LISTE, A_VERIFIER, PISTES, DEJA_FAITS, SUJETS):
@@ -1199,7 +1202,8 @@ class Wiki:
             try:
                 with open(os.path.join(d, f), 'rb') as h:
                     texte = h.read().decode('utf-8').replace('\r\n', '\n')
-                couples = {c['rang']: c for c in json.loads(texte)['couples']}
+                j = json.loads(texte)
+                couples = {c['rang']: c for c in j['couples']}
                 bons = all(sujet_normal(c[x]['nom']) for c in couples.values() for x in 'AB')
             except (ValueError, KeyError, TypeError, OSError):
                 bons = False
@@ -1207,7 +1211,8 @@ class Wiki:
                 self.fautes.append('lots/%s : lot abîmé ou renommé ; remettre l\'original, ou le refaire avec « wiki.py lots »' % f)
                 continue
             self.fautes += ['lots/%s:%d : %s' % (f, i, x) for i, l in enumerate(texte.split('\n'), 1) for x in prive_ou_cache(l)]
-            self.lots[f[:-5]] = couples
+            self.lots[f[:-5]], le = couples, str(j.get('le'))
+            self.ecrits[f[:-5]] = le if re.fullmatch(r'\d{4}-\d\d-\d\d', le) else ''
 
     def _comptes(self):
         """Qui a déposé chaque fichier, ce qu'une machine a relancé, et quels comptes le mainteneur a nommés. Un fichier posé à la main n'a pas de compte : il ne vaut jamais comme une recherche refaite."""
@@ -1259,7 +1264,7 @@ class Wiki:
                     p.faute(p.ligne(section), 'couple %s gardé, mais sa page n\'a pas passé son premier contrôle : « wiki.py prendre controle --agent %s --vise %s » ; '
                             's\'il la trouve déjà faite, mettre le couple dans « Rejetés »' % (m.group(1), p['agent'], m.group(2)))
                 elif section == 'Rejetés' and m.group(2) not in MOTIFS:
-                    p.faute(p.ligne(section), 'motif « %s » inconnu%s' % (m.group(2)[:60], proposer(m.group(2), MOTIFS)))
+                    p.faute(p.ligne(section), 'motif « %s » inconnu%s' % (m.group(2)[:60], proposer(m.group(2), [x for x in MOTIFS if x != HORS_DOMAINE])))
                 juges += rangs
                 if section == 'Gardés' and m:
                     p.gardes[rangs[0]] = m.group(2)
@@ -2343,16 +2348,19 @@ def cmd_trouver(w, mots, combien=12):
             tout = touche(h.read())
         devant = touche(' '.join((p.titre, p['Question'], p['Question in English'], p['cible A'], p['source B'])))
         ou = p.chemin.rsplit('/', 1)[0]
-        r += [(-len(tout), -len(devant), ordre.get(ou, 9), i, '%s : %s, %s' % (OU.get(ou, ou), i, p.titre))] if tout else []
+        r += [(-len(tout), -len(devant), ordre.get(ou, 9), 0, i, len(tout), '%s : %s, %s' % (OU.get(ou, ou), i, p.titre))] if tout else []
     for lot, couples in w.lots.items():
         for rang, c in couples.items():
             noms = ' '.join('%s %s' % (c[x]['nom'], c[x].get('theme') or '') for x in 'AB')
             devant = touche(noms)
-            tout = devant | touche(' '.join([' '.join(v) for v in (c.get('mots_voisins') or {}).values()] + [x['nom'] for x in c.get('ponts') or []]))
-            r += [(-len(tout), -len(devant), 5 + (lot in pris), '%s %05d' % (lot, rang), 'couple %s : %s, rang %d, %s × %s' % ('déjà relu ou pris' if lot in pris else 'à relire', lot, rang, c['A']['nom'], c['B']['nom']))] if tout else []
+            mots_a_lui = devant | touche(' '.join([' '.join(v) for v in (c.get('mots_voisins') or {}).values()] + [x['nom'] for x in c.get('ponts') or []]))
+            tout = mots_a_lui | touche(' '.join(str(c[x].get('champ') or '') for x in 'AB'))
+            # Le domaine d'un couple ne le range pas devant une page : sinon « trouver engineering wind » cachait les questions déjà traitées sous des centaines de couples d'ingénierie. Il départage deux couples, et ceux
+            # qui ne sont là que par lui passent après tout le reste.
+            r += [(-len(mots_a_lui), -len(devant), 5 + (lot in pris), -len(tout), '%s %05d' % (lot, rang), len(tout), 'couple %s : %s, rang %d, %s × %s' % ('déjà relu ou pris' if lot in pris else 'à relire', lot, rang, c['A']['nom'], c['B']['nom']))] if tout else []
     r.sort()
     for x in r[:combien]:
-        dire('%s%s' % (x[-1], '' if len(cherches) == 1 else ' (%d mot%s sur %d)' % (-x[0], 's' * (x[0] < -1), len(cherches))))
+        dire('%s%s' % (x[-1], '' if len(cherches) == 1 else ' (%d mot%s sur %d)' % (x[-2], 's' * (x[-2] > 1), len(cherches))))
     dire(*['… et %d de plus : donner des mots plus précis' % (len(r) - combien)] * (len(r) > combien),
          *['rien sur « %s »' % ' '.join(mots)] * (not r), 'les couples et leurs mots sont en anglais : essaie aussi le mot anglais, et les autres noms du métier',
          *['pour prendre une de ces lignes : « wiki.py prendre tentative|controle|relecture --agent NOM --vise » et son nom', AVERTI] * bool(r))
@@ -2376,12 +2384,15 @@ def ecrire_lots(w, couples, taille, donnees, origine):
     """-> les lots écrits, dans l'ordre. Un couple par ligne : le lot se lit et se compare ligne à ligne."""
     faits = []
     for i in range(0, len(couples), taille):
-        texte = '{"format": "cosmos-lot", "version": 1, "donnees": %s, "origine": %s,\n "couples": [\n%s\n]}\n' % (
-            json.dumps(donnees, ensure_ascii=False), json.dumps(origine, ensure_ascii=False),
+        texte = '{"format": "cosmos-lot", "version": 1, "le": "%s", "donnees": %s, "origine": %s,\n "couples": [\n%s\n]}\n' % (
+            aujourdhui(), json.dumps(donnees, ensure_ascii=False), json.dumps(origine, ensure_ascii=False),
             ',\n'.join(json.dumps(c, ensure_ascii=False) for c in couples[i:i + taille]))
         faits.append('lot-' + empreinte(texte))
         deposer(vrai_chemin(w.dossier, '%s/%s.json' % (LOTS, faits[-1])), texte)
     return faits
+
+
+CHAMPS_VUS = 12                                               # « lots » nomme ces champs-là, les plus fréquents, et compte les autres
 
 
 def cmd_lots(w, source, taille, donnees):
@@ -2401,8 +2412,12 @@ def cmd_lots(w, source, taille, donnees):
         if ident not in connus:
             connus.add(ident)
             couples.append(c)
-    dire(*('écrit : %s/%s.json' % (LOTS, x) for x in ecrire_lots(w, couples, taille, donnees, os.path.basename(source))))
+    faits = ecrire_lots(w, couples, taille, donnees, os.path.basename(source))
+    dire(*('écrit : %s/%s.json%s' % (LOTS, x, dire_domaine(couples[i * taille:(i + 1) * taille])) for i, x in enumerate(faits)))
     dire('%d couples sur %d laissés de côté : déjà dans une page ou dans un lot' % (len(pistes) - len(couples), len(pistes)))
+    champs = collections.Counter(champ_a(c) for c in couples).most_common()
+    dits = ['%s %d' % (cite(k, 60) if k else 'sans champ', n) for k, n in champs[:CHAMPS_VUS]]                   # le nom et le nombre des champs viennent de la liste, pas de nous : cités, et bornés
+    dire(*['couples écrits, par champ de A : %s%s%s' % (', '.join(dits), ' et %s' % pluriel(len(champs) - CHAMPS_VUS, 'autre') if len(champs) > CHAMPS_VUS else '', ' ; tous du même domaine, et le cosmos cherche dans tous' * (len(champs) == 1 and bool(champs[0][0])))] * bool(champs))
     return 0
 
 
@@ -2490,6 +2505,10 @@ def creer(w, genre, champs, joint=None, etape=''):
                 for l in p['Rejetés'].split('\n'):                # à la création seulement : les premières relectures n'avaient pas cette règle
                     if re.search(r':\s*%s\s*;?\s*$' % re.escape(MOTIFS[0]), l):
                         p.faute(1, '« %s » : écrire après « ; » la publication ou le nom du champ que tu as trouvé ; tu ne l\'as pas en main ? alors ce n\'est pas le bon motif' % l.strip('- ')[:50])
+                    rangs, motif = (l.partition(':')[0].strip('- '), l.partition(':')[2].partition(';')[0].strip())         # après « ; », c'est une note : elle peut citer le vieux motif
+                    if motif == HORS_DOMAINE:
+                        p.faute(1, '« %s », couples %s : ce motif ne sert plus, le cosmos cherche dans tous les domaines ; une bonne question se garde, même loin de l\'énergie ; sinon, dire ce qui ne va pas, avec un autre motif' % (
+                            HORS_DOMAINE, rangs if len(rangs) <= 50 else rangs[:50] + '…'))
             elif p['problématique'] not in w.prob:
                 p.faute(1, 'aucune page « %s » : prendre un identifiant dans « wiki.py taches »' % p['problématique'])
             elif (genre in ('tent', 'plan') or genre == 'rejeu' and p['fichier rejoué'].startswith('tent-')) and not ouverte(w, vise):
@@ -2741,12 +2760,61 @@ def rang_controle(w, ident):
     return (-1 if suspendus(p, cs) else 1 if p.local else 0 if lieu(p, cs) in (LISTE, A_VERIFIER) else 2 if p['plus étroite que'] or question_changee(p, cs) or a_confirmer(p, cs) else 3)
 
 
+def nom_serre(champ):
+    """« Energy », « energy » et « Energy. » sont le même domaine : ni la casse, ni les blancs, ni le point final ne comptent."""
+    return ''.join(champ.split()).rstrip('.').casefold()
+
+
+@functools.lru_cache(maxsize=None)
+def domaines():
+    """{nom serré: nom exact} des 26 domaines d'OpenAlex, ceux que la carte connaît (cosmos/reglages.json). Une liste fermée : sinon, un nom inventé par lot passait devant tous les autres. Sans ce fichier, tous les
+    lots comptent comme « sans champ », et il ne reste que l'ordre des dates."""
+    try:
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'cosmos', 'reglages.json'), encoding='utf-8') as h:
+            return {nom_serre(x): x for x in json.load(h)['champs_openalex']}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def champ_a(couple):
+    """Le domaine du côté A, celui où la réponse servirait : le nom exact de la carte si elle le connaît, sinon ce qui est écrit, sans les blancs du bord ; '' si le lot ne le dit pas."""
+    x = couple['A'].get('champ')
+    x = x.strip() if isinstance(x, str) else ''
+    return domaines().get(nom_serre(x), x)
+
+
+def domaine_du_lot(couples):
+    """(le domaine de la carte le plus fréquent parmi les A de ces couples, combien le portent) ; ('', 0) si aucun n'en a : c'est normal, une liste n'est pas obligée de dire ses champs."""
+    connus = set(domaines().values())
+    return next(iter(collections.Counter(k for k in map(champ_a, couples) if k in connus).most_common(1)), ('', 0))
+
+
+def dire_domaine(couples):
+    """Un lot en mélange souvent plusieurs : on dit combien de ses couples viennent du premier."""
+    nom, n = domaine_du_lot(couples)
+    return ' ; domaine : %s (%d sur %d)' % (nom, n, len(couples)) if nom else ''
+
+
+def lots_a_relire(w):
+    """Les lots que personne n'a relus, par tours : un lot par domaine à chaque tour, sinon un domaine qui en a beaucoup cache les autres. Les lots sans champ de la carte comptent ensemble, comme un domaine de plus.
+    Dans un domaine et dans un tour, le plus vieux lot d'abord : ranger d'abord le domaine le moins relu laissait les vieux lots attendre sans fin, dès qu'il en arrivait autant qu'on en relit. Entre lots du même jour,
+    le domaine qui attend son tour depuis le plus longtemps. Entre lots sans date, l'ordre des noms, comme avant : on ne sait pas lequel est vieux, et un ancien outil peut en déposer sans fin."""
+    de, passes, vus, places = {i: domaine_du_lot(c.values())[0] for i, c in w.lots.items()}, {}, collections.Counter(), {}
+    relus = {t['lot'] for t in w.pages['relecture']}
+    for t in w.pages['relecture']:
+        passes.setdefault(de.get(t['lot'], ''), []).append(t['date'])
+    dernier = {k: (max(v), v.count(max(v))) for k, v in passes.items()}                       # le jour de son dernier passage, et combien de fois ce jour-là
+    for i in sorted((i for i in w.lots if i not in relus), key=lambda i: (w.ecrits.get(i, ''), i)):
+        le = w.ecrits.get(i, '')
+        places[i] = (vus[de[i]], le, dernier.get(de[i], ('', 0)) if le else ('', 0), i)
+        vus[de[i]] += 1
+    return sorted(places, key=places.get)
+
+
 def taches(w):
     """{pour: [(ce qui est visé, problématique, réservation en cours ou None)]}, les plus utiles d'abord."""
     r = {pour: [] for pour in TRAVAUX}
-    for ident in sorted(w.lots):
-        if not w.de(ident, 'relecture'):
-            r['relecture'].append((ident, ident, next((x for x in w.prises(ident) if en_cours(x)), None)))
+    r['relecture'] = [(ident, ident, next((x for x in w.prises(ident) if en_cours(x)), None)) for ident in lots_a_relire(w)]
     for ident, p in sorted(w.prob.items(), key=lambda x: (nombre(x[1]['tri']) or 9, x[0])):
         cs, ts = w.de(ident, 'controle'), w.de(ident, 'tent')
         pris = {(x['pour'], x['vise']): x for x in w.prises(ident) if en_cours(x)}
@@ -2828,7 +2896,7 @@ def cmd_taches(w, metier=None, en_json=False):
             continue
         libres = [x for x in liste if not x[2]]
         dire('%s : %s, %d prise%s' % (pour, pluriel(len(libres), 'libre'), len(liste) - len(libres), 's' if len(liste) - len(libres) > 1 else ''))
-        dire(*('  %s  %s%s' % (v, w.prob[i].titre if i in w.prob else pluriel(len(w.lots[i]), 'couple'), ' (%s, par %s, %s)' % (x['identifiant'], x['agent'], fin_prise(x)) if x else ' (programme à relancer)' if v in w.suivi and rejouable(w, w.suivi[v]) else ' (code joint)' if v in w.suivi and w.suivi[v]['code'].startswith('code-') else
+        dire(*('  %s  %s%s' % (v, w.prob[i].titre if i in w.prob else pluriel(len(w.lots[i]), 'couple') + dire_domaine(w.lots[i].values()), ' (%s, par %s, %s)' % (x['identifiant'], x['agent'], fin_prise(x)) if x else ' (programme à relancer)' if v in w.suivi and rejouable(w, w.suivi[v]) else ' (code joint)' if v in w.suivi and w.suivi[v]['code'].startswith('code-') else
                                   {-1: ' (un modèle local la dit déjà faite : attend le second avis d\'un agent en ligne)', 0: ' (attend un second contrôle)', 1: ' (sur ta machine)'}.get(rang_controle(w, i), '') if pour == 'contrôle' else
                                   {-2: ' (avis d\'un modèle local, à vérifier par un agent en ligne)' if local(w.suivi[v]) else ' (sujet suspendu : ouvrir la publication citée)', -1: ' (à relire : deux contrôles concordent)'}.get(rang_rejeu(w, v), '') if pour == 'rejeu' else deja_essaye(w, i) if pour == 'tentative' else '')
                for v, i, x in (liste if metier else [y for y in liste if y[2]] + libres[:TACHES_VUES])))      # les réservations se voient toujours
