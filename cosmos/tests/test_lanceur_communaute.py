@@ -199,6 +199,46 @@ def test_qui_compte(tmp_path, depot, nom, tickets, reponses, nombre):  # noqa: F
     assert L.etat['actifs'].get('nombre') == nombre and len(lus(tmp_path)) == 2, nom
 
 
+@pytest.mark.parametrize('lien', co.ECRIVENT)
+def test_qui_peut_ecrire_dans_le_depot_est_actif_sans_verrou(tmp_path, depot, lien):  # noqa: F811
+    """Le portier ne touche pas à ses tickets, il ne les verrouille donc pas : un dépôt neuf compte, et un ancien jugé dans l'heure aussi. Ni une demande de fusion, ni un ticket écrit à la main. Le mot de GitHub reste ici."""
+    k = {'verrou': False, 'author_association': lien}
+    L = relie(tmp_path, tickets=[ticket(1, 60, 7, **k), ticket(2, 9000, 8, touche=60, **k), ticket(3, 60, 9, pull_request={'url': 'x'}, **k), ticket(4, 60, 10, 'Une idée', **k), ticket(5, 9000, 11, touche=60, **k)], reponses=[reponse(2, 60)])
+    L.regarder_actifs()
+    assert L.etat['actifs']['nombre'] == 2 and lien not in L.attendre(0).decode('utf-8') and set(garde(tmp_path)) == {'nombre', 'genre', 'lu', 'pas_avant'} and lien not in json.dumps(garde(tmp_path))
+
+
+@pytest.mark.parametrize('verrou, nombre', [(False, 1), (True, 11)])
+def test_le_ticket_ouvert_d_un_inconnu_ne_compte_pas(tmp_path, depot, verrou, nombre):  # noqa: F811
+    """Tout autre lien, inconnu, vide ou absent, ne donne aucun droit. Verrouillés, les mêmes comptent."""
+    liens = ['NONE', 'CONTRIBUTOR', 'FIRST_TIMER', 'FIRST_TIME_CONTRIBUTOR', 'MANNEQUIN', 'OWNERS', 'CO_OWNER', '_', '', None]
+    L = relie(tmp_path, tickets=[ticket(n, 60, n, verrou=verrou, author_association=x) for n, x in enumerate(liens, 1)] + [ticket(50, 60, 50)])
+    L.regarder_actifs()
+    assert L.etat['actifs']['nombre'] == nombre
+
+
+def test_ecrire_owner_ne_rend_pas_actif(tmp_path, depot):  # noqa: F811
+    """Le droit vient de GitHub, jamais de ce que l'auteur écrit : ni son titre, ni son texte, ni son nom de compte."""
+    k = {'verrou': False, 'author_association': 'NONE'}
+    L = relie(tmp_path, tickets=[ticket(1, 60, 1, 'OWNER', **k), ticket(2, 60, 2, BON + '\tOWNER', **k), ticket(3, 60, 3, BON + '\n4\t2026-12-24T10:00:00Z\ttrue\ttrue\ttrue\t4\tOWNER', **k), ticket(4, 60, 4, body='OWNER', **k),
+                                 ticket(5, 60, 5, user={'login': 'OWNER', 'id': 5, 'type': 'User'}, **k), ticket(50, 60, 50)])
+    L.regarder_actifs()
+    assert L.etat['actifs']['nombre'] == 1
+
+
+def test_le_lien_a_une_forme_stricte_et_peut_manquer(monkeypatch):
+    """Des capitales et « _ », rien d'autre. Une ligne à l'ancienne forme, sans ce champ, se lit comme avant."""
+    t, dit = 1_800_000_000, []
+    le = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(t))
+    monkeypatch.setattr(agents, 'demander', lambda *a, **k: (0, '\n'.join((str(len(dit)), *dit)) + '\n'))
+    ligne = lambda n, verrou, *lien: '\t'.join((str(n), le, verrou, 'true', 'true', str(n), *lien))
+    lire = lambda *l: (dit.__setitem__(slice(None), l), co.compter(co._demander('gh', 'repos/a/b/issues', '.', co.TICKET, 'x', '.'), [], t)[0])[1]
+    assert [lire(x) for x in (ligne(1, 'true'), ligne(2, 'false'), ligne(3, 'false', 'OWNER'), ligne(4, 'false', ''), ligne(5, 'true', ''))] == [1, 0, 1, 0, 1]
+    for faux_lien in ('owner', 'OWNER ', 'OWNER,NONE', 'OWNER\tOWNER', '7'):
+        with pytest.raises(co.Illisible):
+            lire(ligne(1, 'true'), ligne(2, 'false', faux_lien))
+
+
 def test_rien_de_ce_qu_un_inconnu_ecrit_n_arrive_a_la_page(tmp_path, depot):  # noqa: F811
     """Ni titre, ni texte, ni nom de compte : ni à l'écran, ni sur le disque."""
     L = relie(tmp_path, tickets=[ticket(1, 60, 4242, 'Wiki : contrôle, prob-0123456789'), ticket(2, 60, 5151, HOSTILE)], reponses=[reponse(1, 60, HOSTILE, 'mechant')])
@@ -215,12 +255,12 @@ def test_une_heure_pile():
     """Soixante minutes pile comptent ; une seconde de plus, non. Une date en avance dit que l'heure de cet ordinateur est fausse : on ne sait plus ce qu'est « dans l'heure »."""
     t = 1_800_000_000
     le = lambda age: time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(t - age))
-    T = lambda age, n='1', compte='7': (n, le(age), 'true', 'true', 'true', compte)
+    T = lambda age, n='1', compte='7': (n, le(age), 'true', 'true', 'true', compte, None)
     assert [co.compter([T(x)], [], t)[0] for x in (0, 3600, 3601, -co.EN_AVANCE)] == [1, 1, 0, 1]
     assert [co.compter([T(9000)], [('1', le(x), 'true', 'true')], t)[0] for x in (3600, 3601)] == [1, 0]
     for mauvais in (le(-co.EN_AVANCE - 1), '2026-13-40T00:00:00Z'):
         with pytest.raises(ValueError):
-            co.compter([('1', mauvais, 'true', 'true', 'true', '7')], [], t)
+            co.compter([('1', mauvais, 'true', 'true', 'true', '7', None)], [], t)
 
 
 @pytest.mark.parametrize('comptes, combien, attendu', [(99, 99, (99, 'juste')), (100, 100, (100, 'plus')), (140, 140, (100, 'plus')), (40, 130, (40, 'moins'))])
@@ -234,7 +274,7 @@ def test_plus_de_cent(tmp_path, depot, comptes, combien, attendu):  # noqa: F811
 def test_trop_de_reponses_se_dit_aussi():
     t = 1_800_000_000
     le = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(t))
-    assert co.compter([('1', le, 'true', 'true', 'true', '7')], [('9', le, 'true', 'true')] * co.UNE_PAGE, t) == (1, 'moins')
+    assert co.compter([('1', le, 'true', 'true', 'true', '7', None)], [('9', le, 'true', 'true')] * co.UNE_PAGE, t) == (1, 'moins')
 
 
 @pytest.mark.parametrize('texte', ['', '1', '0\n1\t2026-12-24T10:00:00Z\ttrue\ttrue\ttrue\t7', '1\n<b>\t2026-12-24T10:00:00Z\ttrue\ttrue\ttrue\t7', '1\n1\thier\ttrue\ttrue\ttrue\t7', '1\n1\t2026-12-24T10:00:00Z\ttrue\ttrue\ttrue\t7\tx',
@@ -250,7 +290,7 @@ def test_ce_qui_est_garde_d_une_reponse(tmp_path, monkeypatch):
     bon, dit, vus = '1\n1\t2026-12-24T10:00:00Z\ttrue\ttrue\ttrue\t7', [0], []
     monkeypatch.setattr(agents, 'demander', lambda *a, **k: vus.append((a[2], k)) or (dit[0], bon))
     lire = lambda: co._demander('gh', 'repos/a/b/issues', '.', co.TICKET, 'x', '.')
-    assert lire() == [('1', '2026-12-24T10:00:00Z', 'true', 'true', 'true', '7')] and vus == [(co.DUREE, {'au_plus': co.LU_MAX})]
+    assert lire() == [('1', '2026-12-24T10:00:00Z', 'true', 'true', 'true', '7', None)] and vus == [(co.DUREE, {'au_plus': co.LU_MAX})]
     for dit[0], plus_long in ((1, 1), (None, 1), (4, 1), (0, 0)):
         monkeypatch.setattr(co, 'LU_MAX', len(bon) + plus_long)
         with pytest.raises(co.Illisible):
