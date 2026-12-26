@@ -3,7 +3,7 @@
 **Il te faut l'édition du cosmos** : 0,5 Go sur ton disque, le reste se lit en ligne à la demande. Les recherches par le sens, plus bas, demandent en plus un modèle de langue de 2,3 Go. Le lanceur installe l'édition ; à la main, `cosmos/PORTABLE.md` donne les commandes, les bibliothèques et la mémoire
 qu'il faut. Tu n'en veux pas ? [CHERCHER.md](CHERCHER.md) marche sans elle.
 
-Le langage SONDE du projet liste les liens absents. A est l'arrivée, B vient d'ailleurs :
+Le langage SONDE du projet liste les liens absents. A est l'arrivée, B vient d'ailleurs. Le prix de l'électricité n'est qu'un exemple, A peut venir de n'importe quel domaine :
 
 ```text
 @moi x=lack "electricity price" 10; x show 5; link "electricity price" x1; chain "electricity price" x1

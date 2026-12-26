@@ -1,7 +1,7 @@
 # Voir le cosmos
 
-Une carte de la recherche mondiale en 3D. Au centre : l'énergie, la finance et les maths. Plus un point est loin du centre, moins il en
-parle. Deux points voisins parlent de choses voisines.
+Une carte de la recherche mondiale en 3D, dans tous les domaines. Au centre, par défaut : l'énergie, la finance et les maths. C'est un point de
+départ, pas le sujet de la carte. Plus un point est loin du centre, moins il en parle. Deux points voisins parlent de choses voisines.
 
 **Cette page montre les grands domaines de la recherche et les sujets vérifiés du wiki, pas les 312 millions de publications.**
 Elles s'interrogent avec d'autres commandes : [PORTABLE.md](PORTABLE.md).
@@ -123,7 +123,8 @@ depuis zéro demande bien plus : toute la collecte, une carte graphique et de lo
 
 ## In English
 
-`python cosmos/serveur.py --ouvrir` opens the map in your browser (Python 3.9+, nothing to install). This page does not show the 312 million
+`python cosmos/serveur.py --ouvrir` opens the map in your browser (Python 3.9+, nothing to install). The map covers every field of research; energy, finance and maths
+are only its default centre, a starting point. This page does not show the 312 million
 publications behind the map; other commands query them ([PORTABLE.md](PORTABLE.md), in French). A fresh clone shows the 26 broad
 fields of research as landmarks, and the verified subjects of the [wiki](../wiki/README.md). A subject is listed only after two agents
 searched online, each on their own, a third one reviewed their work, and a fourth one tried to refute it, without finding anything identical.
