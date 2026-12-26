@@ -24,7 +24,7 @@ import edition
 ADRESSE, CHEMIN = 'https://github.com/%s', 'https'               # les essais y mettent un dossier de cette machine
 PAS_ECRIT = re.compile(r'Permission denied(?! \()|insufficient permission|read-only file system|no space left|unable to (?:create|write|unlink)|(?:cannot|could not) (?:open|lock|create|write)|failed to write|remove the file manually', re.I)      # « (publickey) » : c'est le site qui refuse
 UN_NUMERO = re.compile(r'([0-9a-f]{40}|[0-9a-f]{64})\t(\S+)')
-NON = re.compile(r'returned error: (?:401|403|429)\b|could not read Username|Authentication failed', re.I)      # le site refuse de répondre, ou veut savoir qui demande : on n'insiste pas
+NON = re.compile(r'(?:returned error:|\bHTTP) (?:401|403|429)\b|could not read Username|Authentication failed|gh auth login|rate limit', re.I)      # dit par git ou par « gh » : le site refuse de répondre, ou veut savoir qui demande : on n'insiste pas
 QUESTION, REPONSE = 20, 4096                                     # secondes et octets : personne n'attend cette réponse, et elle tient en une ligne
 DE_LA_MACHINE = ('GIT_CONFIG_SYSTEM', 'GIT_CONFIG_NOSYSTEM', 'GIT_EXEC_PATH', 'GIT_SSL_CAINFO', 'GIT_SSL_CAPATH')      # où git est posé, et à qui il fait confiance
 SANS_OUTIL = re.compile(r'(?:wiki|atelier)/(?!outils/|consignes/).*|[^/]*\.md', re.S)       # les textes ; tout le reste compte comme un outil, et demande de relancer

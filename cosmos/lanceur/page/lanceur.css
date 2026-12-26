@@ -96,6 +96,7 @@ h2 { font-size: 15px; letter-spacing: .08em; }
 #s-autres { display: flex; flex-wrap: wrap; gap: 0 3ch; margin-bottom: 6px; } #s-reseau { display: inline-block; white-space: normal; } #s-recu { color: var(--encre2); }
 @keyframes vit { from { opacity: 1; } to { opacity: 0; } }
 #s-deposes { list-style: none; } #s-deposes:not(:empty) { margin-top: 10px; } #s-deposes li { padding: 3px 0 3px 2ch; text-indent: -2ch; overflow-wrap: anywhere; } #s-deposes li::before { content: "■ "; color: var(--bon); white-space: pre; }
+#s-repos { margin-top: 10px; } #s-repos button { display: block; }
 #s-deposes li.neant::before { content: ""; } #s-deposes li.neant { padding-left: 0; text-indent: 0; }
 #session small, #envoi small { font-size: inherit; color: var(--encre2); }
 .boutons { display: flex; flex-wrap: wrap; gap: 14px 22px; justify-content: flex-end; align-items: center; margin: 14px 3px 3px; }

@@ -54,7 +54,7 @@ def ouvrir(commande, dossier, avec_nous=False, jusqu_au_bout=False, erreurs=Fals
         raise OSError('le lanceur se ferme')
     windows = sys.platform == 'win32'
     comment = {'creationflags': subprocess.CREATE_NO_WINDOW | 4} if windows else _SANS_FENETRE      # 4 : créé endormi. Lié d'abord, réveillé ensuite : rien de ce qu'il ouvre ne naît hors du lien
-    p = subprocess.Popen(commande, cwd=dossier, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT if erreurs else subprocess.DEVNULL, **comment, **k)
+    p = subprocess.Popen(commande, cwd=dossier, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE if erreurs == 'a_part' else subprocess.STDOUT if erreurs else subprocess.DEVNULL, **comment, **k)
     try:
         p.lien = _lier(p, avec_nous) if windows else _Groupe(p.pid, avec_nous)
         if avec_nous and not p.lien.tient:
@@ -224,20 +224,32 @@ def couper_courtes():
 
 def demander(commande, dossier, duree, env=None, entree='', au_plus=SORTIE_MAX, jusqu_au_bout=False, erreurs=False):
     """(code de sortie, texte) d'une commande courte, lancée dans un dossier vide ; (None, '') si elle ne part pas ou dure trop. « entree » : ce qu'elle lit. au_plus : octets gardés de sa réponse ;
-    si elle en dit beaucoup plus, elle est arrêtée. jusqu_au_bout : la fermeture du lanceur ne la coupe pas. erreurs : aussi ce qu'elle dit sur sa seconde sortie."""
+    si elle en dit beaucoup plus, elle est arrêtée. jusqu_au_bout : la fermeture du lanceur ne la coupe pas. erreurs : aussi ce qu'elle dit sur sa seconde sortie ; 'a_part' : si elle rate, la fin de ce qu'elle y dit,
+    et rien d'autre : sa réponse, elle, peut porter le texte de quelqu'un."""
     try:
         p = ouvrir(commande, dossier, jusqu_au_bout=jusqu_au_bout, erreurs=erreurs, env=env)
     except (OSError, ValueError):
         return None, ''
-    trop = threading.Event()
+    trop, dit = threading.Event(), []
+
+    def ecouter():
+        with p.stderr:                                         # jusqu'au bout : une sortie que personne ne vide bloque le programme
+            for x in iter(lambda: p.stderr.read(4096), b''):
+                dit[:] = dit[-1:] + [x]
+    fil = threading.Thread(target=ecouter, daemon=True) if p.stderr else None
+    if fil:
+        fil.start()
     garde = threading.Timer(duree, lambda: (trop.set(), arreter(p)))
     garde.start()
     try:
         p.stdin.write(entree.encode('utf-8'))
         p.stdin.close()
-        texte = p.stdout.read(au_plus).decode('utf-8', 'replace')
+        texte = p.stdout.read(au_plus)
         code = p.wait(5)
-        return (None if trop.is_set() else code), texte
+        if code and fil:
+            fil.join(5)
+            texte = b''.join(dit)
+        return (None if trop.is_set() else code), texte.decode('utf-8', 'replace')
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return None, ''
     finally:

@@ -158,13 +158,15 @@ class Lanceur:
         self.rates, self.dus = self.lire_suivi()               # les colis dont l'envoi est douteux : seul un clic les renvoie ; les travaux déposés par les sessions d'ici, pas encore partis
         self.seul, self.encore, self.seuls, self.vus = False, False, 0, 0      # l'envoi fait par le lanceur : en route, à refaire après, combien dans cette session, combien de dépôts vus
         self.en_vol, self.tickets, self.sujets = set(), {}, set()      # les colis dont l'envoi est en route ; les tickets créés dont la suite manque ; les sujets déjà partis pendant cette session
+        self.clic = False                                      # la personne a demandé la liste pendant un tour sans clic : elle l'aura juste après
         self.a_la_fin, self.apres_tout = False, False          # la session est finie : tout ce qui est dû part ; un dépôt est arrivé pendant un « tout envoyer » au clic
         self.question, self.refusee, self.tour_maj = threading.RLock(), False, 0      # une demande à GitHub par git à la fois, avec ou sans clic : jamais attendu en tenant « cond » ou « plume » ; plus aucune question sans clic après un refus ; combien de mises à jour depuis l'ouverture
         self.relance, self.suite, self.mot = False, None, None      # relance : ce programme sait ouvrir le nouveau après une mise à jour ; suite : de quoi le nouveau reprendra cette page ; mot : ce qu'il lui dira pour qu'elle le reconnaisse
         self.essais, self.essaye = lire_json(os.path.join(self.a_moi, 'essais.json'), {}), None      # l'examen de chaque modèle local ; celui qui est en cours
         self.essais = {k: r for k, r in self.essais.items() if EMPREINTE.fullmatch(k)} if isinstance(self.essais, dict) else {}      # rangé sous l'empreinte du modèle : sous son nom, un autre pourrait prendre sa place
-        self.memoire = communaute.Memoire(os.path.join(self.a_moi, 'communaute.json'))
-        self.reseau = reseau.Reseau(os.path.join(self.a_moi, 'reseau.json'), lambda **k: self.poser('reseau', **k), self.travaux_du_jour)      # ce que font les autres sessions, ailleurs
+        repos = communaute.Repos(self.a_moi, lambda: self.refusee)      # un seul, pour les actifs, le tableau et les envois
+        self.memoire = communaute.Memoire(os.path.join(self.a_moi, 'communaute.json'), repos)
+        self.reseau = reseau.Reseau(os.path.join(self.a_moi, 'reseau.json'), lambda **k: self.poser('reseau', **k), self.travaux_du_jour, repos)      # ce que font les autres sessions, ailleurs
         self.machine, self.vue, self.regard = ressources.Machine(), None, threading.Event()      # ce que cet ordinateur a de libre ; sa dernière mesure ; de quoi la refaire tout de suite
         self.plume = threading.Lock()                          # un réglage à la fois : deux écrits ensemble, l'un effacerait l'autre
         self.etat = {'cosmos': {'phase': 'cherche'}, 'agent': {'phase': 'cherche'}, 'limites': {'phase': 'lecture'}, 'github': {'phase': 'cherche'},
@@ -517,15 +519,16 @@ class Lanceur:
 
     def chercher_du_neuf(self, attendre=0):
         """Y a-t-il une version plus récente ? Demandé à l'ouverture, toutes les trois heures, et à la fin de chaque session ; jamais plus souvent. Ce n'est qu'une question : aucun fichier ne change, et
-        une réponse qui manque ne se voit pas. Si GitHub refuse, plus rien avant la prochaine ouverture. Git est déjà en ligne pour autre chose : à l'ouverture et aux trois heures, elle passe son tour ;
+        une réponse qui manque ne se voit pas. Pas après un refus de GitHub (au_repos). Git est déjà en ligne pour autre chose : à l'ouverture et aux trois heures, elle passe son tour ;
         à la fin d'une session, où un envoi part souvent au même moment, elle attend qu'il ait fini, « attendre » secondes au plus."""
         if not self.question.acquire(timeout=attendre):
             return
         try:
-            if self.refusee or self.fini.is_set():             # regardé une fois son tour pris : pendant l'attente, GitHub a pu refuser, ou le lanceur se fermer
+            if self.fini.is_set() or self.au_repos():          # regardé une fois son tour pris : pendant l'attente, GitHub a pu refuser, ou le lanceur se fermer
                 return
             sait, numero = maj.du_neuf(DEPOT, self.source, self.vide)
-            self.refusee = sait == 'refus'
+            if sait == 'refus':
+                self.refuser(git=True)
             if sait not in ('dit', 'ailleurs'):                # rien appris : l'écran reste comme il est, et la prochaine fois viendra
                 return
             while not self.fini.is_set():
@@ -543,15 +546,32 @@ class Lanceur:
         finally:
             self.question.release()
 
-    def en_ligne(self, faire, *a):
+    def en_ligne(self, faire, *a, seul=False):
         """Mettre à jour ou préparer l'envoi : git va chez GitHub. Jamais en même temps que la question sans clic : si elle est en route, on attend qu'elle finisse ; elle, pendant ce temps-là, passe son tour, ou l'attend à la fin d'une session.
-        GitHub refuse : elle ne sera plus posée avant la prochaine ouverture. Un clic de la personne, lui, reste permis."""
+        GitHub refuse : elle ne sera plus posée avant la prochaine ouverture, ni dans l'heure. Un clic de la personne, lui, reste permis. seul : personne n'a cliqué ; si GitHub a refusé pendant l'attente, rien ne lui est demandé."""
         with self.question:
+            if seul and self.au_repos():
+                raise envoi.Envoi('GitHub ne répond pas : il vient de refuser une autre demande')
             try:
                 return faire(*a)
             except Exception as e:
-                self.refusee = self.refusee or bool(maj.NON.search(str(e)))
+                if maj.NON.search(str(e)):
+                    self.refuser(git=True)
                 raise
+
+    def depots(self):
+        """Ceux à qui ce lanceur parle : le dépôt de cette copie, et celui des envois. Presque toujours le même."""
+        return {d.lower() for d in (self.source, self.reglages['depot']) if d}
+
+    def refuser(self, git=False):
+        """GitHub vient de refuser, avec ou sans clic : une heure sans rien lui demander sans clic, écrite pour un lanceur rouvert. git : et rien non plus tant que ce lanceur reste ouvert."""
+        self.refusee = self.refusee or git
+        for d in self.depots():
+            self.reseau.repos.refuser(d)
+
+    def au_repos(self):
+        """Après un refus de GitHub, d'où qu'il vienne, rien ne lui est demandé sans un clic. Jamais appelé en tenant « cond » : une demande en route garde le fichier du repos jusqu'à sa réponse."""
+        return self.refusee or any(self.reseau.repos.jusqu_a(d) for d in self.depots())
 
     def armer(self, oui):
         """Un clic pendant une session : la mise à jour partira quand elle sera bien finie, et pas avant ; un second clic l'annule. L'accord ne vaut que pour cette session, et n'est écrit nulle part."""
@@ -737,9 +757,17 @@ class Lanceur:
                 if not (self.tout or self.seul):               # un envoi est en route : il finit, et son compte reste à lire
                     self.poser('envoi', True, phase='aucun')
         elif action == 'preparer_envoi':
-            self.pas_de_maj()
-            if not (self.tout or self.seul):                   # pendant un envoi, la liste à l'écran est celle qui part
-                self.lancer(self.preparer_envoi)
+            with self.cond:                                    # la page dit déjà « Je prépare… » : tout ce qui suit la fait redessiner
+                if self.etat['maj']['phase'] == 'cours' or maj.en_cours(self.verrou_maj):
+                    self.poser('envoi')
+                    self.pas_de_maj()
+                if self.seul:                                  # un tour sans clic : s'il ne prépare rien, la liste vient juste après lui
+                    self.clic = True
+                    self.poser('envoi', **{'clic': True} if self.etat['envoi']['phase'] == 'aucun' else {})
+                elif self.tout:                                # pendant un envoi, la liste à l'écran est celle qui part
+                    self.poser('envoi')
+                else:
+                    self.lancer(self.preparer_envoi)
         elif action == 'site':                                 # sans « gh » : le formulaire s'ouvre dans le navigateur de la personne, où elle est déjà connectée ; elle colle le texte
             c = self.colis.get(o.get('colis'))
             if c and self.reglages['depot']:
@@ -833,6 +861,7 @@ class Lanceur:
             if valeur <= 0:
                 raise edition.Refus('plein', '')
         self.seuls, self.vus, self.sujets, self.a_la_fin = 0, 0, set(), False
+        self.poser('envoi', repos=False)                       # celui d'avant est peut-être fini : le premier travail déposé le dira
         s = self.session = session.Session(DEPOT, self.a_moi, agent, session.Don(genre, valeur, eq['compter'], fenetre, pris, par_point), travail, sujets,
                                            self.dire_session, eq, argent != 'non', cle, self.deja | (self.lues if agent['cle'] == 'local' else set()), self.couts.get('secondes' if genre == 'minutes' else 'jetons'), self.plus,
                                            minutes={'controle': min(480, max(60, 2 * a['essai']['minutes']))} if agent['cle'] == 'local' else None,
@@ -861,10 +890,10 @@ class Lanceur:
         r = self.etat['equivalences'].get('offres', {}).get(agent['cle'], {})
         return c['par_point'] if c['offre'] == agent['offre'] else c['par_point'] * r[agent['offre']] / r[c['offre']] if agent['offre'] in r and c['offre'] in r else None
 
-    def preparer_envoi(self):
+    def preparer_envoi(self, seul=False):
         self.poser('envoi', True, phase='prepare')
         try:
-            colis, restent = self.en_ligne(envoi.preparer, DEPOT, self.reglages['nom_au_tableau'])
+            colis, restent = self.en_ligne(envoi.preparer, DEPOT, self.reglages['nom_au_tableau'], seul=seul)
         except envoi.Envoi as e:
             if not re.search('clone git|git clone|ne répond pas|ownership|unsafe repository', str(e)):
                 r = edition.Refus('inconnue', str(e))
@@ -885,7 +914,8 @@ class Lanceur:
                     c['ticket'] = self.tickets[nom]
 
     def envoyer(self, nom):
-        """Un colis. Le ticket est public dès sa création : la page l'a dit avant, au clic sur ce colis ou, pour un envoi fait par le lanceur, avant le départ de la session."""
+        """Un colis. Le ticket est public dès sa création : la page l'a dit avant, au clic sur ce colis ou, pour un envoi fait par le lanceur, avant le départ de la session.
+        Rend vrai s'il est parti, faux s'il a raté, None si rien n'a été demandé à GitHub."""
         with self.cond:
             c = self.colis.get(nom)
             if not c or nom in self.en_vol or not self.reglages['depot'] or self.etat['github']['phase'] != 'relie' or self.etat['envoi']['phase'] != 'pret':
@@ -903,6 +933,7 @@ class Lanceur:
             self.noter_parti(nom, adresse)
         except envoi.Envoi as e:
             faute = edition.sans_chemin(str(e))[:300]
+            self.refuser()                                     # au clic aussi, et avant de rendre la main : un tour sans clic attend peut-être juste derrière
         finally:
             with self.cond:
                 self.en_vol.discard(nom)
@@ -916,7 +947,16 @@ class Lanceur:
                     self.dus -= self.portes(c)
                     self.sujets.add(c['titre'].rsplit(', ', 1)[-1])
             self.noter_suivi()
-        self.poser('envoi', phase='pret', faute=faute, colis=[dict(x, adresse=adresse) if x['nom'] == nom else x for x in self.etat['envoi'].get('colis') or []])
+        self.poser('envoi', phase='pret', faute=faute, colis=[dict(x, adresse=adresse) if x['nom'] == nom else x for x in self.etat['envoi'].get('colis') or []],
+                   repos=bool(self.dus) and (adresse is None or bool(self.etat['envoi'].get('repos'))))      # la ligne du repos s'en va avec le dernier travail dû
+        return adresse is not None
+
+    def envoyer_sans_clic(self, nom):
+        """Un colis que le lanceur envoie de lui-même. Jamais pendant le repos de ce dépôt, commun avec le tableau et la page Communauté : le colis n'est alors pas touché. Le repos est noté avant la demande,
+        et seul un envoi réussi le lève : un refus, une panne ou un lanceur fermé au milieu le laissent."""
+        with self.reseau.repos.demande(self.reglages['depot'] or '') as bon:
+            if bon and (nom in self.rates or self.envoyer(nom) is not False):      # devenu douteux depuis le début du tour, par un clic : seul un clic le renvoie
+                bon()
 
     def lire_partis(self):
         """Les colis déjà déposés depuis cet ordinateur, et leur ticket. Le nom d'un colis est l'empreinte de son texte : le même texte ne part donc jamais deux fois."""
@@ -974,7 +1014,7 @@ class Lanceur:
 
     def envoyer_tout(self, seul=False, voulus=None):
         """Les colis prêts, l'un après l'autre, dans l'ordre de l'écran, jusqu'au plafond du jour. Au premier qui ne part pas, on s'arrête : la raison est à l'écran,
-        et le reste attend. Un seul de ces envois à la fois. Au clic, tous partent. seul : c'est le lanceur qui envoie ; il ne prend que les colis voulus, et s'arrête si la case est décochée."""
+        et le reste attend. Un seul de ces envois à la fois. Au clic, tous partent. seul : c'est le lanceur qui envoie ; il ne prend que les colis voulus, et s'arrête si la case est décochée, ou si GitHub refuse."""
         with self.cond:
             e = self.etat['envoi']
             tous = [c['nom'] for c in e.get('colis') or [] if not c.get('adresse') and (voulus is None or c['nom'] in voulus)]
@@ -989,9 +1029,9 @@ class Lanceur:
             self.poser('envoi', tout=True, envoyes=0, a_envoyer=len(noms))
         try:
             for i, nom in enumerate(noms):
-                if i and self.fini.wait(PAUSE_ENVOI) or self.fini.is_set() or seul and self.reglages['envoi'] != 'auto':
+                if i and self.fini.wait(PAUSE_ENVOI) or self.fini.is_set() or seul and (self.reglages['envoi'] != 'auto' or self.au_repos()):
                     break
-                self.envoyer(nom)
+                (self.envoyer_sans_clic if seul else self.envoyer)(nom)
                 e = self.etat['envoi']
                 if e.get('phase') != 'pret' or e.get('faute') or not any(c['nom'] == nom and c.get('adresse') for c in e.get('colis') or []):
                     break
@@ -1025,21 +1065,30 @@ class Lanceur:
                 self.encore = True
                 return
             self.seul = True
+        fait = False
         try:
             while True:
                 self.encore = False
-                self._envoyer_seul()
+                fait = self._envoyer_seul()
                 with self.cond:
                     if not self.encore or self.fini.is_set():
-                        self.seul = False
-                        return
+                        return self.finir_le_tour(fait)
         except BaseException:
-            self.seul = False
+            self.finir_le_tour(fait)
             raise
+
+    def finir_le_tour(self, fait):
+        """La personne a demandé la liste pendant ce tour, et il n'en a pas préparé : c'est son clic, il part maintenant."""
+        with self.cond:
+            self.seul, clic, self.clic = False, self.clic and not fait and not self.fini.is_set(), False
+            if clic:
+                self.poser('envoi', True, phase='prepare')     # tout de suite : un autre tour attendra son tour
+                self.lancer(self.preparer_envoi)
 
     def _envoyer_seul(self):
         """Un tour : le lanceur prépare, puis envoie lui-même, jusqu'au plafond du jour, les colis qui portent un travail déposé par ses sessions. Jamais un colis douteux, jamais un colis d'avant :
-        ceux-là attendent un clic. Pendant la session, un sujet ne part qu'une fois ; ce qui s'y ajoute ensuite part avec lui à la fin. Ce qui part est ce que l'outil du wiki a mis en colis."""
+        ceux-là attendent un clic. Pendant la session, un sujet ne part qu'une fois ; ce qui s'y ajoute ensuite part avec lui à la fin. Ce qui part est ce que l'outil du wiki a mis en colis.
+        GitHub a refusé, ou se repose : rien ne lui est demandé, les travaux restent dus, et l'écran le dit (repos). Rend vrai si la liste a été préparée."""
         if self.reglages['envoi'] != 'auto' or self.fini.is_set() or not self.dus or not self.reglages['depot'] or self.etat['github']['phase'] != 'relie':
             return
         if self.tout:                                          # un « tout envoyer » au clic est en route : ce tour sera refait après lui
@@ -1055,14 +1104,20 @@ class Lanceur:
                 self.cond.wait(0.5)
             if self.en_vol or self.etat['envoi']['phase'] in ('prepare', 'envoie') or self.fini.is_set():
                 return
-        self.preparer_envoi()
-        if self.etat['envoi']['phase'] == 'pret':
+        if self.au_repos():                                    # regardé après l'attente : le clic qu'on a laissé finir a pu être refusé
+            self.poser('envoi', repos=True)
+            return
+        self.preparer_envoi(True)
+        fait = self.etat['envoi']['phase'] == 'pret'
+        if fait:
             with self.cond:
                 voulus = {n for n, c in self.colis.items() if n not in self.rates and self.portes(c) & self.dus and (self.a_la_fin or c['titre'].rsplit(', ', 1)[-1] not in self.sujets)}
             self.poser('envoi', seul=True, envoyes=0, a_envoyer=0, total=self.seuls)
             self.envoyer_tout(True, voulus)
             self.seuls += self.etat['envoi'].get('envoyes') or 0
             self.poser('envoi', total=self.seuls)
+        self.poser('envoi', repos=bool(self.dus) and self.au_repos())
+        return fait
 
     def billet(self):
         """De quoi ouvrir une fenêtre : sert une fois, pendant deux minutes."""
