@@ -217,22 +217,23 @@
     const fermes = E.sites.liste.length;
     if (depuis[0] !== s.fait + s.numero) { depuis = [s.fait + s.numero, Date.now()]; if (s.fait === 'prend') setTimeout(() => { if (E) peindreSession(); }, 6100); }
     const patiente = !finie && s.fait === 'prend' && Date.now() - depuis[1] > 6000;                      // un agent coupé pendant qu'il réservait laisse son verrou une minute
-    if (!change('session', s.phase, s.titre, s.numero, moi(), s.fait, s.sur, s.deposes, s.raison, s.code, finie && fermes, patiente, E.maj.phase === 'cours', deux && equipe, ou, serre, rien)) return;
+    const v = E.envoi, repos = !refus && !!v.repos, seul = finie && !!v.seul && !repos, recap = seul && { phase: v.phase, tout: !!v.tout, envoyes: v.envoyes || 0, a_envoyer: v.a_envoyer || 0, total: v.total || 0, reste: (v.colis || []).filter((c) => !c.adresse).length };
+    if (change('s-repos', repos, vit, E.maj.phase === 'cours')) { $('s-repos').hidden = !repos; $('s-repos').textContent = repos ? M.envoi.repos : ''; if (repos && vit) $('s-repos').append(voirEnvoi()); }      // GitHub a refusé : des travaux attendent ici. Une fois la session finie, le bouton du bas les prépare
+    if (!change('session', s.phase, s.titre, s.numero, moi(), s.fait, s.sur, s.deposes, s.raison, s.code, finie && fermes, patiente, E.maj.phase === 'cours', deux && equipe, ou, serre, rien, recap, repos)) return;
     $('s-place').textContent = ou; $('s-place').className = serre ? 'attention' : '';
     $('s-agents').hidden = !deux; $('s-fait').hidden = deux || rien;    // à plusieurs, une ligne par agent
     $('s-agents').replaceChildren(...(deux ? equipe : []).map((a) => { const l = el('li', '', el('b', '', S.courts[a.metier] || a.metier), el('span', '', a.titre), el('small', '', S.courts[a.fait] || S.faits[a.fait] || ''), moi() ? el('small', 'qui', moi(a.numero)) : ''); l.title = a.sur || ''; return l; }));
     const sujet = vit && !deux && !rien ? s.titre || '' : ''; $('s-sujet').textContent = sujet; if (sujet && moi()) $('s-sujet').append(' ', el('small', '', moi(s.numero)));
     $('s-fait').textContent = refus ? S.refus[s.code] || S.refus.inconnue : finie ? S.raisons[s.raison] || '' : patiente ? S.patiente : (S.faits[s.fait] || '') + (s.sur ? M.deuxPoints + s.sur : '');
-    const l = s.deposes || [];
+    const l = s.deposes || [], aEnvoyer = finie && !seul && (l.length > 0 || repos);
     $('s-deposes').replaceChildren(...l.map((d) => el('li', '', [S.genres[d.genre] || d.genre, d.titre].filter(Boolean).join(' · '), d.verdict ? el('small', '', ' · ' + M.outil.verdict(d.verdict) + (d.a_confirmer ? S.aConfirmer : '')) : '')), finie && !l.length ? el('li', 'neant', E.agent.famille === 'local' && s.taches ? S.rienLocal(s.taches) : S.rien) : '');
     const technique = refus ? s.detail : finie && ['panne', 'erreur'].includes(s.raison) ? s.panne : '';
     if (technique) $('s-fait').append(el('details', '', el('summary', '', M.detail), el('code', '', technique)));
-    const v = E.envoi, seul = finie && !!v.seul, recap = seul && { phase: v.phase, tout: !!v.tout, envoyes: v.envoyes || 0, a_envoyer: v.a_envoyer || 0, total: v.total || 0, reste: (v.colis || []).filter((c) => !c.adresse).length };
-    if (!change('boutons', vit, s.phase === 'arrete', finie && fermes, finie && !!l.length, E.maj.phase === 'cours', recap)) return;      // un agent bouge sans arrêt : ARRÊTER ne disparaît pas sous le doigt
+    if (!change('boutons', vit, s.phase === 'arrete', finie && fermes, aEnvoyer, E.maj.phase === 'cours', recap)) return;      // un agent bouge sans arrêt : ARRÊTER ne disparaît pas sous le doigt
     const garde = $('s-boutons').contains(document.activeElement);
-    $('s-boutons').replaceChildren(...(vit ? [bouton(S.arreter, () => agir('arreter'), 'fort')] : [bouton(S.retour, () => agir('ranger')), finie && fermes ? bouton(S.sites(fermes), () => { reglages(); const s = $('reglages').querySelector('.site'); if (s) { s.querySelector('button').focus(); s.parentElement.scrollIntoView(); } }) : '', seul ? bouton(S.envoyes(recap), () => envoyer(true), 'fort') : finie && l.length ? bouton(S.envoyer, () => envoyer(), 'fort') : '']).filter(Boolean));
+    $('s-boutons').replaceChildren(...(vit ? [bouton(S.arreter, () => agir('arreter'), 'fort')] : [bouton(S.retour, () => agir('ranger')), finie && fermes ? bouton(S.sites(fermes), () => { reglages(); const s = $('reglages').querySelector('.site'); if (s) { s.querySelector('button').focus(); s.parentElement.scrollIntoView(); } }) : '', seul ? bouton(S.envoyes(recap), () => envoyer(recap.phase !== 'refus'), 'fort') : aEnvoyer ? bouton(S.envoyer, () => envoyer(), 'fort') : '']).filter(Boolean));
     if (s.phase === 'arrete') $('s-boutons').firstChild.disabled = true;
-    if (finie && l.length && !seul) $('s-boutons').lastChild.disabled = E.maj.phase === 'cours';
+    if (aEnvoyer) $('s-boutons').lastChild.disabled = E.maj.phase === 'cours';
     if (garde) $('s-boutons').lastChild.focus();
   }
   setInterval(() => { if (E && enCours() && E.session.genre === 'minutes') peindreSession(); }, 1000);
@@ -267,7 +268,7 @@
   function envoyer(compte) { const tel = compte || E.envoi.tout; if (!tel) agir('preparer_envoi'); delete peints.envoi; peindreEnvoi(!tel); $('envoi').showModal(); }      // tel : ce que le lanceur a envoyé seul, ou envoie en ce moment, se lit tel quel
   const copier = (t, b) => navigator.clipboard.writeText(t).then(() => { b.textContent = M.envoi.copie; });
   function peindreEnvoi(debut) {
-    const V = M.envoi, e = E.envoi, d = $('envoi'), titre = el('h2', '', V.titre), relie = E.github.phase === 'relie', ou = E.reglages.depot, attend = debut || e.phase === 'prepare' || e.phase === 'aucun', aPartir = (e.colis || []).filter((c) => !c.adresse).length; titre.id = 'envoi-titre';
+    const V = M.envoi, e = E.envoi, d = $('envoi'), titre = el('h2', '', V.titre), relie = E.github.phase === 'relie', ou = E.reglages.depot, attend = debut || e.phase === 'prepare' || !!e.clic, rien = e.phase === 'aucun', aPartir = (e.colis || []).filter((c) => !c.adresse).length; titre.id = 'envoi-titre';
     const colis = (c) => {
       const lire = [el('h3', '', c.titre.replace(/^Wiki : /, '')), ...(c.adresse ? [] : [el('p', 'joints', V.fichiers(c.fichiers.length)), el('ul', '', ...c.fichiers.map(([n, o]) => el('li', '', n + ', ' + V.poids(o)))), ...c.textes.map((t) => el('pre', '', t))])];
       const lien = c.adresse ? el('a', '', V.parti) : ''; if (lien) lien.href = c.adresse;
@@ -276,7 +277,7 @@
       for (const b of gestes) if (b.type) b.disabled = e.phase === 'envoie' || !ou || !!e.tout;
       return el('div', 'colis', ...lire, el('div', 'boutons', ...gestes));
     };
-    d.replaceChildren(titre, ...(attend ? [el('p', '', V.prepare)] : e.phase === 'refus' ? [el('p', '', V[e.code] || V.inconnue), e.faire ? el('code', '', e.faire) : '', e.detail ? el('details', '', el('summary', '', M.detail), el('code', '', e.detail)) : '']
+    d.replaceChildren(titre, ...(attend ? [el('p', '', V.prepare)] : rien ? [el('p', '', e.repos ? V.repos : V.inconnue), bouton(V.voir, () => { d.close(); envoyer(); })] : e.phase === 'refus' ? [el('p', '', V[e.code] || V.inconnue), e.faire ? el('code', '', e.faire) : '', e.detail ? el('details', '', el('summary', '', M.detail), el('code', '', e.detail)) : '']
       : [e.colis.length ? el('p', ou ? '' : 'attention', ou ? V.public(ou) : V.sansDepot) : el('p', '', V.aucun), e.seul && !e.tout ? el('p', '', V.seul(e.total || 0)) : '', e.plein && !e.tout ? el('p', 'attention', V.plein(aPartir)) : '', e.tout ? el('p', '', V.envoieTout(e.envoyes || 0, e.a_envoyer || 0)) : e.phase === 'envoie' ? el('p', '', V.envoie) : e.faute ? el('p', 'attention', V.faute) : '', ...e.colis.map(colis),
         e.restent.length ? el('details', '', el('summary', '', V.restent(e.restent.length)), ...e.restent.map((x) => el('p', '', x.id + M.deuxPoints + M.outil.reste(x)))) : '']).filter(Boolean),
     el('div', 'boutons', ...[!attend && relie && ou && e.phase === 'pret' && !e.tout && aPartir > 1 ? bouton(V.tout(aPartir), () => agir('envoyer_tout'), 'fort') : '', !attend && relie && aPartir ? bouton(V.plusTard, () => d.close()) : bouton(V.fermer, () => d.close(), 'fort')].filter(Boolean)));

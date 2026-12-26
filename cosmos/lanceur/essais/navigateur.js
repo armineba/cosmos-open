@@ -37,6 +37,16 @@ def rouvrir(site):
     if site != 'arxiv.org': raise Faute("cet outil a vu ce refus lui-même")
     return {'raison': L.pop(site), 'remplace': {'fin': __import__('time').time() + 3600}}
 `;
+// GitHub refuse la première fois que l'envoi se prépare ; ensuite, un colis est prêt. Le vrai chemin a ses essais dans test_lanceur_envoi_auto.py.
+const REFUS = `suite_envoi, ne_avant = [lanceur.envoi.Envoi('GitHub ne répond pas (git fetch : The requested URL returned error: 403)')], lanceur.Lanceur.__init__
+def preparer(d, nom=None):
+    if suite_envoi: raise suite_envoi.pop()
+    return [{'nom': 'colis-0123456789', 'titre': 'Wiki : contrôle, prob-0123456789', 'textes': ['un contrôle'], 'fichiers': [['controle-0123456789.md', 812]]}], []
+def ne(self, *a, **k):
+    ne_avant(self, *a, **k)
+    self.reglages['depot'] = 'une-personne/wiki'
+lanceur.envoi.preparer, lanceur.Lanceur.__init__ = preparer, ne
+`;
 // Une copie qui vient de GitHub, sans GitHub : le vrai chemin (git, dépôt nu sur le disque) a ses essais dans test_lanceur_maj.py.
 const MAJ = `import time
 R, suite = lanceur.edition.Refus, []
@@ -298,6 +308,28 @@ const SCENES = {
     await p.dire(`document.querySelector('#dire-reseau').click()`); await p.jusqua(`Lanceur.etat.reseau.accord === 'non'`, 5000);
     await p.dire(`document.querySelector('#reglages').close()`); await p.jusqua(`!` + ligne, 5000); await pause(150); await p.capture('envoi_auto_main');
     p.attendre(await p.dire(`document.querySelector('#phrase-envoi').checkVisibility() + ' ' + document.querySelector('#envoi-seul').checked`), 'false false');      // décochée : la ligne s'en va, rien ne partira seul
+  } },
+  envoi_refuse: { roles: { claude: claude({ seance: { tours: 60, pause: 0.1, monte: 0.025, depose: true } }), ...RELIE }, python: REFUS, gestes: async (p) => {      // GitHub refuse la première préparation, faite sans clic : l'écran le dit pendant la session et après, dans les deux langues, et le clic prépare
+    const vu = `(() => { const l = document.querySelector('#s-repos'); return l.checkVisibility() + ' ' + l.textContent + ' | ' + [...document.querySelectorAll('#s-boutons button')].map((x) => x.textContent); })()`;
+    const dit = 'true GitHub a refusé, ou n\'a pas répondu. Pour l\'instant, je ne lui demande plus rien tout seul. Tes travaux attendent ici : tu peux les envoyer toi-même.';
+    await p.dire(PARTIR); await p.jusqua(`Lanceur.etat.session.phase === 'travaille'`, 20000); p.attendre(await p.dire(vu), 'false  | ARRÊTER');
+    await p.jusqua(`Lanceur.etat.envoi.repos`, 30000); await pause(200); await p.capture('envoi_refuse_pendant'); p.attendre(await p.dire(vu), dit + 'voir ce qui est prêt à partir | ARRÊTER'); p.attendre(await p.dire(DEBORDE), '');
+    await p.dire(`document.querySelector('#s-boutons button').click()`); await p.jusqua(`Lanceur.etat.session.phase === 'finie'`, 15000); await pause(800); await p.capture('envoi_refuse_apres'); p.attendre(await p.dire(vu), dit + ' | revenir,ENVOYER AU WIKI');
+    await p.dire(`document.querySelector('#ouvrir-reglages').click(); document.querySelectorAll('#reglages input[name=langue]')[2].click()`); await p.jusqua(`document.documentElement.lang === 'en'`, 3000); await p.dire(`document.querySelector('#reglages').close()`); await pause(200); await p.capture('envoi_refuse_anglais');
+    p.attendre(await p.dire(vu), 'true GitHub refused, or did not answer. For now, I will not ask it anything on my own. Your work is waiting here: you can send it yourself. | back,SEND TO THE WIKI'); p.attendre(await p.dire(FRANCAIS), '');
+    await p.dire(`[...document.querySelectorAll('#s-boutons button')].pop().click()`); await p.jusqua(`document.querySelectorAll('#envoi .colis').length === 1`, 5000); await pause(200); await p.capture('envoi_refuse_clic');
+    p.attendre(await p.dire(`document.querySelector('#envoi .colis button').textContent + ' ' + document.querySelector('#s-repos').hidden`), 'send true');
+    await p.dire(`document.querySelector('#envoi .colis button').click()`); await p.jusqua(`document.querySelector('#envoi .colis a')`, 15000); p.attendre(await p.dire(`document.querySelector('#envoi .colis a').textContent`), 'sent');
+    await p.dire(`document.querySelector('#envoi').close(); window.gestes = []; window.dit = { phase: 'pret', seul: true, total: 2, colis: [] }; fetch = ((vrai) => async (a, o) => { if (String(a).startsWith('/api/agir')) window.gestes.push(JSON.parse(o.body).action); const r = await vrai(a, o); if (!String(a).startsWith('/api/etat')) return r; const e = await r.json(); e.envoi = window.dit; return new Response(JSON.stringify(e), { status: 200 }); })(fetch)`);
+    const dernier = `[...document.querySelectorAll('#s-boutons button')].pop()`, bouge = async (envoi) => { if (envoi) await p.dire(`window.dit = ${envoi}`); for (const n of [1, 2]) { await p.dire(`document.querySelectorAll('#reglages input[name=theme]')[${n}].click()`); await pause(400); } };
+    await bouge(); p.attendre(await p.dire(`${dernier}.textContent`), '2 SENT · SEE');      // la session ne bouge plus, l'envoi si : le bouton le suit
+    await bouge(`{ phase: 'refus', seul: true, code: 'ecrire', detail: 'x' }`); p.attendre(await p.dire(`${dernier}.textContent`), 'COULD NOT SEND · SEE');
+    await p.dire(`window.gestes = []; ${dernier}.click()`); await pause(200); p.attendre(await p.dire(`window.gestes.join() + ' ' + document.querySelector('#envoi').open`), 'preparer_envoi true');      // rien n'est parti : ce bouton prépare, il ne montre pas une impasse
+    const boite = `[...document.querySelectorAll('#envoi p, #envoi button')].map((x) => x.textContent).join(' | ')`;
+    await bouge(`{ phase: 'aucun', repos: true, clic: true }`); p.attendre(await p.dire(boite), 'Getting it ready… | CLOSE');      // le lanceur a retenu ce clic
+    await bouge(`{ phase: 'aucun', repos: true }`); await p.capture('envoi_refuse_retenter');
+    p.attendre(await p.dire(boite), 'GitHub refused, or did not answer. For now, I will not ask it anything on my own. Your work is waiting here: you can send it yourself. | see what is ready to send | CLOSE');
+    p.attendre(await p.dire(`window.gestes = []; document.querySelector('#envoi button').click(); ${boite}`), 'Getting it ready… | CLOSE'); await pause(200); p.attendre(await p.dire(`window.gestes.join()`), 'preparer_envoi');      // jamais « Je prépare… » sans fin : la page le redemande
   } },
   sans_empreinte: { roles: { claude: claude() }, sansEmpreinte: true, gestes: async (p) => {
     await p.dire(`document.querySelector('#puce-cosmos').click()`); await pause(100); await p.capture('sans_empreinte');

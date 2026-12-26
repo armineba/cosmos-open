@@ -238,7 +238,7 @@ def test_pas_plus_d_une_lecture_en_cinq_minutes(tmp_path, horloge):
 
 @pytest.mark.parametrize('panne', [401, 403, 429, 500, 'geant', 'abime', 'coupe'], ids=str)
 def test_un_refus_de_github_ne_casse_pas_la_session(tmp_path, depot, ouvriers, horloge, monkeypatch, panne):  # noqa: F811
-    """La session finit sa tâche sans rien savoir des autres. Une heure de repos, même pour un lanceur rouvert."""
+    """La session finit sa tâche sans rien savoir des autres. Une heure de repos, même pour un lanceur rouvert. Une lecture ratée autrement n'est pas un refus : ce tableau attend une heure, un lanceur rouvert relit."""
     monkeypatch.setattr(reseau, 'BATTEMENT', 0.1)
     R = neuf(tmp_path, ticket(1, 60, 1, page(A)), api=panne)
     assert not R.lu and R.vue is None
@@ -252,9 +252,43 @@ def test_un_refus_de_github_ne_casse_pas_la_session(tmp_path, depot, ouvriers, h
         finie(f)
     assert S.rendu['raison'] == 'personne' and not S.rendu['pannes'] and len(demandes(tmp_path)) == 1
     horloge[0] = 3500
-    assert not neuf(tmp_path).lu and len(demandes(tmp_path)) == 1
-    horloge[0] = 3700
+    github(tmp_path)
+    assert not R.lire(W, LU, str(tmp_path / 'vide')) and len(demandes(tmp_path)) == 1
+    if panne in (401, 403, 429):
+        assert not neuf(tmp_path).lu and len(demandes(tmp_path)) == 1
+        horloge[0] = 3700
     assert neuf(tmp_path).lu and len(demandes(tmp_path)) == 2
+
+
+@pytest.mark.parametrize('cas', ['geant', 'abime', 'coupe', 'heure', 'lent', 404, 410, 500], ids=str)
+def test_une_lecture_ratee_n_est_pas_un_refus(tmp_path, horloge, monkeypatch, cas):
+    """Incomprise, coupée par nous, 404, 500 : le reste du lanceur ne se tait pas. Le tableau, lui, ne redemande pas toutes les quinze secondes : une heure. « heure » : l'ordinateur retarde de dix minutes, un ticket est né dans l'avenir."""
+    monkeypatch.setattr(reseau, 'DUREE', 2 if cas == 'lent' else reseau.DUREE)
+    debut = horloge[0] = -600 if cas == 'heure' else 0
+    R = neuf(tmp_path, ticket(1, 30, 1, page(A)), api=None if cas == 'heure' else cas)
+    assert not R.lu and R.vue is None and not R.repos.jusqu_a(LU)
+    for plus in (15, 400, 3500):
+        horloge[0] = debut + plus
+        assert not R.lire(W, LU, str(tmp_path / 'vide')) and len(demandes(tmp_path)) == 1
+    horloge[0] = debut + 3700
+    github(tmp_path)
+    assert R.lire(W, LU, str(tmp_path / 'vide')) and len(demandes(tmp_path)) == 2
+
+
+@pytest.mark.parametrize('cas', [401, 403, 429])
+def test_un_refus_reconnu_fait_taire_tout_le_lanceur(tmp_path, cas):
+    R = neuf(tmp_path, ticket(1, 30, 1, page(A)), api=cas)
+    assert not R.lu and R.repos.jusqu_a(LU)
+
+
+def test_une_heure_qui_recule_ne_laisse_pas_le_tableau_sourd(tmp_path, horloge):
+    """La lecture a raté quand l'ordinateur avançait d'un jour. Remis à l'heure, il relit : jamais plus d'une heure d'attente."""
+    horloge[0] = 86400
+    R = neuf(tmp_path, api=500)
+    github(tmp_path)
+    assert not R.lu and not R.lire(W, LU, str(tmp_path / 'vide'))
+    horloge[0] = 0
+    assert R.lire(W, LU, str(tmp_path / 'vide'))
 
 
 def test_une_faute_du_tableau_ne_casse_pas_la_session(tmp_path, depot, ouvriers, monkeypatch):  # noqa: F811
@@ -349,7 +383,7 @@ def test_le_repos_est_commun_avec_la_page_communaute(tmp_path, monkeypatch):
 
 
 def test_le_repos_est_ecrit_avant_chaque_demande(tmp_path, depot, monkeypatch):  # noqa: F811
-    """Lire, publier, fermer, et la page Communauté : au moment où la demande part, l'heure est déjà sur le disque ; une bonne réponse l'efface. Si elle ne peut pas s'écrire, rien ne part."""
+    """Lire, publier, fermer, et la page Communauté : au moment où la demande part, l'heure est déjà sur le disque ; une bonne réponse l'efface. Le disque est plein : ce qui doit aussi noter son heure à soi ne part pas ; et rien ne se tait, GitHub n'a rien refusé."""
     R, vus = neuf(tmp_path), []
     R.accorder('oui')
     R.garder(pas_avant=0)
@@ -375,7 +409,8 @@ def test_le_repos_est_ecrit_avant_chaque_demande(tmp_path, depot, monkeypatch): 
     for f in faire:
         with pytest.raises(OSError):
             f()
-    assert len(vus) == 5
+        assert not R.repos.jusqu_a(LU) and not M.repos.jusqu_a(LU)
+    assert [x for x, _ in vus[5:]] == ['close']
 
 
 def test_une_heure_qui_recule_ne_fait_pas_taire_un_an(tmp_path, horloge):
@@ -712,6 +747,16 @@ def test_un_ticket_refuse_ne_se_reessaie_pas_tout_de_suite(tmp_path, depot, monk
         horloge[0] = plus
         assert R.publier(S, LU, 'vide', 0, set()) == set()
     assert len(partis) == 1 and not R.tout['tickets']
+
+
+def test_la_liste_ne_se_lit_pas_aucune_reservation_ne_part(tmp_path, depot, monkeypatch, horloge):  # noqa: F811
+    """Le dépôt de cette copie n'a pas de tickets, par exemple : la réservation raterait aussi, et poserait l'heure de repos, chaque fois. Elle attend que la liste se lise."""
+    R, S, partis = _publieur(tmp_path, depot, monkeypatch)
+    monkeypatch.setattr(agents, 'demander', lambda *a, vrai=agents.demander, **k: (1, 'gh: HTTP 410') if a[0][1] == 'api' else vrai(*a, **k))
+    R.garder(pas_avant=0)
+    assert not R.lire(W, LU, 'vide') and R.publier(S, LU, 'vide', 0, set()) == set() and not partis and not R.repos.jusqu_a(LU)
+    horloge[0] = 3700
+    assert R.publier(S, LU, 'vide', 0, set()) and len(partis) == 1
 
 
 def test_une_question_gardee_ici_ne_se_publie_pas(tmp_path, depot, monkeypatch):  # noqa: F811

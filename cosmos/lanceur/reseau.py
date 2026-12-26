@@ -184,10 +184,12 @@ ATTEND = (('dementi', 'une recherche de démenti'), ('relire', 'la relecture de 
 
 
 class Reseau:
-    """Un par lanceur. chemin : un petit fichier du dossier privé : des nombres, des heures, et l'accord de la personne. montrer : pose l'état pour la page. travaux : combien de travaux finis sont partis d'ici depuis 24 heures."""
+    """Un par lanceur. chemin : un petit fichier du dossier privé : des nombres, des heures, et l'accord de la personne. montrer : pose l'état pour la page. travaux : combien de travaux finis sont partis d'ici depuis 24 heures.
+    repos : celui du lanceur."""
 
-    def __init__(self, chemin, montrer=lambda **k: None, travaux=lambda: 0):
-        self.chemin, self.montrer, self.travaux, self.repos = chemin, montrer, travaux, communaute.Repos(os.path.dirname(chemin))
+    def __init__(self, chemin, montrer=lambda **k: None, travaux=lambda: 0, repos=None):
+        self.chemin, self.montrer, self.travaux, self.repos = chemin, montrer, travaux, repos or communaute.Repos(os.path.dirname(chemin))
+        self.sourd = 0                                         # la dernière lecture a raté : l'heure avant laquelle ce tableau ne relit pas
         self.verrou, self.lecture, self.ecriture = threading.RLock(), threading.Lock(), threading.Lock()
         self.vue, self.force, self.compte, self.premieres, self.manques, self.montre, self.tenus = None, 'petit', None, {}, (None, None, {}), None, {}
         self.rangees, self.vivantes, self.faute = (None, None, None, {}), set(), None      # vivantes : les sessions de ce lanceur qui travaillent encore ; faute : le code de la dernière faute d'ici, pour la page
@@ -226,22 +228,24 @@ class Reseau:
             pass
 
     def lire(self, W, depot, dossier):
-        """Une demande à GitHub, si c'est permis : pas pendant le repos, ni deux en TOUTES_LES secondes. Vrai si on a lu."""
+        """Une demande à GitHub, si c'est permis : pas pendant le repos, ni deux en TOUTES_LES secondes, ni dans l'heure qui suit une lecture ratée. Vrai si on a lu."""
         with self.lecture:
             gh, t = agents.places('gh'), int(time.time())
-            if not gh or t < self.tout['pas_avant'] <= t + TOUTES_LES:      # plus loin que cela : l'heure de l'ordinateur a reculé
+            if not gh or t < self.sourd <= t + communaute.REPOS or t < self.tout['pas_avant'] <= t + TOUTES_LES:      # plus loin que cela : l'heure de l'ordinateur a reculé
                 return False
             with self.repos.demande(depot) as bon:
                 if not bon:
                     return False
                 self.garder(pas_avant=t + TOUTES_LES)
                 champs = [x for c in ('state=open', 'sort=created', 'direction=desc', 'per_page=%d' % UNE_PAGE) for x in ('-f', c)]
-                code, texte = agents.demander([gh[0], 'api', '--method', 'GET', '--hostname', 'github.com', 'repos/%s/issues' % depot, *champs, '--jq', filtre(W)], dossier, DUREE, au_plus=LU_MAX)
+                code, texte = agents.demander([gh[0], 'api', '--method', 'GET', '--hostname', 'github.com', 'repos/%s/issues' % depot, *champs, '--jq', filtre(W)], dossier, DUREE, au_plus=LU_MAX, erreurs='a_part')
+                if not communaute.dit_non(code, texte):        # bonne, incomprise ou ratée autrement : le reste du lanceur n'a pas à se taire
+                    bon()
                 try:
                     vue = comprendre(W, code, texte, t)
                 except ValueError:                             # « Illisible », ou une date qui n'existe pas : ce qu'on savait vieillit tout seul
+                    self.sourd = t + communaute.REPOS
                     return False
-                bon()
             with self.verrou:
                 self._dater(vue)
                 nos = {x[0] for x in self.tout['tickets'] if x[2].lower() == depot.lower()}      # un ticket ouvert d'ici : son compte est le nôtre, GitHub le dit
@@ -414,10 +418,10 @@ class Reseau:
 
     def publier(self, S, depot, dossier, debut, dites):
         """Rend les tâches dites aux autres. Un ticket quand il y a du neuf, jamais avant GROUPER secondes, ni deux en ECART, ni plus de PAR_JOUR en un jour, ni quand il ne reste que les tickets gardés aux travaux (PARTAGE),
-        ni pendant le repos ; celui d'avant est fermé ensuite. L'heure est notée avant de demander : une panne ne fait pas recommencer."""
+        ni pendant le repos, ni quand la liste vient de ne pas se lire ; celui d'avant est fermé ensuite. L'heure est notée avant de demander : une panne ne fait pas recommencer."""
         t = int(time.time())
         recents = [x for x in self.tout['publies'] if 0 <= t - x < UN_JOUR]
-        if self.tout['accord'] != 'oui' or t - debut < GROUPER or recents and t - recents[-1] < ECART or len(recents) >= PAR_JOUR or self.travaux() + len(recents) >= PARTAGE or self.repos.jusqu_a(depot):
+        if self.tout['accord'] != 'oui' or t - debut < GROUPER or recents and t - recents[-1] < ECART or len(recents) >= PAR_JOUR or self.travaux() + len(recents) >= PARTAGE or t < self.sourd <= t + communaute.REPOS or self.repos.muet() or self.repos.jusqu_a(depot):
             return dites
         colis, neuves = self.colis(S)
         if not colis or neuves <= dites:

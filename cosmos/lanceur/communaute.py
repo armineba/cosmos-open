@@ -22,6 +22,7 @@ import unicodedata
 
 import agents
 import conduite
+import maj
 import session
 
 HEURE, TOUTES_LES, REPOS = 3600, 600, 3600                     # secondes : la durée regardée ; entre deux lectures, au moins ; après une lecture ratée, plus rien pendant ce temps
@@ -40,6 +41,10 @@ UTILES = (('dementi', 'dementi', 'chercher'), ('troisieme_voix', 'rejeu', 'cherc
 
 class Illisible(ValueError):
     """La réponse n'a pas la forme demandée : on n'en garde rien."""
+
+
+class Refus(Illisible):
+    """GitHub a dit non."""
 
 
 # ================================================================ ce qui se calcule ici
@@ -190,13 +195,23 @@ def montrer(T, t, en_chemin, admis, numero, maintenant):
 
 # ================================================================ ce qui reste d'une fois à l'autre
 class Repos:
-    """Le repos promis à GitHub après un refus, commun à tout ce que le lanceur lui demande de lui-même : lire les actifs, lire le tableau du réseau, y publier, y fermer. Un petit fichier du dossier privé :
-    {dépôt: heure avant laquelle on ne lui demande rien}. Il est relu à chaque fois : la page et le tableau ne se connaissent pas, et un lanceur rouvert doit le retrouver."""
+    """Le repos promis à GitHub après un refus, commun à tout ce que le lanceur lui demande de lui-même : lire les actifs, lire le tableau du réseau, y publier, y fermer, envoyer un travail. Un petit fichier du
+    dossier privé : {dépôt: heure avant laquelle on ne lui demande rien}. Il est relu à chaque fois : la page et le tableau ne se connaissent pas, et un lanceur rouvert doit le retrouver.
+    Il est d'abord retenu ici : le fichier ne se lit pas, ou ne s'écrit pas ? On fait comme s'il n'existait pas. muet : ce lanceur a une autre raison de se taire (git a été refusé)."""
     VERROUS = {}                                               # un par fichier : la page et le tableau attendent chacun leur tour
 
-    def __init__(self, dossier):
-        self.chemin = os.path.join(dossier, 'repos.json')
+    def __init__(self, dossier, muet=lambda: False):
+        self.chemin, self.muet, self.fins = os.path.join(dossier, 'repos.json'), muet, {}
         self.verrou = self.VERROUS.setdefault(os.path.normcase(os.path.abspath(self.chemin)), threading.RLock())
+
+    @staticmethod
+    def _obstine(faire):
+        """Un antivirus tient parfois un fichier un instant : trois essais. None si rien n'y fait."""
+        for attend in (0.2, 0.2, 0):
+            try:
+                return faire()
+            except OSError:
+                time.sleep(attend)
 
     def _lus(self):
         try:
@@ -207,36 +222,52 @@ class Repos:
         return {k: v for k, v in o.items() if type(v) is int} if isinstance(o, dict) else {}
 
     def _noter(self, depot, fin):
-        tout = dict(self._lus(), **{depot.lower(): fin})
-        with open(self.chemin + '.neuf', 'w', encoding='utf-8') as f:
-            json.dump({k: v for k, v in tout.items() if v > time.time()}, f)
-        os.replace(self.chemin + '.neuf', self.chemin)
-        return fin
+        self.fins[depot.lower()] = fin
+
+        def ecrire():
+            tout = dict(self._lus(), **{depot.lower(): fin})
+            with open(self.chemin + '.neuf', 'w', encoding='utf-8') as f:
+                json.dump({k: v for k, v in tout.items() if v > time.time()}, f)
+            os.replace(self.chemin + '.neuf', self.chemin)
+        self._obstine(ecrire)
 
     def jusqu_a(self, depot):
         """La fin du repos de ce dépôt, ou 0. L'heure de l'ordinateur a pu reculer depuis : on n'attend jamais plus d'une heure."""
         with self.verrou:
-            t, fin = int(time.time()), self._lus().get(depot.lower(), 0)
-            return self._noter(depot, t + REPOS) if fin > t + REPOS else fin if fin > t else 0
+            t = int(time.time())
+            fin = max(x.get(depot.lower(), 0) for x in (self.fins, self._obstine(self._lus) or {}))
+            if fin > t + REPOS:
+                fin = t + REPOS
+                self._noter(depot, fin)
+            return fin if fin > t else 0
+
+    def refuser(self, depot):
+        """GitHub vient de dire non à autre chose qu'une demande faite ici : à un clic, ou à git."""
+        with self.verrou:
+            self._noter(depot, int(time.time()) + REPOS)
 
     @contextlib.contextmanager
     def demande(self, depot):
-        """« with repos.demande(depot) as bon » : une demande à la fois. bon vaut None pendant le repos : ne rien demander. Sinon le repos est déjà écrit quand la demande part, et seul bon() le lève, une fois
-        la réponse jugée bonne : un refus, une panne, une exception ou un lanceur fermé au milieu le laissent."""
+        """« with repos.demande(depot) as bon » : une demande à la fois. bon vaut None pendant le repos : ne rien demander. Sinon le repos est déjà noté quand la demande part, et seul bon() le lève :
+        un refus, une exception ou un lanceur fermé au milieu le laissent. Sauf un disque d'ici qui refuse : GitHub n'y est pour rien."""
         with self.verrou:
-            if self.jusqu_a(depot):
+            if self.muet() or self.jusqu_a(depot):
                 yield None
             else:
                 self._noter(depot, int(time.time()) + REPOS)
-                yield lambda: self._noter(depot, 0)
+                try:
+                    yield lambda: self._noter(depot, 0)
+                except OSError:
+                    self._noter(depot, 0)
+                    raise
 
 
 class Memoire:
     """Un petit fichier dans le dossier privé du lanceur : des nombres et des heures, jamais un nom."""
     CLES = ('lignes', 'visite', 'nombre', 'lu', 'pas_avant')
 
-    def __init__(self, chemin):
-        self.chemin, self.verrou, self.lecture, self.repos = chemin, threading.Lock(), threading.Lock(), Repos(os.path.dirname(chemin))
+    def __init__(self, chemin, repos=None):
+        self.chemin, self.verrou, self.lecture, self.repos = chemin, threading.Lock(), threading.Lock(), repos or Repos(os.path.dirname(chemin))
         try:
             with open(chemin, encoding='utf-8') as f:
                 o = json.load(f)
@@ -288,12 +319,19 @@ def filtres(W):
             'length, (.[] | [(.issue_url | split(%s) | last), .created_at, (.user.login == %s and .user.type == %s), (.body | tostring | startswith(%s))] | @tsv)' % tuple(map(_mot, ('/', MACHINE, 'Bot', VERDICT))))
 
 
+def dit_non(code, texte):
+    """GitHub a-t-il refusé, d'après ce que « gh » dit de sa panne ? Coupée par nous, pas de réseau, 404, 5xx : non. Code 0 : le texte est la réponse, avec les mots de n'importe qui."""
+    return bool(code and maj.NON.search(texte))
+
+
 def _demander(gh, adresse, filtre, forme, depuis, dossier):
     """Une page de cent lignes au plus. « --method GET » : sans lui, « gh » ferait de ces champs un envoi."""
     champs = [x for c in ('state=all', 'sort=created', 'direction=desc', 'per_page=%d' % UNE_PAGE, 'since=' + depuis) for x in ('-f', c)]
-    code, texte = agents.demander([gh, 'api', '--method', 'GET', '--hostname', 'github.com', adresse, *champs, '--jq', filtre], dossier, DUREE, au_plus=LU_MAX)
+    code, texte = agents.demander([gh, 'api', '--method', 'GET', '--hostname', 'github.com', adresse, *champs, '--jq', filtre], dossier, DUREE, au_plus=LU_MAX, erreurs='a_part')
     lignes = texte.splitlines()
     lues = [forme.fullmatch(x) for x in lignes[1:]]
+    if dit_non(code, texte):
+        raise Refus('gh a répondu %s' % code)
     if code != 0 or len(texte) >= LU_MAX or lignes[:1] != [str(len(lues))] or len(lues) > UNE_PAGE or None in lues:
         raise Illisible('gh a répondu %s' % code)
     return [m.groups() for m in lues]
@@ -321,13 +359,15 @@ def lire_actifs(M, W, depot, dossier):
             return
         with M.repos.demande(depot) as bon:                    # un refus fait au tableau du réseau vaut aussi pour cette lecture, et l'inverse
             if not bon:                                        # le nombre montré n'a pas pu être relu : la page le dit (« vieux »)
-                return M.garder(pas_avant=M.repos.jusqu_a(depot))
+                return M.garder(pas_avant=M.repos.jusqu_a(depot) or t + REPOS)
             M.garder(pas_avant=t + REPOS)
             depuis = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(t - HEURE - EN_AVANCE))
             try:                                               # l'une après l'autre : si la première est refusée, la seconde ne part pas
                 tickets, reponses = (_demander(gh[0], 'repos/%s/%s' % (depot, ou), filtre, forme, depuis, dossier) for ou, filtre, forme in zip(('issues', 'issues/comments'), filtres(W), (TICKET, REPONSE)))
                 nombre, genre = compter(tickets, reponses, t)
-            except ValueError:                                 # « Illisible », ou une date qui n'existe pas : le dernier nombre reste, avec son heure
+            except Refus:                                      # le repos reste ; le dernier nombre aussi, avec son heure
                 return
+            except ValueError:                                 # coupée, pas de réseau, 404, 5xx, ou on n'y comprend rien (« Illisible », ou une date qui n'existe pas) : cette page attend une heure, elle seule
+                return bon()
             bon()
             M.garder(nombre=nombre, genre=genre, lu=t, pas_avant=t + TOUTES_LES)
